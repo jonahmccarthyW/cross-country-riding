@@ -229,6 +229,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
 
   // Move
   const prevZ = s.z;
+  const prevTerrain = terrainY(course, s.x, s.z);
   s.x += s.speed * Math.sin(s.heading) * dt;
   s.z += s.speed * Math.cos(s.heading) * dt;
 
@@ -242,16 +243,19 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     s.speed = Math.min(s.speed, RAIL_SPEED);
   }
 
-  // Ground: follow it, fall off drops, bump into steps.
+  // Ground: follow it, fall off drops, bump into steps. Steps and drops are measured against the
+  // natural ground, so only fence features (banks, drops, ditches, ponds) count, however steep the hills.
   const g = groundY(course, s.x, s.z);
   const feature = groundHit.index;
+  const terrain = terrainY(course, s.x, s.z);
+  const rise = g - s.y - (terrain - prevTerrain);
   // A step met at the edge of a feature belongs to that feature (e.g. the pond's exit step).
   const stepOwner = feature >= 0 ? feature : s.feature;
   if (s.grounded) {
-    if (g > s.y + STEP_UP) {
+    if (rise > STEP_UP) {
       hit(s, stepOwner, PART_GROUND); // ran into a bank / step without jumping
       s.y = g;
-    } else if (g < s.y - DROP_OFF) {
+    } else if (rise < -DROP_OFF) {
       s.grounded = false; // off the edge: fall
       s.vy = 0;
     } else {
@@ -262,7 +266,8 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     s.vy -= GRAVITY * dt;
     s.y += s.vy * dt;
     if (s.y <= g) {
-      if (g - s.y > STEP_UP) hit(s, stepOwner, PART_GROUND); // flew into the face of a bank
+      // Flew into the face of a bank (a raised feature, not just a hillside).
+      if (g - s.y > STEP_UP && g - terrain > STEP_UP) hit(s, stepOwner, PART_GROUND);
       s.y = g;
       s.vy = 0;
       s.grounded = true;

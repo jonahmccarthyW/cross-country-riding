@@ -5,21 +5,23 @@ import { useEffect, useState } from 'react';
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
 
 /**
- * The address to share. If this page was opened by its network address (or a
- * public tunnel), that same address works for everyone. If it was opened as
- * localhost, ask the server for the laptop's Wi-Fi address and keep the same port.
+ * The address to share. When the server runs with a public tunnel address, that one works for
+ * everyone, anywhere. Otherwise, if this page was opened by its network address, that same address
+ * works on the Wi-Fi; if it was opened as localhost, use the laptop's Wi-Fi address and the same port.
  */
 async function joinUrl(): Promise<string | null> {
-  if (!LOCAL_HOSTS.includes(location.hostname)) return location.origin;
+  let info: { ips: string[]; publicUrl?: string | null } = { ips: [] };
   try {
     const res = await fetch('/api/lan', { cache: 'no-store' });
-    const { ips } = (await res.json()) as { ips: string[] };
-    if (!ips.length) return null;
-    const port = location.port ? `:${location.port}` : '';
-    return `${location.protocol}//${ips[0]}${port}`;
+    info = (await res.json()) as typeof info;
   } catch {
-    return null;
+    // server unreachable: fall back to this page's address
   }
+  if (info.publicUrl) return info.publicUrl;
+  if (!LOCAL_HOSTS.includes(location.hostname)) return location.origin;
+  if (!info.ips.length) return null;
+  const port = location.port ? `:${location.port}` : '';
+  return `${location.protocol}//${info.ips[0]}${port}`;
 }
 
 export function JoinQr() {

@@ -87,7 +87,7 @@ export function Menu(props: {
 }) {
   return (
     <div className="overlay">
-      <h1>Steeplechase</h1>
+      <h1>Cross Country Racing</h1>
       <input
         className="name-input"
         placeholder="Your name"
@@ -177,6 +177,8 @@ export function Lobby(props: {
         <button className="big" onClick={props.onPlay}>
           Play
         </button>
+      ) : props.hostId === null ? (
+        <p>Waiting for a host. The host joins on the computer running the game, or on its Wi-Fi.</p>
       ) : (
         <p>Waiting for the host to start…</p>
       )}

@@ -9,9 +9,9 @@ export interface CourseSettings {
   length: number;
   /** Obstacle frequency level, 1 (very few) to 5 (lots). */
   obstacles: number;
-  /** Route curviness level, 0 (straight) to 4 (wild). */
+  /** Route curviness level, 0 (straight) to 6 (extreme). */
   curves: number;
-  /** Terrain level for cross country, 0 (gentle) to 4 (mountain). */
+  /** Terrain level for cross country, 0 (gentle) to 6 (extreme). */
   hills: number;
 }
 
@@ -22,14 +22,14 @@ export const DEFAULT_SETTINGS: CourseSettings = { kind: 'steeplechase', length: 
 export const SETTING_LIMITS: Record<NumericSetting, { min: number; max: number; step: number }> = {
   length: { min: 600, max: 2400, step: 200 },
   obstacles: { min: 1, max: 5, step: 1 },
-  curves: { min: 0, max: 4, step: 1 },
-  hills: { min: 0, max: 4, step: 1 },
+  curves: { min: 0, max: 6, step: 1 },
+  hills: { min: 0, max: 6, step: 1 },
 };
 
 export const KIND_LABELS: Record<CourseKind, string> = { steeplechase: 'Steeplechase', xc: 'Cross country' };
 export const OBSTACLE_LABELS = ['Very few', 'Few', 'Normal', 'Many', 'Lots'];
-export const CURVE_LABELS = ['Straight', 'Gentle', 'Normal', 'Twisty', 'Wild'];
-export const HILL_LABELS = ['Gentle', 'Rolling', 'Hilly', 'Steep', 'Mountain'];
+export const CURVE_LABELS = ['Straight', 'Gentle', 'Normal', 'Twisty', 'Wild', 'Very wild', 'Extreme'];
+export const HILL_LABELS = ['Gentle', 'Rolling', 'Hilly', 'Steep', 'Mountain', 'Alpine', 'Extreme'];
 
 function clampOne(key: NumericSetting, raw: unknown): number {
   const { min, max, step } = SETTING_LIMITS[key];

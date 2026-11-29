@@ -123,13 +123,16 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
     if (hud.stamina) {
       hud.stamina.style.width = `${race.stamina}%`;
       hud.stamina.classList.toggle('blown', race.blown);
+      hud.stamina.classList.toggle('low', !race.blown && race.stamina < 30);
     }
+    if (hud.staminaPct) hud.staminaPct.textContent = `${Math.round(race.stamina)}%`;
     if (hud.status) {
       let status = '';
       if (race.time - race.lastMissTime < 1.5) status = `MISSED FENCE! +${PENALTY_MISSED} s`;
       else if (race.inDitch) status = `IN THE DITCH! +${PENALTY_PER_HIT} s`;
       else if (race.stumble > 0) status = `HIT! +${PENALTY_PER_HIT} s`;
-      else if (race.blown) status = 'BLOWN';
+      else if (race.blown) status = 'OUT OF STAMINA: RECOVERING';
+      else if (race.stamina < 30 && race.gait === 'gallop') status = 'STAMINA LOW: EASE OFF';
       else if (race.scraping) status = race.course.kind === 'xc' ? 'FIELD EDGE' : 'RAIL';
       else if (race.inWater) status = 'SPLASH';
       hud.status.textContent = status;

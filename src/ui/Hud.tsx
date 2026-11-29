@@ -6,6 +6,7 @@ export interface HudRefs {
   speed: HTMLElement | null;
   gait: HTMLElement | null;
   stamina: HTMLElement | null;
+  staminaPct: HTMLElement | null;
   status: HTMLElement | null;
   penalty: HTMLElement | null;
   gap: HTMLElement | null;
@@ -19,6 +20,7 @@ export function createHudRefs(): HudRefs {
     speed: null,
     gait: null,
     stamina: null,
+    staminaPct: null,
     status: null,
     penalty: null,
     gap: null,
@@ -49,8 +51,12 @@ export function Hud({ refs }: { refs: HudRefs }) {
         <span className="hud-gait" ref={(e) => { refs.gait = e; }} />
         <span className="hud-penalty" ref={(e) => { refs.penalty = e; }} />
       </div>
-      <div className="stamina">
-        <div className="stamina-fill" ref={(e) => { refs.stamina = e; }} />
+      <div className="stamina-row">
+        <span className="stamina-label">⚡ STAMINA</span>
+        <div className="stamina">
+          <div className="stamina-fill" ref={(e) => { refs.stamina = e; }} />
+        </div>
+        <span className="stamina-pct" ref={(e) => { refs.staminaPct = e; }}>100%</span>
       </div>
       <div className="hud-gap" ref={(e) => { refs.gap = e; }} />
       <div className="hud-status" ref={(e) => { refs.status = e; }} />

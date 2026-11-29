@@ -58,6 +58,8 @@ export interface Course {
   waves: CurveWave[];
   terrain: TerrainWave[];
   obstacles: Obstacle[];
+  /** Distance the levelled ground round each fence takes to blend back into the hills (longer on big hills). */
+  padFade: number;
 }
 
 export const OBSTACLE_SPECS: Record<ObstacleType, { depth: number; height: number }> = {
@@ -98,10 +100,10 @@ const OBSTACLE_SPACING: [number, number][] = [
   [35, 60],
 ];
 
-/** Bend size multiplier, by curves level 0–4. Level 2 is the original curves. */
-const CURVE_FACTOR = [0, 0.5, 1, 1.3, 1.6];
-/** Hill size multiplier, by hills level 0–4. */
-const HILL_FACTOR = [0.25, 0.6, 1, 1.5, 2];
+/** Bend size multiplier, by curves level 0–6. Level 2 is the original curves. */
+const CURVE_FACTOR = [0, 0.5, 1, 1.3, 1.6, 2, 2.5];
+/** Hill size multiplier, by hills level 0–6. */
+const HILL_FACTOR = [0.25, 0.6, 1, 1.5, 2, 2.7, 3.4];
 
 export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings = DEFAULT_SETTINGS): Course {
   const settings = clampSettings(rawSettings);
@@ -141,6 +143,7 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     waves,
     terrain,
     obstacles: [],
+    padFade: xc ? PAD_FADE * Math.max(1, HILL_FACTOR[settings.hills] * 0.75) : PAD_FADE,
   };
 
   const [gapMin, gapMax] = OBSTACLE_SPACING[settings.obstacles - 1];
@@ -198,7 +201,7 @@ function rawTerrainY(course: Course, x: number, z: number): number {
 }
 
 // Levelled pad around each fence: fully flat within PAD_FULL of its footprint,
-// blending back into the hills over PAD_FADE.
+// blending back into the hills over PAD_FADE (course.padFade, longer on big hills).
 const PAD_FULL = 2;
 const PAD_FADE = 6;
 /** Drop ramps have sloped sides this wide outside the flags. */
@@ -215,7 +218,8 @@ function footprint(o: Obstacle): { z0: number; z1: number; halfW: number } {
 export function terrainY(course: Course, x: number, z: number): number {
   if (course.terrain.length === 0) return 0;
   let y = rawTerrainY(course, x, z);
-  const reach = PAD_FULL + PAD_FADE;
+  const fade = course.padFade;
+  const reach = PAD_FULL + fade;
   const obstacles = course.obstacles;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
@@ -224,8 +228,8 @@ export function terrainY(course: Course, x: number, z: number): number {
     if (outZ >= reach) continue;
     const outX = Math.max(Math.abs(x - o.cx) - f.halfW, 0);
     if (outX >= reach) continue;
-    const wz = 1 - smoothstep((outZ - PAD_FULL) / PAD_FADE);
-    const wx = 1 - smoothstep((outX - PAD_FULL) / PAD_FADE);
+    const wz = 1 - smoothstep((outZ - PAD_FULL) / fade);
+    const wx = 1 - smoothstep((outX - PAD_FULL) / fade);
     y += (o.base - y) * wz * wx;
   }
   return y;

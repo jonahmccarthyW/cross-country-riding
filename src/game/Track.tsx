@@ -252,9 +252,11 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
   const edge = course.halfWidth;
   const sh = quality.shadows;
   const geos = useMemo(() => {
-    // Mown lane: lighter, with stripes along it and soft edges.
-    const light: [number, number, number] = [2.1, 2.0, 1.25];
-    const dark: [number, number, number] = [1.65, 1.75, 1.05];
+    // Mown lane: a bright lime green that stands out from the field, with stripes along it and a
+    // darker border at each edge.
+    const light: [number, number, number] = [2.7, 2.7, 0.85];
+    const dark: [number, number, number] = [2.2, 2.45, 0.75];
+    const border: [number, number, number] = [0.55, 0.7, 0.45];
     return {
       terrain: terrainGeometry(course),
       lane: strip(
@@ -270,8 +272,8 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
         GRASS_TILE,
       ),
       laneEdges: [
-        strip(course, [{ off: -5, color: light, alpha: 0 }, { off: -4, color: dark, alpha: 1 }], 0.04, GRASS_TILE),
-        strip(course, [{ off: 4, color: dark, alpha: 1 }, { off: 5, color: light, alpha: 0 }], 0.04, GRASS_TILE),
+        strip(course, [{ off: -5, color: border, alpha: 0 }, { off: -4.5, color: border, alpha: 0.9 }, { off: -4, color: dark, alpha: 1 }], 0.04, GRASS_TILE),
+        strip(course, [{ off: 4, color: dark, alpha: 1 }, { off: 4.5, color: border, alpha: 0.9 }, { off: 5, color: border, alpha: 0 }], 0.04, GRASS_TILE),
       ],
       rails: [rail(course, edge, 0.95, 1.1), rail(course, edge, 0.5, 0.62), rail(course, -edge, 0.95, 1.1), rail(course, -edge, 0.5, 0.62)],
     };

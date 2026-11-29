@@ -64,11 +64,33 @@ body,
   opacity: 0.9;
 }
 
-.stamina {
+.stamina-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 6px;
-  height: 8px;
-  border-radius: 4px;
+}
+
+.stamina-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.stamina-pct {
+  min-width: 3.2em;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.stamina {
+  flex: 1;
+  height: 12px;
+  border-radius: 6px;
   background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.35);
   overflow: hidden;
 }
 
@@ -76,6 +98,11 @@ body,
   height: 100%;
   width: 100%;
   background: #4cd964;
+  transition: background-color 0.2s;
+}
+
+.stamina-fill.low {
+  background: #ffb020;
 }
 
 .stamina-fill.blown {

@@ -1,7 +1,13 @@
-// Steeplechase LAN server: serves the built game from dist/ and relays race
-// messages over a WebSocket at /ws. Run with: node server/server.ts
+// Cross Country Racing server: serves the built game from dist/ and relays race messages over a
+// WebSocket at /ws.
+//
+//   npm start                                                        (Wi-Fi: phones on the same network)
+//   npm start -- --public-url=https://some-words.trycloudflare.com   (online through a Cloudflare tunnel, see README)
+//
+// With a public URL the join QR code uses it, so players anywhere can join. Players who come in
+// through the tunnel can race but never host: the host is the first player on this computer or its Wi-Fi.
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +32,37 @@ const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
+
+// ---------- Online play (Cloudflare tunnel) ----------
+
+/** The tunnel's public address, from --public-url=... or the PUBLIC_URL environment variable. */
+const PUBLIC_URL = (process.argv.find((a) => a.startsWith('--public-url='))?.slice('--public-url='.length) ?? process.env.PUBLIC_URL ?? '')
+  .trim()
+  .replace(/\/+$/, '');
+if (PUBLIC_URL && !/^https?:\/\/[^/\s]+$/.test(PUBLIC_URL)) {
+  console.error(`The public URL should look like https://some-words.trycloudflare.com (got "${PUBLIC_URL}").`);
+  process.exit(1);
+}
+
+// Headers a proxy adds. Cloudflare Tunnel always sends the Cf- ones.
+const PROXY_HEADERS = ['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'x-forwarded-host', 'forwarded'];
+
+function isPrivateIp(ip: string): boolean {
+  const v4 = ip.replace(/^::ffff:/, '');
+  if (/^(127\.|10\.|192\.168\.|169\.254\.)/.test(v4) || /^172\.(1[6-9]|2\d|3[01])\./.test(v4)) return true;
+  const v6 = ip.toLowerCase();
+  return v6 === '::1' || v6.startsWith('fe80:') || /^f[cd]/.test(v6);
+}
+
+/**
+ * True for a request from the internet rather than this computer or the Wi-Fi: it came through a
+ * proxy such as the tunnel (which runs on this computer, so it would otherwise look local), or
+ * from a public address.
+ */
+function fromInternet(req: IncomingMessage): boolean {
+  if (PROXY_HEADERS.some((h) => req.headers[h] !== undefined)) return true;
+  return !isPrivateIp(req.socket.remoteAddress ?? '');
+}
 
 // ---------- LAN addresses (for the join QR code) ----------
 
@@ -52,7 +89,9 @@ const http = createServer((req, res) => {
     return;
   }
   if (urlPath === '/api/lan') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ ips: lanAddresses() }));
+    // The Wi-Fi addresses are only for this computer and its network, never the internet.
+    const body = { ips: fromInternet(req) ? [] : lanAddresses(), publicUrl: PUBLIC_URL || null };
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
     return;
   }
   let file = normalize(join(DIST, urlPath));
@@ -78,6 +117,8 @@ interface Player {
   name: string;
   horse: HorseChoice;
   ws: WebSocket;
+  /** Came in through the tunnel: may race, never host. */
+  online: boolean;
 }
 
 interface Racer {
@@ -89,8 +130,13 @@ interface Racer {
   left: boolean;
 }
 
-const players: Player[] = []; // join order; players[0] is host
+const players: Player[] = []; // join order
 let nextId = 1;
+
+/** The host: the first player on this computer or its Wi-Fi (never one from the internet). */
+function host(): Player | null {
+  return players.find((p) => !p.online) ?? null;
+}
 let phase: ServerPhase = 'lobby';
 let racers: Racer[] = [];
 let settings: CourseSettings = { ...DEFAULT_SETTINGS };
@@ -109,7 +155,7 @@ function broadcast(msg: ServerMsg, except?: number): void {
 
 function broadcastLobby(): void {
   const list: PlayerInfo[] = players.map((p) => ({ id: p.id, name: p.name, horse: p.horse }));
-  broadcast({ t: 'lobby', players: list, hostId: players[0]?.id ?? null, phase, settings });
+  broadcast({ t: 'lobby', players: list, hostId: host()?.id ?? null, phase, settings });
 }
 
 function results(): ResultRow[] {
@@ -163,7 +209,8 @@ function isNum(v: unknown): v is number {
 
 const wss = new WebSocketServer({ server: http, path: '/ws' });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const online = fromInternet(req);
   let me: Player | null = null;
 
   ws.on('message', (data) => {
@@ -177,11 +224,11 @@ wss.on('connection', (ws) => {
 
     if (msg.t === 'join') {
       if (me) return;
-      me = { id: nextId++, name: cleanName(msg.name), horse: clampHorse(msg.horse), ws };
+      me = { id: nextId++, name: cleanName(msg.name), horse: clampHorse(msg.horse), ws, online };
       players.push(me);
       send(ws, { t: 'welcome', id: me.id });
       broadcastLobby();
-      console.log(`${me.name} joined (${players.length} in lobby)`);
+      console.log(`${me.name} joined${online ? ' online' : ''} (${players.length} in lobby)`);
       return;
     }
     if (!me) return;
@@ -189,14 +236,14 @@ wss.on('connection', (ws) => {
     const racer = racers.find((r) => r.id === me!.id);
     switch (msg.t) {
       case 'start':
-        if (phase === 'lobby' && players[0] === me) startRace();
+        if (phase === 'lobby' && host() === me) startRace();
         break;
       case 'horse':
         me.horse = clampHorse(msg.horse);
         broadcastLobby();
         break;
       case 'settings':
-        if (phase !== 'lobby' || players[0] !== me) break;
+        if (phase !== 'lobby' || host() !== me) break;
         settings = clampSettings(msg.settings);
         broadcastLobby();
         break;
@@ -208,7 +255,7 @@ wss.on('connection', (ws) => {
         checkRaceOver();
         break;
       case 'cancel':
-        if (players[0] === me) cancelRace();
+        if (host() === me) cancelRace();
         break;
       case 'state':
         if (phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
@@ -241,6 +288,14 @@ wss.on('connection', (ws) => {
 });
 
 http.listen(PORT, () => {
-  console.log(`Steeplechase server on port ${PORT}`);
-  for (const ip of lanAddresses()) console.log(`  Phones: http://${ip}:${PORT}`);
+  console.log(`\n  Cross Country Racing is running on port ${PORT}.\n`);
+  console.log(`  On this computer:  http://localhost:${PORT}`);
+  for (const ip of lanAddresses()) console.log(`  Phones on Wi-Fi:   http://${ip}:${PORT}`);
+  if (PUBLIC_URL) {
+    console.log(`  Online, anyone:    ${PUBLIC_URL}  (the join QR code uses this)`);
+    console.log('\n  Keep the cloudflared window open while you play. Host from this computer or its Wi-Fi.');
+  } else {
+    console.log('\n  Everyone must be on the same Wi-Fi (or see README: Play online).');
+  }
+  console.log('  Press Ctrl+C to stop.\n');
 });
