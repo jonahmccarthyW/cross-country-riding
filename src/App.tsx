@@ -1,0 +1,303 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol';
+import { clampHorse, modifiersFor, type HorseChoice } from '../shared/horses';
+import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
+import { Scene } from './game/Scene';
+import { createHorseRig } from './game/Horse';
+import { loadQuality, saveQuality, type Quality } from './game/quality';
+import { connect, type Connection } from './net/connection';
+import { addSnapshot, createSession, type OnlineSession } from './net/session';
+import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
+import { createInput, createRace } from './sim/race';
+import { Controls } from './ui/Controls';
+import { createHudRefs, Hud } from './ui/Hud';
+import { Countdown, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, SoloSetup } from './ui/Screens';
+
+type Phase = 'menu' | 'soloSetup' | 'lobby' | 'countdown' | 'racing' | 'finished';
+
+const HORSE_KEY = 'steeplechase.horse';
+
+function loadHorse(): HorseChoice {
+  try {
+    return clampHorse(JSON.parse(localStorage.getItem(HORSE_KEY) ?? 'null'));
+  } catch {
+    return clampHorse(null);
+  }
+}
+
+interface LobbyState {
+  players: PlayerInfo[];
+  hostId: number | null;
+  phase: ServerPhase;
+  settings: CourseSettings;
+}
+
+export function App() {
+  const [course, setCourse] = useState<Course>(() => generateCourse(DEFAULT_SEED));
+  const raceRef = useRef(createRace(course));
+  const inputRef = useRef(createInput());
+  const rig = useMemo(createHorseRig, []);
+  const hud = useMemo(createHudRefs, []);
+  const [horse, setHorse] = useState<HorseChoice>(loadHorse);
+  // Read by beginRace, which runs inside the WebSocket handler.
+  const horseRef = useRef(horse);
+  horseRef.current = horse;
+
+  const [quality, setQuality] = useState<Quality>(loadQuality);
+  const changeQuality = (q: Quality) => {
+    setQuality(q);
+    saveQuality(q);
+  };
+
+  const [phase, setPhase] = useState<Phase>('menu');
+  const [count, setCount] = useState(3);
+  const [name, setName] = useState('');
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState('');
+  /** Race menu (✕): pauses solo races; online races keep going. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** One-line message shown in the lobby, e.g. after the host cancels. */
+  const [notice, setNotice] = useState('');
+
+  // Online
+  const connRef = useRef<Connection | null>(null);
+  const myIdRef = useRef<number | null>(null);
+  const sessionRef = useRef<OnlineSession | null>(null);
+  const [session, setSession] = useState<OnlineSession | null>(null);
+  const [lobby, setLobby] = useState<LobbyState>({ players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS });
+  const [results, setResults] = useState<ResultRow[]>([]);
+
+  // Solo
+  const [solo, setSolo] = useState<{ time: number; penalty: number } | null>(null);
+  const [soloSettings, setSoloSettings] = useState<CourseSettings>(DEFAULT_SETTINGS);
+
+  const beginRace = (c: Course) => {
+    setCourse(c);
+    raceRef.current = createRace(c, modifiersFor(horseRef.current.breed));
+    Object.assign(inputRef.current, createInput());
+    setCount(3);
+    setMenuOpen(false);
+    setNotice('');
+    setPhase('countdown');
+  };
+
+  // 3-2-1 countdown, then GO! shown briefly while racing.
+  useEffect(() => {
+    if (phase !== 'countdown') return;
+    const timers = [1, 2, 3].map((i) =>
+      setTimeout(() => {
+        setCount(3 - i);
+        if (i === 3) setPhase('racing');
+      }, i * 1000),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'racing' || count !== 0) return;
+    const t = setTimeout(() => setCount(-1), 800);
+    return () => clearTimeout(t);
+  }, [phase, count]);
+
+  const clearSession = () => {
+    sessionRef.current = null;
+    setSession(null);
+  };
+
+  const onMessage = (msg: ServerMsg) => {
+    switch (msg.t) {
+      case 'welcome':
+        myIdRef.current = msg.id;
+        break;
+      case 'lobby':
+        setLobby({ players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings });
+        break;
+      case 'countdown': {
+        const conn = connRef.current;
+        if (!conn || myIdRef.current === null) break;
+        const s = createSession(myIdRef.current, msg.racers, conn.send);
+        sessionRef.current = s;
+        setSession(s);
+        setResults(msg.racers.map((r) => ({ id: r.id, name: r.name, time: null, penalty: 0, left: false })));
+        beginRace(generateCourse(msg.seed, msg.settings));
+        break;
+      }
+      case 'state': {
+        const o = sessionRef.current?.opponents.get(msg.id);
+        if (o) addSnapshot(o, { rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p });
+        break;
+      }
+      case 'results':
+        if (sessionRef.current) setResults(msg.results);
+        break;
+      case 'cancelled':
+        if (!sessionRef.current) break; // wasn't in that race
+        clearSession();
+        setMenuOpen(false);
+        setNotice('The host cancelled the race.');
+        setPhase('lobby');
+        break;
+    }
+  };
+
+  const onDisconnect = () => {
+    connRef.current = null;
+    myIdRef.current = null;
+    clearSession();
+    setError('Disconnected from the server.');
+    setPhase('menu');
+  };
+
+  const playOnline = async () => {
+    setError('');
+    setConnecting(true);
+    try {
+      const conn = await connect(onMessage, onDisconnect);
+      connRef.current = conn;
+      conn.send({ t: 'join', name, horse: horseRef.current });
+      setPhase('lobby');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not connect.');
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  const leaveLobby = () => {
+    setNotice('');
+    connRef.current?.close();
+    connRef.current = null;
+    myIdRef.current = null;
+    clearSession();
+    setPhase('menu');
+  };
+
+  const playSolo = () => {
+    clearSession();
+    setSolo(null);
+    beginRace(generateCourse(DEFAULT_SEED, soloSettings));
+  };
+
+  const onFinish = (time: number, penalty: number) => {
+    const conn = connRef.current;
+    if (sessionRef.current && conn) {
+      conn.send({ t: 'finish', time, penalty });
+      const myId = myIdRef.current;
+      setResults((rows) => rows.map((r) => (r.id === myId ? { ...r, time, penalty } : r)));
+    } else {
+      setSolo({ time, penalty });
+    }
+    setPhase('finished');
+  };
+
+  const changeHorse = (h: HorseChoice) => {
+    setHorse(h);
+    try {
+      localStorage.setItem(HORSE_KEY, JSON.stringify(h));
+    } catch {
+      // storage unavailable: choice lasts this visit only
+    }
+    connRef.current?.send({ t: 'horse', horse: h });
+  };
+
+  // Host changed a slider: show it at once, and send it to everyone.
+  const changeSettings = (settings: CourseSettings) => {
+    setLobby((l) => ({ ...l, settings }));
+    connRef.current?.send({ t: 'settings', settings });
+  };
+
+  const backToLobby = () => {
+    clearSession();
+    setPhase('lobby');
+  };
+
+  const openRaceMenu = () => {
+    // Buttons held when the menu covers them would never see their release.
+    Object.assign(inputRef.current, createInput());
+    setMenuOpen(true);
+  };
+
+  /** Online: leave this race (shows as "Left" for the others) and go back to the lobby. */
+  const withdraw = () => {
+    connRef.current?.send({ t: 'withdraw' });
+    clearSession();
+    setMenuOpen(false);
+    setPhase('lobby');
+  };
+
+  const isHost = myIdRef.current !== null && myIdRef.current === lobby.hostId;
+  const inRace = phase === 'countdown' || phase === 'racing';
+
+  return (
+    <div className="app">
+      <Scene
+        course={course}
+        raceRef={raceRef}
+        inputRef={inputRef}
+        session={session}
+        rig={rig}
+        horse={horse}
+        hud={hud}
+        running={phase === 'racing' && !(menuOpen && !session)}
+        quality={quality}
+        onFinish={onFinish}
+      />
+      {inRace && <Hud refs={hud} />}
+      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} />}
+      {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}
+      {inRace && !menuOpen && <RaceMenuButton onOpen={openRaceMenu} />}
+      {inRace && menuOpen && (
+        <RaceMenu
+          online={!!session}
+          isHost={isHost}
+          onResume={() => setMenuOpen(false)}
+          onRestart={playSolo}
+          onQuit={session ? withdraw : () => setPhase('menu')}
+          onCancelAll={() => connRef.current?.send({ t: 'cancel' })}
+        />
+      )}
+
+      {phase === 'menu' && (
+        <Menu
+          name={name}
+          onName={setName}
+          onOnline={playOnline}
+          onSolo={() => setPhase('soloSetup')}
+          quality={quality}
+          onQuality={changeQuality}
+          connecting={connecting}
+          error={error}
+        />
+      )}
+      {phase === 'soloSetup' && (
+        <SoloSetup
+          settings={soloSettings}
+          onSettings={setSoloSettings}
+          horse={horse}
+          onHorse={changeHorse}
+          onStart={playSolo}
+          onBack={() => setPhase('menu')}
+        />
+      )}
+      {phase === 'lobby' && (
+        <Lobby
+          players={lobby.players}
+          hostId={lobby.hostId}
+          myId={myIdRef.current}
+          phase={lobby.phase}
+          settings={lobby.settings}
+          onSettings={changeSettings}
+          horse={horse}
+          onHorse={changeHorse}
+          notice={notice}
+          onPlay={() => connRef.current?.send({ t: 'start' })}
+          onLeave={leaveLobby}
+        />
+      )}
+      {phase === 'finished' && session && <Results rows={results} myId={myIdRef.current} onLobby={backToLobby} />}
+      {phase === 'finished' && !session && solo && (
+        <SoloResult time={solo.time} penalty={solo.penalty} onAgain={playSolo} onMenu={() => setPhase('menu')} />
+      )}
+    </div>
+  );
+}

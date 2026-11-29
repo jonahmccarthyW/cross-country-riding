@@ -1,0 +1,305 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { centerX, terrainY, type Course } from '../sim/course';
+import type { QualitySettings } from './quality';
+import { tex } from './textures';
+
+const SAMPLE = 2; // metres between track samples
+const POST_SPACING = 5;
+const RAIL_GAP = 0.15; // steeplechase rails sit just outside the track edge
+
+const Z_BEFORE = 40;
+const Z_AFTER = 80;
+
+/** Metres per repeat of the ground textures. */
+const GRASS_TILE = 6;
+const DIRT_TILE = 5;
+
+/**
+ * Strip along the centreline: one vertex per lateral offset per sample, each lifted `lift` above the
+ * natural terrain. Each column has a colour and alpha (soft edges). UVs are in metres / tile.
+ */
+function strip(course: Course, columns: { off: number; color: [number, number, number]; alpha: number }[], lift: number, tile: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const cols = columns.length;
+  let row = 0;
+  for (let z = -Z_BEFORE; z <= course.length + Z_AFTER; z += SAMPLE) {
+    const cx = centerX(course, z);
+    for (const c of columns) {
+      const x = cx + c.off;
+      positions.push(x, terrainY(course, x, z) + lift, z);
+      uvs.push(x / tile, z / tile);
+      colors.push(...c.color, c.alpha);
+    }
+    if (row > 0) {
+      for (let c = 0; c < cols - 1; c++) {
+        const a = (row - 1) * cols + c;
+        const b = a + cols;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    row++;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Vertical rail plank at lateral offset `off`, from `y0` to `y1` above the terrain. UVs run along the rail. */
+function rail(course: Course, off: number, y0: number, y1: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  let n = 0;
+  for (let z = -Z_BEFORE; z <= course.length + Z_AFTER; z += SAMPLE) {
+    const x = centerX(course, z) + off;
+    const g = terrainY(course, x, z);
+    positions.push(x, g + y1, z, x, g + y0, z);
+    uvs.push(z / 3, 1, z / 3, 0);
+    if (n > 0) {
+      const i = (n - 1) * 2;
+      indices.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
+    }
+    n++;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const TINT_A = new THREE.Color(0.86, 0.9, 0.8);
+const TINT_B = new THREE.Color(1.12, 1.1, 0.92);
+
+// Field columns (offsets from the route): fine near the lane, coarser further out. The lane's own
+// columns are among them and rows are every SAMPLE metres, so the lane sits exactly on the field.
+const FIELD_OFFSETS = (() => {
+  const half = [0, 1, 2, 3, 4, 5, 6.5, 8, 10, 12, 15, 18, 22, 26, 30, 35, 40, 44, 46, 50, 57, 66, 78, 92, 110, 135, 165, 200, 245, 290];
+  return [...half.slice(1).reverse().map((x) => -x), ...half];
+})();
+
+/** Rolling field for cross country, following the route, with patchy shades over the grass texture. */
+function terrainGeometry(course: Course): THREE.BufferGeometry {
+  const cols = FIELD_OFFSETS.length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const c = new THREE.Color();
+  let row = 0;
+  for (let z = -Z_BEFORE - 120; z <= course.length + Z_AFTER + 120; z += SAMPLE) {
+    const cx = centerX(course, z);
+    for (let i = 0; i < cols; i++) {
+      const x = cx + FIELD_OFFSETS[i];
+      const y = terrainY(course, x, z);
+      positions.push(x, y, z);
+      uvs.push(x / GRASS_TILE, z / GRASS_TILE);
+      const patch = 0.5 + 0.25 * Math.sin(x * 0.045 + z * 0.031) + 0.2 * Math.sin(x * 0.13 - z * 0.09) + y * 0.03;
+      c.copy(TINT_A).lerp(TINT_B, Math.min(1, Math.max(0, patch)));
+      colors.push(c.r, c.g, c.b);
+    }
+    if (row > 0) {
+      for (let i = 0; i < cols - 1; i++) {
+        const a = (row - 1) * cols + i;
+        const b = a + cols;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    row++;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Instanced posts at lateral offsets ±off, standing on the terrain. */
+function Posts({ course, off, height, color, map, shadows }: { course: Course; off: number; height: number; color: string; map?: THREE.Texture; shadows: boolean }) {
+  const count = Math.floor((course.length + Z_BEFORE + Z_AFTER) / POST_SPACING) * 2;
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const m = new THREE.Matrix4();
+    let i = 0;
+    for (let z = -Z_BEFORE; i < count; z += POST_SPACING) {
+      const cx = centerX(course, z);
+      for (const side of [1, -1]) {
+        const x = cx + side * off;
+        m.makeTranslation(x, terrainY(course, x, z) + height / 2, z);
+        mesh.setMatrixAt(i++, m);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [course, count, off, height]);
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, count]} castShadow={shadows} receiveShadow={shadows}>
+      <boxGeometry args={[0.12, height, 0.12]} />
+      <meshLambertMaterial color={color} map={map} />
+    </instancedMesh>
+  );
+}
+
+function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: number; shadows: boolean }) {
+  const startY = terrainY(course, 0, 0);
+  const fz = course.length;
+  const fx = centerX(course, fz);
+  const fy = terrainY(course, fx, fz);
+  return (
+    <group>
+      <mesh rotation-x={-Math.PI / 2} position={[0, startY + 0.06, 0]}>
+        <planeGeometry args={[halfSpan * 2, 0.4]} />
+        <meshBasicMaterial color="#ffffff" />
+      </mesh>
+      <group position={[fx, fy, fz]}>
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, 0]}>
+          <planeGeometry args={[halfSpan * 2, 0.6]} />
+          <meshBasicMaterial color="#ffffff" />
+        </mesh>
+        {[-1, 1].map((side) => (
+          <mesh key={side} position={[side * (halfSpan + 0.45), 1.75, 0]} castShadow={shadows}>
+            <boxGeometry args={[0.25, 3.5, 0.25]} />
+            <meshLambertMaterial color="#222222" />
+          </mesh>
+        ))}
+        <mesh position={[0, 3.5, 0]} castShadow={shadows}>
+          <boxGeometry args={[halfSpan * 2 + 1.15, 0.7, 0.15]} />
+          <meshLambertMaterial color="#d62f2f" />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+const WHITE3: [number, number, number] = [1, 1, 1];
+
+function SteeplechaseTrack({ course, quality }: { course: Course; quality: QualitySettings }) {
+  const hw = course.halfWidth;
+  const railX = hw + RAIL_GAP;
+  const sh = quality.shadows;
+  const geos = useMemo(
+    () => ({
+      // Dirt track (solid), with edges that fade into the grass over a metre and a bit.
+      surface: strip(
+        course,
+        [
+          { off: -hw + 0.2, color: WHITE3, alpha: 1 },
+          { off: hw - 0.2, color: WHITE3, alpha: 1 },
+        ],
+        0.02,
+        DIRT_TILE,
+      ),
+      edges: [-1, 1].map((side) =>
+        strip(
+          course,
+          [
+            { off: side * (hw - 0.2), color: WHITE3, alpha: 1 },
+            { off: side * (hw + 1.3), color: WHITE3, alpha: 0 },
+          ].sort((a, b) => a.off - b.off),
+          0.02,
+          DIRT_TILE,
+        ),
+      ),
+      rails: [
+        rail(course, railX, 0.85, 1.0),
+        rail(course, railX, 0.4, 0.5),
+        rail(course, -railX, 0.85, 1.0),
+        rail(course, -railX, 0.4, 0.5),
+      ],
+    }),
+    [course, hw, railX],
+  );
+  const groundLength = course.length + 600;
+  return (
+    <group>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, course.length / 2]} receiveShadow={sh}>
+        <planeGeometry args={[640, groundLength]} />
+        <meshLambertMaterial map={tex('grass', 640 / GRASS_TILE, groundLength / GRASS_TILE)} />
+      </mesh>
+      <mesh geometry={geos.surface} receiveShadow={sh}>
+        <meshLambertMaterial map={tex('dirt')} />
+      </mesh>
+      {geos.edges.map((g, i) => (
+        <mesh key={i} geometry={g} receiveShadow={sh}>
+          <meshLambertMaterial map={tex('dirt')} vertexColors transparent depthWrite={false} />
+        </mesh>
+      ))}
+      {geos.rails.map((g, i) => (
+        <mesh key={i} geometry={g} castShadow={sh} receiveShadow={sh}>
+          <meshLambertMaterial color="#f4f4f4" side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      <Posts course={course} off={railX} height={1.1} color="#e8e8e8" shadows={sh} />
+      <StartFinish course={course} halfSpan={hw} shadows={sh} />
+    </group>
+  );
+}
+
+function CrossCountryField({ course, quality }: { course: Course; quality: QualitySettings }) {
+  const edge = course.halfWidth;
+  const sh = quality.shadows;
+  const geos = useMemo(() => {
+    // Mown lane: lighter, with stripes along it and soft edges.
+    const light: [number, number, number] = [2.1, 2.0, 1.25];
+    const dark: [number, number, number] = [1.65, 1.75, 1.05];
+    return {
+      terrain: terrainGeometry(course),
+      lane: strip(
+        course,
+        [
+          { off: -4, color: dark, alpha: 1 },
+          { off: -2, color: light, alpha: 1 },
+          { off: 0, color: dark, alpha: 1 },
+          { off: 2, color: light, alpha: 1 },
+          { off: 4, color: dark, alpha: 1 },
+        ],
+        0.04,
+        GRASS_TILE,
+      ),
+      laneEdges: [
+        strip(course, [{ off: -5, color: light, alpha: 0 }, { off: -4, color: dark, alpha: 1 }], 0.04, GRASS_TILE),
+        strip(course, [{ off: 4, color: dark, alpha: 1 }, { off: 5, color: light, alpha: 0 }], 0.04, GRASS_TILE),
+      ],
+      rails: [rail(course, edge, 0.95, 1.1), rail(course, edge, 0.5, 0.62), rail(course, -edge, 0.95, 1.1), rail(course, -edge, 0.5, 0.62)],
+    };
+  }, [course, edge]);
+  return (
+    <group>
+      <mesh geometry={geos.terrain} receiveShadow={sh}>
+        <meshLambertMaterial map={tex('grass')} vertexColors />
+      </mesh>
+      <mesh geometry={geos.lane} receiveShadow={sh}>
+        <meshLambertMaterial map={tex('grass')} vertexColors />
+      </mesh>
+      {geos.laneEdges.map((g, i) => (
+        <mesh key={i} geometry={g} receiveShadow={sh}>
+          <meshLambertMaterial map={tex('grass')} vertexColors transparent depthWrite={false} />
+        </mesh>
+      ))}
+      {geos.rails.map((g, i) => (
+        <mesh key={i} geometry={g} castShadow={sh} receiveShadow={sh}>
+          <meshLambertMaterial map={tex('planks', 1, 0.3)} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      <Posts course={course} off={edge} height={1.2} color="#8a6a4a" map={tex('bark')} shadows={sh} />
+      <StartFinish course={course} halfSpan={5} shadows={sh} />
+    </group>
+  );
+}
+
+export function Track({ course, quality }: { course: Course; quality: QualitySettings }) {
+  return course.kind === 'xc' ? <CrossCountryField course={course} quality={quality} /> : <SteeplechaseTrack course={course} quality={quality} />;
+}
