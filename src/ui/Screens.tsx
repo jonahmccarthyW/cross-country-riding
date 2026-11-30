@@ -87,7 +87,7 @@ export function Menu(props: {
 }) {
   return (
     <div className="overlay">
-      <h1>Cross Country Racing</h1>
+      <h1>Cross Country Riding</h1>
       <input
         className="name-input"
         placeholder="Your name"

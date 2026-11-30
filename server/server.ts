@@ -1,4 +1,4 @@
-// Cross Country Racing server: serves the built game from dist/ and relays race messages over a
+// Cross Country Riding server: serves the built game from dist/ and relays race messages over a
 // WebSocket at /ws.
 //
 //   npm start                                                        (Wi-Fi: phones on the same network)
@@ -288,7 +288,7 @@ wss.on('connection', (ws, req) => {
 });
 
 http.listen(PORT, () => {
-  console.log(`\n  Cross Country Racing is running on port ${PORT}.\n`);
+  console.log(`\n  Cross Country Riding is running on port ${PORT}.\n`);
   console.log(`  On this computer:  http://localhost:${PORT}`);
   for (const ip of lanAddresses()) console.log(`  Phones on Wi-Fi:   http://${ip}:${PORT}`);
   if (PUBLIC_URL) {

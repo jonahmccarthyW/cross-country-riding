@@ -1,4 +1,4 @@
-# Cross Country Racing
+# Cross Country Riding
 
 A horse racing game for phones, played in the browser. Pick a breed and a coat, then race over a
 steeplechase track or a hilly cross-country course. Race solo, or against friends where everyone
