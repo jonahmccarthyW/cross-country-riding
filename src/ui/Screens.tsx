@@ -1,5 +1,5 @@
 import { breedOf, coatOf, type HorseChoice } from '../../shared/horses';
-import type { PlayerInfo, ResultRow, ServerPhase } from '../../shared/protocol';
+import type { HostVote, PlayerInfo, ResultRow, ServerPhase } from '../../shared/protocol';
 import {
   CURVE_LABELS,
   HILL_LABELS,
@@ -146,6 +146,9 @@ export function Lobby(props: {
   onHorse: (h: HorseChoice) => void;
   notice: string;
   onPlay: () => void;
+  /** Online (Render) only: the vote for a new host; null when there is none. */
+  vote: HostVote | null;
+  onVoteHost: () => void;
   onLeave: () => void;
 }) {
   const isHost = props.myId !== null && props.myId === props.hostId;
@@ -182,10 +185,21 @@ export function Lobby(props: {
       ) : (
         <p>Waiting for the host to start…</p>
       )}
+      <VoteHostButton vote={props.vote} onVote={props.onVoteHost} />
       <button className="secondary" onClick={props.onLeave}>
         Leave
       </button>
     </div>
+  );
+}
+
+/** Online (Render) only: vote for a new host, or take the vote back. Hidden when you can't vote. */
+function VoteHostButton({ vote, onVote }: { vote: HostVote | null; onVote: () => void }) {
+  if (!vote?.canVote) return null;
+  return (
+    <button className="secondary" onClick={onVote}>
+      {vote.voted ? 'Take back vote for a new host' : 'Vote for a new host'} ({vote.count}/{vote.needed})
+    </button>
   );
 }
 
@@ -206,6 +220,8 @@ export function RaceMenu(props: {
   onRestart: () => void;
   onQuit: () => void;
   onCancelAll: () => void;
+  vote: HostVote | null;
+  onVoteHost: () => void;
 }) {
   return (
     <div className="overlay">
@@ -227,6 +243,7 @@ export function RaceMenu(props: {
           Cancel race for everyone
         </button>
       )}
+      {props.online && <VoteHostButton vote={props.vote} onVote={props.onVoteHost} />}
     </div>
   );
 }

@@ -21,7 +21,9 @@ npm start
 - Phones on the same Wi-Fi: the `http://192.168.x.x:8080` address it shows, or scan the QR code in
   the lobby.
 
-If Windows asks, allow Node.js on private networks.
+If Windows asks, allow Node.js on private networks. Use the addresses it prints: opening the game
+by another name for this computer (such as its network name, or a VPN address) shows the page, but
+the game connection is refused.
 
 **Develop:** run `npm run server` in one window and `npm run dev` in another. Vite (port 5173)
 forwards the game connection to the server.
@@ -81,6 +83,39 @@ Every time you start `cloudflared` this way you get a new random address, so rep
 **What people online can do:** join and race. Only a player on this computer or its Wi-Fi can be
 the host (choose the course, start or cancel a race), so always join from this computer first. If
 only online players are in the lobby, they see "Waiting for a host".
+
+## Host it on Render (always online)
+
+Render runs the game on its own server, so people can play while your computer is off. The free
+plan sleeps after about 15 minutes with nobody on it; the next visit wakes it in under a minute.
+
+**Set up (once):**
+
+1. Sign up at render.com with your GitHub account.
+2. New > Web Service, pick the cross-country-riding repo.
+3. Settings: Language **Node**, Branch **main**, Build command `npm ci --include=dev && npm run build`,
+   Start command `npm run server`, Instance type **Free**. No environment variables are needed.
+   Create it.
+4. When the log says "Cross Country Riding is running online", the address at the top of the page
+   (like `https://cross-country-riding.onrender.com`) is live.
+
+**Play:** open the address on any phone or computer, enter your name and press Play online. The
+first player in the lobby is the host, and the QR code in the lobby uses the online address. If
+the host won't start or keeps cancelling races, the other players can press **Vote for a new
+host** (on the lobby screen or in the race menu). Votes are counted per network, so several phones
+on one Wi-Fi have one vote, and people on the host's own Wi-Fi can't vote (they can just ask).
+When more than half of the other networks vote, the next player in the lobby becomes host. At
+most 8 riders can join from one network.
+
+If the log says "No Cf-Connecting-Ip header" when the first player connects, Render isn't telling
+the game which network each player is on. Everything still works, but each connection then counts
+as its own network: one person with several tabs gets several votes (including the host's own
+other tabs), and the per-network limits don't apply. Only the overall limits of 16 riders and 64
+connections do, so someone determined could fill all 64 and keep others out.
+
+Everyone who opens the address shares one lobby, which holds up to 16 riders. Every push to
+`main` redeploys it (a race running at that moment is lost, as with a restart), and the free plan
+going to sleep also ends it.
 
 ## Credits
 

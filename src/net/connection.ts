@@ -33,7 +33,7 @@ export function connect(onMessage: (msg: ServerMsg) => void, onClose: () => void
     };
     ws.onclose = () => {
       if (opened) onClose();
-      else reject(new Error('Could not reach the game server.'));
+      else reject(new Error('Could not reach the game server, or it is full. Try again in a minute.'));
     };
   });
 }

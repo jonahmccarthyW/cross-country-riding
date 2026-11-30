@@ -37,6 +37,21 @@ export interface ResultRow {
 
 export type ServerPhase = 'lobby' | 'racing';
 
+/**
+ * Online (Render) only: the vote to hand the host role to the next player, as one player sees it.
+ * Counted by network, so several tabs or phones on one network have one vote between them.
+ */
+export interface HostVote {
+  /** Votes so far. */
+  count: number;
+  /** Votes it takes: a majority of the networks that may vote. */
+  needed: number;
+  /** False for the host, and for players on the host's own network. */
+  canVote: boolean;
+  /** This player has voted. */
+  voted: boolean;
+}
+
 export type ClientMsg =
   | { t: 'join'; name: string; horse: HorseChoice }
   /** Pick a different horse (used from the next race). */
@@ -47,14 +62,20 @@ export type ClientMsg =
   | { t: 'withdraw' }
   /** Host only: stop the race for everyone. */
   | { t: 'cancel' }
+  /** Online (Render) only: vote for a new host, or take the vote back. */
+  | { t: 'vote-host' }
   | ({ t: 'state' } & Snapshot)
   | { t: 'finish'; time: number; penalty: number };
 
 export type ServerMsg =
   | { t: 'welcome'; id: number }
-  | { t: 'lobby'; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings }
+  | { t: 'lobby'; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote | null }
   | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[] }
   | ({ t: 'state'; id: number } & Snapshot)
   | { t: 'results'; results: ResultRow[] }
   /** The host cancelled the race: everyone back to the lobby. */
-  | { t: 'cancelled' };
+  | { t: 'cancelled' }
+  /** For this player only, such as why the server ignored a button. */
+  | { t: 'notice'; message: string }
+  /** The server turned this connection away (e.g. the lobby is full); it closes next. */
+  | { t: 'error'; message: string };

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol';
+import type { HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol';
 import { clampHorse, modifiersFor, type HorseChoice } from '../shared/horses';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import { Scene } from './game/Scene';
@@ -16,6 +16,31 @@ import { Countdown, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, 
 type Phase = 'menu' | 'soloSetup' | 'lobby' | 'countdown' | 'racing' | 'finished';
 
 const HORSE_KEY = 'steeplechase.horse';
+// The server ignores changes sent faster than it allows, so quick taps and slider drags are sent at
+// most this often, always ending on the final value.
+const SETTINGS_SEND_MS = 100;
+const HORSE_SEND_MS = 350;
+
+/** Calls `send` with the latest value at most once every `gapMs`, never dropping the last one. */
+function throttled<T>(gapMs: number, send: (value: T) => void): (value: T) => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let last = -Infinity;
+  let pending: { value: T } | null = null;
+  const flush = () => {
+    timer = null;
+    if (!pending) return;
+    send(pending.value);
+    pending = null;
+    last = performance.now();
+  };
+  return (value) => {
+    pending = { value };
+    if (timer) return;
+    const wait = last + gapMs - performance.now();
+    if (wait <= 0) flush();
+    else timer = setTimeout(flush, wait);
+  };
+}
 
 function loadHorse(): HorseChoice {
   try {
@@ -30,6 +55,7 @@ interface LobbyState {
   hostId: number | null;
   phase: ServerPhase;
   settings: CourseSettings;
+  vote: HostVote | null;
 }
 
 export function App() {
@@ -64,7 +90,7 @@ export function App() {
   const myIdRef = useRef<number | null>(null);
   const sessionRef = useRef<OnlineSession | null>(null);
   const [session, setSession] = useState<OnlineSession | null>(null);
-  const [lobby, setLobby] = useState<LobbyState>({ players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS });
+  const [lobby, setLobby] = useState<LobbyState>({ players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, vote: null });
   const [results, setResults] = useState<ResultRow[]>([]);
 
   // Solo
@@ -110,7 +136,7 @@ export function App() {
         myIdRef.current = msg.id;
         break;
       case 'lobby':
-        setLobby({ players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings });
+        setLobby({ players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote ?? null });
         break;
       case 'countdown': {
         const conn = connRef.current;
@@ -136,6 +162,19 @@ export function App() {
         setMenuOpen(false);
         setNotice('The host cancelled the race.');
         setPhase('lobby');
+        break;
+      case 'notice':
+        setNotice(msg.message);
+        break;
+      case 'error':
+        // Turned away (lobby full, server busy): back to the menu with the reason.
+        connRef.current?.close();
+        connRef.current = null;
+        myIdRef.current = null;
+        clearSession();
+        setNotice('');
+        setError(msg.message);
+        setPhase('menu');
         break;
     }
   };
@@ -197,13 +236,18 @@ export function App() {
     } catch {
       // storage unavailable: choice lasts this visit only
     }
-    connRef.current?.send({ t: 'horse', horse: h });
+    sendHorse(h);
   };
+  const sendHorse = useMemo(() => throttled<HorseChoice>(HORSE_SEND_MS, (horse) => connRef.current?.send({ t: 'horse', horse })), []);
 
   // Host changed a slider: show it at once, and send it to everyone.
+  const sendSettings = useMemo(
+    () => throttled<CourseSettings>(SETTINGS_SEND_MS, (settings) => connRef.current?.send({ t: 'settings', settings })),
+    [],
+  );
   const changeSettings = (settings: CourseSettings) => {
     setLobby((l) => ({ ...l, settings }));
-    connRef.current?.send({ t: 'settings', settings });
+    sendSettings(settings);
   };
 
   const backToLobby = () => {
@@ -249,11 +293,14 @@ export function App() {
       {inRace && menuOpen && (
         <RaceMenu
           online={!!session}
-          isHost={isHost}
+          // The server refuses a cancel during the 3-2-1, so the button appears at GO.
+          isHost={isHost && phase === 'racing'}
           onResume={() => setMenuOpen(false)}
           onRestart={playSolo}
           onQuit={session ? withdraw : () => setPhase('menu')}
           onCancelAll={() => connRef.current?.send({ t: 'cancel' })}
+          vote={lobby.vote}
+          onVoteHost={() => connRef.current?.send({ t: 'vote-host' })}
         />
       )}
 
@@ -291,6 +338,8 @@ export function App() {
           onHorse={changeHorse}
           notice={notice}
           onPlay={() => connRef.current?.send({ t: 'start' })}
+          vote={lobby.vote}
+          onVoteHost={() => connRef.current?.send({ t: 'vote-host' })}
           onLeave={leaveLobby}
         />
       )}
