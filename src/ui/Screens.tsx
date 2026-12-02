@@ -1,6 +1,8 @@
 import { breedOf, coatOf, type HorseChoice } from '../../shared/horses';
 import type { HostVote, PlayerInfo, ResultRow, ServerPhase } from '../../shared/protocol';
 import {
+  BIOME_IDS,
+  BIOME_LABELS,
   CURVE_LABELS,
   HILL_LABELS,
   KIND_LABELS,
@@ -51,6 +53,21 @@ function SettingsPanel(props: { settings: CourseSettings; editable: boolean; onC
           <span className="setting-value">{KIND_LABELS[kind]}</span>
         </div>
       )}
+      {kind === 'xc' &&
+        (props.editable ? (
+          <div className="segmented biomes">
+            {BIOME_IDS.map((b) => (
+              <button key={b} className={b === props.settings.biome ? 'active' : undefined} onClick={() => props.onChange({ ...props.settings, biome: b })}>
+                {BIOME_LABELS[b]}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="setting">
+            <span className="setting-name">Where</span>
+            <span className="setting-value">{BIOME_LABELS[props.settings.biome]}</span>
+          </div>
+        ))}
       {SETTING_ROWS.filter((r) => !r.xcOnly || kind === 'xc').map(({ key, label, show }) => {
         const { min, max, step } = SETTING_LIMITS[key];
         const value = props.settings[key];

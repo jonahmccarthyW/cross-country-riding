@@ -71,6 +71,10 @@ const KICK_SLOW = 0.5; // speed kept when kicked
 const KICK_SHOVE = 5; // m/s sideways shove from a kick (dies away quickly)
 const SHOVE_DECAY = 6; // per second
 // Animals
+/** After you're back on, animals within this distance (m, along the course) leave you alone for CALM_TIME s. */
+const CALM_RANGE = 350;
+const CALM_TIME = 10;
+const CALM_PACE = 7; // m/s
 const THROWN_TIME = 2.5; // s on the ground after being thrown, then back at the last checkpoint
 const SPOOK_TIME = 1.5; // s the horse won't slow below a canter or jump
 const SPOOK_VEER = 0.6; // s of that it veers away
@@ -525,6 +529,21 @@ function remount(s: RaceState): void {
   s.spook = 0;
   s.circle = null;
   s.shoveX = s.shoveZ = 0;
+  // The animals nearby settle back at their spots for a while, so you get a fair go at them again
+  // instead of being caught over and over at the checkpoint.
+  for (const a of s.animals) {
+    if (Math.abs(a.homeZ - s.z) > CALM_RANGE) continue;
+    const def = ANIMALS[a.type];
+    if (def.calm) def.calm(a);
+    else {
+      a.x = a.homeX;
+      a.z = a.homeZ;
+      a.speed = 0;
+      a.mode = 'idle';
+    }
+    // Long enough to get past it from the checkpoint, even at a trot-canter.
+    a.cooldown = Math.max(a.cooldown, CALM_TIME + Math.max(0, a.homeZ - s.z) / CALM_PACE);
+  }
 }
 
 /** Thrown off: the rider falls, and starts again from the last checkpoint. */
@@ -735,6 +754,8 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
       const o = course.obstacles[contact.i];
       if (contact.chest && prevZ + Math.cos(prevHeading) * CHEST < o.z && Math.cos(s.heading) > 0 && !s.circle) {
         refuse(s, contact.i, s.speed > NUDGE_SPEED);
+      } else if (s.circle) {
+        // Circling away from a fence it's standing against: let it turn on the spot, or it'd be stuck.
       } else {
         s.heading = prevHeading; // into its side or end: can't turn into it either
         s.speed = 0;

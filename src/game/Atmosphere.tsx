@@ -5,21 +5,19 @@ import { useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RaceState } from '../sim/race';
+import type { BiomeLook } from './content/biomes';
 import type { QualitySettings } from './quality';
-
-/** Sky colour at the horizon; the fog and background use it too, so far things fade into the sky. */
-export const HAZE = '#dce8ee';
-const ZENITH = '#5b97d4';
 
 /** From the target towards the sun: behind the camera and to the right, high up. */
 const SUN_DIR = new THREE.Vector3(0.45, 0.8, -0.4).normalize();
 
-function skyDome(): THREE.BufferGeometry {
+/** Sky from the haze at the horizon (the fog and background use it too, so far things fade into the sky) to the zenith. */
+function skyDome(look: BiomeLook): THREE.BufferGeometry {
   const geo = new THREE.SphereGeometry(360, 32, 16);
   const pos = geo.getAttribute('position');
   const colors: number[] = [];
-  const haze = new THREE.Color(HAZE);
-  const zenith = new THREE.Color(ZENITH);
+  const haze = new THREE.Color(look.haze);
+  const zenith = new THREE.Color(look.zenith);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const h = Math.max(0, pos.getY(i) / 360);
@@ -83,12 +81,12 @@ function hillRing(radius: number, minH: number, maxH: number, seed: number): THR
 }
 
 /** Sky, clouds and far hills, centred on the camera every frame. */
-export function Backdrop() {
+export function Backdrop({ look }: { look: BiomeLook }) {
   const group = useRef<THREE.Group>(null);
   const cloudRef = useRef<THREE.Mesh>(null);
   const geos = useMemo(
-    () => ({ sky: skyDome(), clouds: clouds(), near: hillRing(300, 6, 26, 1.3), far: hillRing(340, 18, 55, 4.1) }),
-    [],
+    () => ({ sky: skyDome(look), clouds: clouds(), near: hillRing(300, 6, 26, 1.3), far: hillRing(340, 18, 55, 4.1) }),
+    [look],
   );
   useFrame(({ camera }, delta) => {
     if (group.current) group.current.position.set(camera.position.x, 0, camera.position.z);
@@ -100,20 +98,20 @@ export function Backdrop() {
         <meshBasicMaterial vertexColors side={THREE.BackSide} fog={false} depthWrite={false} />
       </mesh>
       <mesh ref={cloudRef} geometry={geos.clouds} renderOrder={-1}>
-        <meshLambertMaterial color="#ffffff" emissive="#c9d6e0" fog={false} />
+        <meshLambertMaterial color="#ffffff" emissive={look.clouds} fog={false} />
       </mesh>
       <mesh geometry={geos.far}>
-        <meshBasicMaterial color="#a9bcc4" fog={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={look.farHills} fog={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={geos.near}>
-        <meshBasicMaterial color="#8ea889" fog={false} side={THREE.DoubleSide} />
+        <meshBasicMaterial color={look.nearHills} fog={false} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
 }
 
 /** Sun + sky light. The sun's shadow box is centred on the player so shadows stay sharp near them. */
-export function Sun({ raceRef, quality }: { raceRef: RefObject<RaceState>; quality: QualitySettings }) {
+export function Sun({ raceRef, quality, look }: { raceRef: RefObject<RaceState>; quality: QualitySettings; look: BiomeLook }) {
   const light = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   useFrame(() => {
@@ -126,11 +124,11 @@ export function Sun({ raceRef, quality }: { raceRef: RefObject<RaceState>; quali
   const S = 30;
   return (
     <>
-      <hemisphereLight args={['#d8ebff', '#5d7a3c', 1.05]} />
+      <hemisphereLight args={[look.skyLight, look.groundLight, 1.05]} />
       <directionalLight
         ref={light}
         target={target}
-        color="#fff3dc"
+        color={look.sun}
         intensity={2.3}
         castShadow={quality.shadows}
         shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}

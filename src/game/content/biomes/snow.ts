@@ -1,0 +1,25 @@
+import type { BiomeLook } from './types';
+
+export const snow: BiomeLook = {
+  ground: 'snow',
+  shadeA: [0.9, 0.93, 0.99],
+  shadeB: [1.03, 1.03, 1.03],
+  laneLight: [0.9, 0.92, 0.97],
+  laneDark: [0.82, 0.86, 0.92],
+  laneBorder: [0.76, 0.8, 0.88],
+  rock: [0.6, 0.6, 0.62],
+  haze: '#e4edf4',
+  zenith: '#7fa7d6',
+  farHills: '#c8d4df',
+  nearHills: '#dfe8ef',
+  clouds: '#dde6ee',
+  skyLight: '#e8f2ff',
+  groundLight: '#c3cfda',
+  sun: '#ffffff',
+  fog: [60, 260],
+  decorTrees: ['snowpine'],
+  decorBush: null,
+  decorRock: 'rock',
+  decorAmount: 1.3,
+  grass: { root: '#7a8a6a', tip: '#c8d2b8', amount: 0, flowers: false },
+};

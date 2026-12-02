@@ -1,0 +1,25 @@
+import type { BiomeLook } from './types';
+
+export const desert: BiomeLook = {
+  ground: 'sand',
+  shadeA: [0.93, 0.9, 0.86],
+  shadeB: [1.06, 1.02, 0.96],
+  laneLight: [0.9, 0.84, 0.76],
+  laneDark: [0.84, 0.77, 0.69],
+  laneBorder: [0.8, 0.72, 0.62],
+  rock: [0.9, 0.6, 0.45],
+  haze: '#f0e2c8',
+  zenith: '#5f9bd8',
+  farHills: '#dcb48a',
+  nearHills: '#c48a58',
+  clouds: '#efe6d6',
+  skyLight: '#fff4e0',
+  groundLight: '#a88555',
+  sun: '#fff0d0',
+  fog: [90, 330],
+  decorTrees: ['cactus'],
+  decorBush: 'drybush',
+  decorRock: 'redrock',
+  decorAmount: 0.8,
+  grass: { root: '#8a7a48', tip: '#d8c48a', amount: 0.2, flowers: false },
+};

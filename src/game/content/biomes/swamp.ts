@@ -1,0 +1,25 @@
+import type { BiomeLook } from './types';
+
+export const swamp: BiomeLook = {
+  ground: 'grass',
+  shadeA: [0.72, 0.74, 0.5],
+  shadeB: [0.92, 0.86, 0.6],
+  laneLight: [1.75, 1.7, 0.8],
+  laneDark: [1.5, 1.5, 0.7],
+  laneBorder: [0.55, 0.55, 0.4],
+  rock: [1.6, 1.0, 1.7],
+  haze: '#c6ccb6',
+  zenith: '#7590a0',
+  farHills: '#98a394',
+  nearHills: '#67744f',
+  clouds: '#bcc2b4',
+  skyLight: '#d6dccc',
+  groundLight: '#4d5233',
+  sun: '#f6efd2',
+  fog: [35, 190],
+  decorTrees: ['deadtree', 'deadtree', 'oak'],
+  decorBush: 'reeds',
+  decorRock: 'rock',
+  decorAmount: 1,
+  grass: { root: '#3d4a22', tip: '#8fa55a', amount: 1, flowers: false },
+};

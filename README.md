@@ -30,8 +30,8 @@ forwards the game connection to the server.
 
 ## How to play
 
-- **Solo:** press Solo, pick your horse and the course (type, length, obstacles, curves, hills),
-  then Start. Each Start makes a new random course. Its course number shows on the results: type
+- **Solo:** press Solo, pick your horse and the course (type, where, length, obstacles, curves,
+  hills), then Start. Each Start makes a new random course. Its course number shows on the results: type
   it into **Course number** to ride that same course again, or share it with a friend.
 - **Online:** enter your name and press Play online. The host picks the course settings and presses
   Play, and everyone races at the same time on the same course.
@@ -52,20 +52,47 @@ forwards the game connection to the server.
 - **Fences are solid:** you can't run through one. Come to a fence too slowly (slower than a
   canter), or don't jump in time, and the horse refuses: it stops (+4 s), then circles back by
   itself and brings you round to the fence again at a canter. Then it's yours: jump!
-- **Animals and getting thrown (cross country):** packs of wolves lie in the grass beside the
-  lane. Come near and they chase you: they're faster than a canter but slower than a gallop. A bite
-  slows you and makes the horse stumble; two bites close together throw you off. Thrown, you lie on
-  the ground a moment and start again, standing, from the last checkpoint (yellow posts each side of
-  the lane, every 250 m). There's no penalty: the time you lose is the penalty. An animal coming for
-  you can spook the horse: it shies to one side and bolts at a canter for a moment, and won't jump.
-  **Kick** (shown whenever there's something to kick) drives off a wolf that's close.
+- **Where (cross country):** pick the biome. Each has its own ground, trees and dangers:
+
+  | Biome | What's there |
+  |---|---|
+  | Meadow | open green fields, a few trees, deer |
+  | Forest | thick woods each side of the lane; wolves, deer and the odd bear |
+  | Swamp | flat and wet: rivers right across the course, mud, reeds, dead trees; crocodiles |
+  | Mountain | a narrow track along a cliff edge, steep hills, big boulders; bears |
+  | Snow | snowy pines, icy patches; wolves |
+  | Desert | sand, cacti and red rocks; rattlesnakes and coyotes |
+
+- **Getting thrown:** some animals can throw you off. You lie on the ground a moment and start
+  again, standing, from the last checkpoint (yellow posts each side of the lane, every 250 m).
+  There's no penalty: the time you lose is the penalty. Afterwards the animals near there leave you
+  alone long enough to get past them.
+- **Animals (cross country):**
+  - **Wolves** lie in packs beside the lane. Come near and they chase you: faster than a canter,
+    slower than a gallop. A bite slows you and makes the horse stumble; two bites close together
+    throw you off. **Coyotes** (desert) are the same but smaller and slower, and never throw you.
+  - **Bears** stand near the lane, often by the quick route of a route choice. Get within 15 m and
+    one rears up, then charges: if it reaches you, you're thrown. Bears are solid and can't be
+    kicked away: give them room.
+  - **Crocodiles** hide in ponds, water jumps and rivers. Splash in near one and it lunges a moment
+    later and throws you. Get through the water quickly.
+  - **Rattlesnakes** lie coiled on the lane. Ride over one and the horse rears and stops for a
+    second.
+  - **Deer** bolt across the lane when you come near. They're solid; bump one and the horse spooks.
+  - A **spooked** horse shies to one side and bolts at a canter for a moment, and won't jump.
+  - **Kick** (shown whenever there's something to kick) drives off a wolf, coyote or deer that's
+    close.
+- **Ground (cross country):** on **ice** the horse turns badly, is slow to speed up or slow down,
+  and can't change pace. **Mud** holds you below a gallop. **Rivers** are shallow but slow you
+  down, and have no flags: you just ride through. On the mountain, one side of the field is a
+  **cliff edge** with no rail: ride over it and you're thrown.
 - **Route choices (cross country):** at some fences a white rope on the ground runs out to a
   second, smaller log well off to the side. The direct fence on the lane is quicker but narrow and
   taller (best taken at a gallop); the long way round is an easy log but costs a couple of seconds.
   Jump either one. Passing between them or outside both is a missed fence.
 - **Cross-country field:** trees, rocks, flag posts and the crowd at the finish are solid: you
-  slide round them, and running into one at speed makes the horse stumble. Bushes are soft but
-  slow you to a trot. A big jump clears a low rock.
+  slide round them, and running into one at speed makes the horse stumble. Bushes and reeds are
+  soft but slow you to a trot. A big jump clears a low rock.
 - **Penalties:** a refusal adds 4 s. Knocking a fence (jumping too low) or landing in a ditch costs
   no time, just a stumble. Missing a cross-country fence (passing outside its flags) adds 10 s.
   The fastest total time wins.

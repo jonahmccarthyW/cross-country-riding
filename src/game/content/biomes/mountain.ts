@@ -1,0 +1,25 @@
+import type { BiomeLook } from './types';
+
+export const mountain: BiomeLook = {
+  ground: 'grass',
+  shadeA: [0.82, 0.86, 0.8],
+  shadeB: [1.02, 1.0, 0.92],
+  laneLight: [2.3, 2.2, 1.1],
+  laneDark: [2.0, 1.95, 1.0],
+  laneBorder: [0.6, 0.6, 0.5],
+  rock: [1.7, 1.15, 1.9],
+  haze: '#d6e2ec',
+  zenith: '#4a86cf',
+  farHills: '#c3d0dc',
+  nearHills: '#7d8a8f',
+  clouds: '#d2dce6',
+  skyLight: '#dcecff',
+  groundLight: '#5a6650',
+  sun: '#fff6e4',
+  fog: [80, 330],
+  decorTrees: ['pine'],
+  decorBush: null,
+  decorRock: 'boulder',
+  decorAmount: 0.8,
+  grass: { root: '#3a5a2a', tip: '#a3c46a', amount: 0.6, flowers: true },
+};

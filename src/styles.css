@@ -456,6 +456,18 @@ button:disabled {
   color: #222;
 }
 
+/* Biome picker: six places, three to a row */
+.segmented.biomes {
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.segmented.biomes button {
+  flex: 1 0 33%;
+  padding: 8px 4px;
+  font-size: 14px;
+}
+
 /* Join QR code (lobby) */
 .join-qr {
   display: flex;

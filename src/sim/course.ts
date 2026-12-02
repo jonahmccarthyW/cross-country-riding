@@ -2,13 +2,14 @@
 // The course runs along +z. The route centreline is x = centerX(course, z).
 // Steeplechase: flat railed track. Cross country (xc): open hilly field,
 // flagged fences on a mown lane, ground features (banks, drops, ditches, ponds).
-import { clampSettings, DEFAULT_SETTINGS, type CourseKind, type CourseSettings } from '../../shared/settings';
+import { clampSettings, DEFAULT_SETTINGS, type BiomeId, type CourseKind, type CourseSettings } from '../../shared/settings';
+import { BIOMES } from './content/biomes';
 import { OBSTACLE_LIST, OBSTACLES } from './content/obstacles';
 import { ANIMALS, type SpawnSpot } from './content/animals';
 import type { Patch } from './content/patches';
 import type { Prop } from './content/props';
 import { smoothstep } from './math';
-import { buildPropGrid, FIELD_PROPS, generateProps, type PropPlacement } from './props';
+import { buildPropGrid, generateProps, type PropPlacement } from './props';
 import { createRng, pick, range, type Rng } from './rng';
 
 /** Fence type: an id in OBSTACLES (src/sim/content/obstacles). */
@@ -54,6 +55,8 @@ export interface TerrainWave {
 export interface Course {
   seed: number;
   kind: CourseKind;
+  /** Where it is (steeplechase: always meadow). Sets the look; what's in the field is already placed. */
+  biome: BiomeId;
   length: number;
   /** Steeplechase: rail distance from the centreline. XC: field-edge distance. */
   halfWidth: number;
@@ -110,16 +113,7 @@ export interface AnimalPlacement {
   perKm: number;
 }
 
-/** The plain field, when nothing else is given. */
-export const DEFAULT_FEATURES: CourseFeatures = {
-  halfWidth: 45,
-  hillScale: 1,
-  cliff: false,
-  rivers: 0,
-  props: FIELD_PROPS,
-  animals: [{ type: 'wolf', perKm: 0.7 }],
-  patches: [],
-};
+
 
 export interface AnimalSpawn extends SpawnSpot {
   type: string;
@@ -148,10 +142,16 @@ const CURVE_FACTOR = [0, 0.5, 1, 1.3, 1.6, 2, 2.5];
 /** Hill size multiplier, by hills level 0–6. */
 const HILL_FACTOR = [0.25, 0.6, 1, 1.5, 2, 2.7, 3.4];
 
-export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings = DEFAULT_SETTINGS, features: CourseFeatures = DEFAULT_FEATURES): Course {
+/**
+ * Builds a course from its number and settings. Cross country takes what's in the field from the
+ * biome (or from `override`, for tests); steeplechase is always a racecourse.
+ */
+export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings = DEFAULT_SETTINGS, override?: CourseFeatures): Course {
   const settings = clampSettings(rawSettings);
   const { length, kind } = settings;
   const xc = kind === 'xc';
+  const biome: BiomeId = xc ? settings.biome : 'meadow';
+  const features = override ?? BIOMES[biome].features;
   const rng = createRng(seed);
 
   const bend = CURVE_FACTOR[settings.curves];
@@ -181,6 +181,7 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
   const course: Course = {
     seed,
     kind,
+    biome,
     length,
     halfWidth: xc ? features.halfWidth : STEEPLE_HALF_WIDTH,
     waves,

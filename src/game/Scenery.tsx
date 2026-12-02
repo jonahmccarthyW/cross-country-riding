@@ -9,6 +9,7 @@ import { PROPS } from '../sim/content/props';
 import { centerX, terrainY, type Course } from '../sim/course';
 import { inFinishArea, marqueeSpots, nearFence, standSpot } from '../sim/props';
 import { createRng, range, type Rng } from '../sim/rng';
+import { BIOME_LOOKS, type BiomeLook } from './content/biomes';
 import { PROP_LOOKS } from './content/props';
 import { personGeometry, SHIRT_COLOURS, shirtGeometry, SKIN } from './content/props/people';
 import { box, build, cyl, type Part } from './lowpoly';
@@ -20,11 +21,11 @@ const Z_AFTER = 80;
 // ---------- Geometry ----------
 
 /** Three blades of grass, dark at the root and light at the tip. Normals point up so both sides light the same. */
-function tuft(): THREE.BufferGeometry {
+function tuft(look: BiomeLook): THREE.BufferGeometry {
   const positions: number[] = [];
   const colors: number[] = [];
-  const root = new THREE.Color('#355f24');
-  const tip = new THREE.Color('#9cc95c');
+  const root = new THREE.Color(look.grass.root);
+  const tip = new THREE.Color(look.grass.tip);
   for (let k = 0; k < 3; k++) {
     const a = (k / 3) * Math.PI * 2;
     const ca = Math.cos(a);
@@ -112,7 +113,7 @@ interface Layout {
 
 const FLOWER_COLOURS = ['#ffffff', '#f7d94c', '#b48be0', '#f29ab8', '#ffffff', '#f7d94c'].map((c) => new THREE.Color(c));
 
-function layout(course: Course, q: QualitySettings): Layout {
+function layout(course: Course, q: QualitySettings, look: BiomeLook): Layout {
   const rng = createRng(course.seed ^ 0x5bd1e995);
   const xc = course.kind === 'xc';
   const hw = course.halfWidth;
@@ -130,7 +131,7 @@ function layout(course: Course, q: QualitySettings): Layout {
 
   // Trees: single trees and small copses.
   const far = xc ? 150 : 95;
-  const nTrees = Math.floor((course.length / (xc ? 5 : 6)) * q.scenery);
+  const nTrees = Math.floor((course.length / (xc ? 5 : 6)) * q.scenery * look.decorAmount);
   for (let n = 0; n < nTrees; ) {
     const z = range(rng, z0, z1);
     const side = rng() < 0.5 ? -1 : 1;
@@ -140,20 +141,19 @@ function layout(course: Course, q: QualitySettings): Layout {
       const tx = x + (copse > 1 ? range(rng, -7, 7) : 0);
       const tz = z + (copse > 1 ? range(rng, -7, 7) : 0);
       if (Math.abs(tx - centerX(course, tz)) < reach || blocked(tx, tz, 8)) continue;
-      const r = rng();
-      decor(r < 0.4 ? 'oak' : r < 0.75 ? 'pine' : 'birch', tx, tz, range(rng, 0.8, 1.5));
+      decor(look.decorTrees[Math.floor(rng() * look.decorTrees.length)], tx, tz, range(rng, 0.8, 1.5));
     }
   }
 
   // Bushes along the rails (steeplechase) or just outside the field edge.
-  const nBush = Math.floor((course.length / (xc ? 12 : 7)) * q.scenery);
+  const nBush = look.decorBush ? Math.floor((course.length / (xc ? 12 : 7)) * q.scenery) : 0;
   for (let n = 0; n < nBush; n++) {
     const z = range(rng, z0, z1);
     const side = rng() < 0.5 ? -1 : 1;
     const off = xc ? range(rng, hw + 1.5, hw + 6) : range(rng, hw + 1.2, hw + 10);
     const x = centerX(course, z) + side * off;
     if (blocked(x, z, 4)) continue;
-    decor('bush', x, z, range(rng, 0.7, 1.5));
+    decor(look.decorBush!, x, z, range(rng, 0.7, 1.5));
   }
 
   // Rocks beyond the cross-country field.
@@ -162,12 +162,12 @@ function layout(course: Course, q: QualitySettings): Layout {
     for (let n = 0; n < nRock; n++) {
       const z = range(rng, z0, z1);
       const x = centerX(course, z) + (rng() < 0.5 ? -1 : 1) * range(rng, hw + 2, 80);
-      decor('rock', x, z, range(rng, 0.5, 1.6));
+      decor(look.decorRock, x, z, range(rng, 0.5, 1.6));
     }
   }
 
   // Grass tufts, with flowers among them.
-  const nGrass = Math.floor(course.length * q.grassPerMetre);
+  const nGrass = Math.floor(course.length * q.grassPerMetre * look.grass.amount);
   for (let n = 0; n < nGrass; n++) {
     const z = range(rng, z0, course.length + Z_AFTER * 0.5);
     const side = rng() < 0.5 ? -1 : 1;
@@ -176,7 +176,7 @@ function layout(course: Course, q: QualitySettings): Layout {
     if (nearFence(course, x, z, 1.5)) continue;
     const it = at(x, z, range(rng, 0.6, 1.35), tint(rng, 0.15));
     out.grass.push(it);
-    if (rng() < 0.14) {
+    if (look.grass.flowers && rng() < 0.14) {
       const f = at(x + range(rng, -0.2, 0.2), z + range(rng, -0.2, 0.2), range(rng, 0.8, 1.3), FLOWER_COLOURS[Math.floor(rng() * FLOWER_COLOURS.length)]);
       out.flowers.push(f);
     }
@@ -298,7 +298,6 @@ function Instances({ geometry, items, shadows, cast = true, doubleSide = false }
 }
 
 const GEOMETRY = {
-  grass: tuft(),
   flowers: flower(),
   people: personGeometry(),
   shirts: shirtGeometry(),
@@ -307,8 +306,20 @@ const GEOMETRY = {
   marquees: marquee(),
 };
 
+const tufts = new Map<string, THREE.BufferGeometry>();
+function grassFor(look: BiomeLook): THREE.BufferGeometry {
+  const key = look.grass.root + look.grass.tip;
+  let g = tufts.get(key);
+  if (!g) {
+    g = tuft(look);
+    tufts.set(key, g);
+  }
+  return g;
+}
+
 export function Scenery({ course, quality }: { course: Course; quality: QualitySettings }) {
-  const items = useMemo(() => layout(course, quality), [course, quality]);
+  const look = BIOME_LOOKS[course.biome];
+  const items = useMemo(() => layout(course, quality, look), [course, quality, look]);
   const props = useMemo(() => propInstances([...course.props, ...items.decor]), [course, items]);
   const standGeo = useMemo(grandstand, []);
   const stand = standSpot(course);
@@ -318,7 +329,7 @@ export function Scenery({ course, quality }: { course: Course; quality: QualityS
       {props.map((p) => (
         <Instances key={p.key} geometry={p.geometry} items={p.items} shadows={sh} cast={p.cast} doubleSide={p.doubleSide} />
       ))}
-      <Instances geometry={GEOMETRY.grass} items={items.grass} shadows={sh} cast={false} doubleSide />
+      <Instances geometry={grassFor(look)} items={items.grass} shadows={sh} cast={false} doubleSide />
       <Instances geometry={GEOMETRY.flowers} items={items.flowers} shadows={sh} cast={false} />
       <Instances geometry={GEOMETRY.people} items={items.people} shadows={sh} />
       <Instances geometry={GEOMETRY.shirts} items={items.shirts} shadows={sh} />

@@ -20,13 +20,6 @@ export interface PropPlacement {
   copse?: number;
 }
 
-/** The open field's props (meadow). */
-export const FIELD_PROPS: PropPlacement[] = [
-  { types: ['oak', 'oak', 'pine', 'birch'], perKm: 45, near: 12, far: 44, scale: [0.8, 1.5], copse: 0.3 },
-  { types: ['rock'], perKm: 30, near: 8, far: 44, scale: [0.5, 1.6] },
-  { types: ['bush'], perKm: 25, near: 9, far: 44, scale: [0.7, 1.5] },
-];
-
 /** Spectators along the cross-country run-in. */
 const RUN_IN = 75;
 const SPECTATORS = 110;
@@ -95,7 +88,7 @@ function scatter(course: Course, rng: Rng, p: PropPlacement, add: (type: string,
 }
 
 /** All props the horse can reach on this course. Cross country only: steeplechase rails keep you on the track. */
-export function generateProps(course: Course, placements: PropPlacement[] = FIELD_PROPS): Prop[] {
+export function generateProps(course: Course, placements: PropPlacement[]): Prop[] {
   const out: Prop[] = [];
   if (course.kind !== 'xc') return out;
   const rng = createRng(course.seed ^ 0x2c1b3c6d);

@@ -6,7 +6,8 @@ import type { Course } from '../sim/course';
 import type { RaceInput, RaceState } from '../sim/race';
 import type { HudRefs } from '../ui/Hud';
 import { Animals } from './Animals';
-import { Backdrop, HAZE, Sun } from './Atmosphere';
+import { Backdrop, Sun } from './Atmosphere';
+import { BIOME_LOOKS } from './content/biomes';
 import { Effects } from './Effects';
 import { GameLoop } from './GameLoop';
 import { Ghosts } from './Ghosts';
@@ -31,13 +32,14 @@ interface Props {
 
 export function Scene({ course, raceRef, inputRef, session, rig, horse, hud, running, quality, onFinish }: Props) {
   const q = QUALITY[quality];
+  const look = BIOME_LOOKS[course.biome];
   return (
     // Remounts when the quality changes, so shadows and materials are set up fresh.
     <Canvas key={quality} className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} camera={{ fov: 60, near: 0.1, far: 420, position: [0, 3.2, -7] }}>
-      <color attach="background" args={[HAZE]} />
-      <fog attach="fog" args={[HAZE, 70, 300]} />
-      <Backdrop />
-      <Sun raceRef={raceRef} quality={q} />
+      <color attach="background" args={[look.haze]} />
+      <fog attach="fog" args={[look.haze, ...look.fog]} />
+      <Backdrop look={look} />
+      <Sun raceRef={raceRef} quality={q} look={look} />
       <Track course={course} quality={q} />
       <Scenery course={course} quality={q} />
       <Obstacles course={course} quality={q} />

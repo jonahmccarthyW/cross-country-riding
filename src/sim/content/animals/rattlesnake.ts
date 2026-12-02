@@ -23,6 +23,7 @@ export const rattlesnake: AnimalDef = {
     }
     return out;
   },
+  calm() {}, // stays where it is; one that has struck stays done
   update(a, w) {
     const me = w.horses[0];
     if (a.mode === 'idle' && !me.down && distToBody(a, me) < STRIKE) {

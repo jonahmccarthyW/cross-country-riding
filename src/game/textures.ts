@@ -2,7 +2,7 @@
 // `tex(name, rx, ry)` hands out a copy with its own repeat that shares the same image on the GPU.
 import * as THREE from 'three';
 
-export type TextureName = 'grass' | 'dirt' | 'bark' | 'logEnd' | 'planks' | 'brush' | 'earth' | 'stripes' | 'water' | 'dot';
+export type TextureName = 'grass' | 'dirt' | 'bark' | 'logEnd' | 'planks' | 'brush' | 'earth' | 'stripes' | 'water' | 'dot' | 'sand' | 'snow';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -83,6 +83,27 @@ const PAINTERS: Record<TextureName, { size: number; paint: (ctx: Ctx, s: number)
       blotches(ctx, s, 40, 40, 110, () => hsl(between(80, 110), 45, between(26, 42), 0.35));
       strokes(ctx, s, 9000, [3, 9], [-Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5], 1.4, () => hsl(between(78, 112), between(35, 60), between(22, 48), 0.9));
       speckles(ctx, s, 300, 1.6, () => hsl(between(40, 60), 40, between(35, 55), 0.6));
+    },
+  },
+  sand: {
+    size: 512,
+    paint(ctx, s) {
+      ctx.fillStyle = hsl(38, 52, 68);
+      ctx.fillRect(0, 0, s, s);
+      blotches(ctx, s, 45, 40, 110, () => hsl(between(30, 44), 50, between(58, 76), 0.35));
+      // Wind ripples
+      strokes(ctx, s, 700, [20, 50], [-0.15, 0.15], 2, () => hsl(36, 45, between(56, 64), 0.25));
+      speckles(ctx, s, 3000, 1.2, () => hsl(between(25, 45), between(25, 50), between(45, 80), 0.6));
+    },
+  },
+  snow: {
+    size: 512,
+    paint(ctx, s) {
+      ctx.fillStyle = hsl(205, 30, 93);
+      ctx.fillRect(0, 0, s, s);
+      blotches(ctx, s, 45, 40, 120, () => hsl(between(200, 215), 35, between(84, 97), 0.4));
+      speckles(ctx, s, 1500, 1.4, () => hsl(205, 25, between(96, 100), 0.8));
+      speckles(ctx, s, 400, 1.2, () => hsl(210, 30, between(78, 86), 0.4));
     },
   },
   dirt: {

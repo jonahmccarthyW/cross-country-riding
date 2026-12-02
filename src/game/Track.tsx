@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { centerX, terrainY, type Course } from '../sim/course';
 import type { QualitySettings } from './quality';
+import { BIOME_LOOKS, type BiomeLook } from './content/biomes';
 import { PATCH_LOOKS } from './content/patches';
 import { tex } from './textures';
 
@@ -78,9 +79,6 @@ function rail(course: Course, off: number, y0: number, y1: number): THREE.Buffer
   return geo;
 }
 
-const TINT_A = new THREE.Color(0.86, 0.9, 0.8);
-const ROCK = new THREE.Color(1.4, 1.1, 1.3); // on the green grass texture: grey-brown
-const TINT_B = new THREE.Color(1.12, 1.1, 0.92);
 
 // Field columns (offsets from the route): fine near the lane, coarser further out. The lane's own
 // columns are among them and rows are every SAMPLE metres, so the lane sits exactly on the field.
@@ -90,7 +88,10 @@ const FIELD_OFFSETS = (() => {
 })();
 
 /** Rolling field for cross country, following the route, with patchy shades over the grass texture. */
-function terrainGeometry(course: Course): THREE.BufferGeometry {
+function terrainGeometry(course: Course, look: BiomeLook): THREE.BufferGeometry {
+  const shadeA = new THREE.Color(...look.shadeA);
+  const shadeB = new THREE.Color(...look.shadeB);
+  const rock = new THREE.Color(...look.rock);
   const cols = FIELD_OFFSETS.length;
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -106,9 +107,9 @@ function terrainGeometry(course: Course): THREE.BufferGeometry {
       positions.push(x, y, z);
       uvs.push(x / GRASS_TILE, z / GRASS_TILE);
       const patch = 0.5 + 0.25 * Math.sin(x * 0.045 + z * 0.031) + 0.2 * Math.sin(x * 0.13 - z * 0.09) + y * 0.03;
-      c.copy(TINT_A).lerp(TINT_B, Math.min(1, Math.max(0, patch)));
+      c.copy(shadeA).lerp(shadeB, Math.min(1, Math.max(0, patch)));
       // Bare rock down a cliff face.
-      if (course.cliffSide !== 0 && FIELD_OFFSETS[i] * course.cliffSide > course.halfWidth + 0.5) c.copy(ROCK);
+      if (course.cliffSide !== 0 && FIELD_OFFSETS[i] * course.cliffSide > course.halfWidth + 0.5) c.copy(rock);
       colors.push(c.r, c.g, c.b);
     }
     if (row > 0) {
@@ -327,14 +328,16 @@ function SteeplechaseTrack({ course, quality }: { course: Course; quality: Quali
 function CrossCountryField({ course, quality }: { course: Course; quality: QualitySettings }) {
   const edge = course.halfWidth;
   const sh = quality.shadows;
+  const look = BIOME_LOOKS[course.biome];
+  const ground = look.ground;
   const geos = useMemo(() => {
-    // Mown lane: a bright lime green that stands out from the field, with stripes along it and a
+    // Mown lane: stands out from the field (bright lime on grass), with stripes along it and a
     // darker border at each edge.
-    const light: [number, number, number] = [2.7, 2.7, 0.85];
-    const dark: [number, number, number] = [2.2, 2.45, 0.75];
-    const border: [number, number, number] = [0.55, 0.7, 0.45];
+    const light = look.laneLight;
+    const dark = look.laneDark;
+    const border = look.laneBorder;
     return {
-      terrain: terrainGeometry(course),
+      terrain: terrainGeometry(course, look),
       lane: strip(
         course,
         [
@@ -354,18 +357,18 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
       // Rails along both field edges, except a cliff edge.
       rails: [1, -1].filter((side) => side !== course.cliffSide).flatMap((side) => [rail(course, side * edge, 0.95, 1.1), rail(course, side * edge, 0.5, 0.62)]),
     };
-  }, [course, edge]);
+  }, [course, edge, look]);
   return (
     <group>
       <mesh geometry={geos.terrain} receiveShadow={sh}>
-        <meshLambertMaterial map={tex('grass')} vertexColors />
+        <meshLambertMaterial map={tex(ground)} vertexColors />
       </mesh>
       <mesh geometry={geos.lane} receiveShadow={sh}>
-        <meshLambertMaterial map={tex('grass')} vertexColors />
+        <meshLambertMaterial map={tex(ground)} vertexColors />
       </mesh>
       {geos.laneEdges.map((g, i) => (
         <mesh key={i} geometry={g} receiveShadow={sh}>
-          <meshLambertMaterial map={tex('grass')} vertexColors transparent depthWrite={false} />
+          <meshLambertMaterial map={tex(ground)} vertexColors transparent depthWrite={false} />
         </mesh>
       ))}
       {geos.rails.map((g, i) => (

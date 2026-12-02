@@ -3,6 +3,18 @@
 
 export type CourseKind = 'steeplechase' | 'xc';
 
+/** Where a cross-country course is (steeplechase is always a racecourse). */
+export const BIOME_IDS = ['meadow', 'forest', 'swamp', 'mountain', 'snow', 'desert'] as const;
+export type BiomeId = (typeof BIOME_IDS)[number];
+export const BIOME_LABELS: Record<BiomeId, string> = {
+  meadow: 'Meadow',
+  forest: 'Forest',
+  swamp: 'Swamp',
+  mountain: 'Mountain',
+  snow: 'Snow',
+  desert: 'Desert',
+};
+
 export interface CourseSettings {
   kind: CourseKind;
   /** Course length in metres. */
@@ -13,11 +25,13 @@ export interface CourseSettings {
   curves: number;
   /** Terrain level for cross country, 0 (gentle) to 6 (extreme). */
   hills: number;
+  /** Cross country: where the course is. */
+  biome: BiomeId;
 }
 
-type NumericSetting = Exclude<keyof CourseSettings, 'kind'>;
+type NumericSetting = Exclude<keyof CourseSettings, 'kind' | 'biome'>;
 
-export const DEFAULT_SETTINGS: CourseSettings = { kind: 'steeplechase', length: 1200, obstacles: 3, curves: 2, hills: 2 };
+export const DEFAULT_SETTINGS: CourseSettings = { kind: 'steeplechase', length: 1200, obstacles: 3, curves: 2, hills: 2, biome: 'meadow' };
 
 export const SETTING_LIMITS: Record<NumericSetting, { min: number; max: number; step: number }> = {
   length: { min: 600, max: 2400, step: 200 },
@@ -47,5 +61,6 @@ export function clampSettings(raw: unknown): CourseSettings {
     obstacles: clampOne('obstacles', r.obstacles),
     curves: clampOne('curves', r.curves),
     hills: clampOne('hills', r.hills),
+    biome: (BIOME_IDS as readonly unknown[]).includes(r.biome) ? (r.biome as BiomeId) : 'meadow',
   };
 }
