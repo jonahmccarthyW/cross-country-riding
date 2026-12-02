@@ -53,7 +53,10 @@ export interface HostVote {
 }
 
 export type ClientMsg =
-  | { t: 'join'; name: string; horse: HorseChoice }
+  /** Make a new room and be its host (and a player in it). */
+  | { t: 'create'; name: string; horse: HorseChoice }
+  /** Join the room with this code. */
+  | { t: 'join'; code: string; name: string; horse: HorseChoice }
   /** Pick a different horse (used from the next race). */
   | { t: 'horse'; horse: HorseChoice }
   | { t: 'start' }
@@ -70,8 +73,8 @@ export type ClientMsg =
   | { t: 'finish'; time: number; penalty: number };
 
 export type ServerMsg =
-  | { t: 'welcome'; id: number }
-  | { t: 'lobby'; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote | null }
+  | { t: 'welcome'; id: number; code: string }
+  | { t: 'lobby'; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote | null }
   | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[] }
   | ({ t: 'state'; id: number } & Snapshot)
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
@@ -81,5 +84,5 @@ export type ServerMsg =
   | { t: 'cancelled' }
   /** For this player only, such as why the server ignored a button. */
   | { t: 'notice'; message: string }
-  /** The server turned this connection away (e.g. the lobby is full); it closes next. */
+  /** The server turned this connection away (no such room, the room is full); it closes next. */
   | { t: 'error'; message: string };

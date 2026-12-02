@@ -6,7 +6,7 @@ import { Scene } from './game/Scene';
 import { createHorseRig } from './game/Horse';
 import { loadQuality, saveQuality, type Quality } from './game/quality';
 import { connect, type Connection } from './net/connection';
-import { addSnapshot, createSession, type OnlineSession } from './net/session';
+import { addSnapshot, clock, createSession, type OnlineSession } from './net/session';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
 import { createInput, createRace, kicked } from './sim/race';
 import { Controls } from './ui/Controls';
@@ -56,6 +56,12 @@ function throttled<T>(gapMs: number, send: (value: T) => void): (value: T) => vo
   };
 }
 
+/** A room code from a join link (/j/ABCDE), or ''. */
+function codeFromUrl(): string {
+  const m = /^\/j\/([A-Za-z]{5})\/?$/.exec(location.pathname);
+  return m ? m[1].toUpperCase() : '';
+}
+
 function loadHorse(): HorseChoice {
   try {
     return clampHorse(JSON.parse(localStorage.getItem(HORSE_KEY) ?? 'null'));
@@ -65,6 +71,7 @@ function loadHorse(): HorseChoice {
 }
 
 interface LobbyState {
+  code: string;
   players: PlayerInfo[];
   hostId: number | null;
   phase: ServerPhase;
@@ -92,6 +99,8 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('menu');
   const [count, setCount] = useState(3);
   const [name, setName] = useState('');
+  /** Room code typed on the menu (filled in from a join link). */
+  const [joinCode, setJoinCode] = useState(codeFromUrl);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState('');
   /** Race menu (✕): pauses solo races; online races keep going. */
@@ -104,7 +113,7 @@ export function App() {
   const myIdRef = useRef<number | null>(null);
   const sessionRef = useRef<OnlineSession | null>(null);
   const [session, setSession] = useState<OnlineSession | null>(null);
-  const [lobby, setLobby] = useState<LobbyState>({ players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, vote: null });
+  const [lobby, setLobby] = useState<LobbyState>({ code: '', players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, vote: null });
   const [results, setResults] = useState<ResultRow[]>([]);
 
   // Solo
@@ -150,9 +159,12 @@ export function App() {
     switch (msg.t) {
       case 'welcome':
         myIdRef.current = msg.id;
+        setLobby((l) => ({ ...l, code: msg.code, players: [], hostId: null }));
+        // The address bar shows this room's join link, so it can be copied from there too.
+        history.replaceState(null, '', `/j/${msg.code}`);
         break;
       case 'lobby':
-        setLobby({ players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote ?? null });
+        setLobby({ code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote ?? null });
         break;
       case 'countdown': {
         const conn = connRef.current;
@@ -173,13 +185,13 @@ export function App() {
         const s = sessionRef.current;
         if (!s) break;
         const by = s.opponents.get(msg.by);
-        if (by) by.kickAt = s.viewTime;
+        if (by) by.kickAt = clock();
         if (msg.target === s.myId) {
           kicked(raceRef.current, msg.x, msg.z);
           s.kickedBy = by?.name ?? '';
         } else {
           const target = s.opponents.get(msg.target);
-          if (target) target.hitAt = s.viewTime;
+          if (target) target.hitAt = clock();
         }
         break;
       }
@@ -204,6 +216,7 @@ export function App() {
         clearSession();
         setNotice('');
         setError(msg.message);
+        history.replaceState(null, '', '/');
         setPhase('menu');
         break;
     }
@@ -217,13 +230,19 @@ export function App() {
     setPhase('menu');
   };
 
-  const playOnline = async () => {
+  /** Online: make a new room (code === null) and host it, or join the room with this code. */
+  const playOnline = async (code: string | null) => {
     setError('');
+    if (code !== null && !/^[A-Za-z]{5}$/.test(code.trim())) {
+      setError('A room code is 5 letters.');
+      return;
+    }
     setConnecting(true);
     try {
       const conn = await connect(onMessage, onDisconnect);
       connRef.current = conn;
-      conn.send({ t: 'join', name, horse: horseRef.current });
+      if (code === null) conn.send({ t: 'create', name, horse: horseRef.current });
+      else conn.send({ t: 'join', code: code.trim().toUpperCase(), name, horse: horseRef.current });
       setPhase('lobby');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not connect.');
@@ -234,6 +253,7 @@ export function App() {
 
   const leaveLobby = () => {
     setNotice('');
+    history.replaceState(null, '', '/');
     connRef.current?.close();
     connRef.current = null;
     myIdRef.current = null;
@@ -345,7 +365,10 @@ export function App() {
         <Menu
           name={name}
           onName={setName}
-          onOnline={playOnline}
+          onHost={() => playOnline(null)}
+          joinCode={joinCode}
+          onJoinCode={setJoinCode}
+          onJoin={() => playOnline(joinCode)}
           onSolo={() => setPhase('soloSetup')}
           quality={quality}
           onQuality={changeQuality}
@@ -367,6 +390,7 @@ export function App() {
       )}
       {phase === 'lobby' && (
         <Lobby
+          code={lobby.code}
           players={lobby.players}
           hostId={lobby.hostId}
           myId={myIdRef.current}

@@ -5,8 +5,19 @@ import type { HorseChoice } from '../../shared/horses';
 import type { ClientMsg, PlayerInfo, Snapshot } from '../../shared/protocol';
 
 export const SEND_INTERVAL = 1 / 15; // s of race time between state messages
-const INTERP_DELAY = 0.15; // s ghosts are drawn behind the latest sample
+/**
+ * Other horses are drawn where they were this long ago (s), in real time: enough to always have a
+ * sample either side (one comes every 1/15 s, give or take network jitter), so they move smoothly.
+ */
+const INTERP_DELAY = 0.12;
 const MAX_EXTRAPOLATE = 0.3;
+/** How fast the clock offset follows a rider whose race clock runs slow (their game lagged), per sample. */
+const OFFSET_CREEP = 0.03;
+
+/** Local clock (s) for drawing other horses in real time. */
+export function clock(): number {
+  return performance.now() / 1000;
+}
 
 export interface Opponent {
   id: number;
@@ -14,9 +25,15 @@ export interface Opponent {
   color: string;
   horse: HorseChoice;
   snaps: Snapshot[];
+  /**
+   * Local clock minus their race time, for the least-delayed sample (NaN before the first). Their
+   * race clock and mine can drift apart (start a moment later, a lagging game runs its race clock
+   * slow), so they're drawn by when their samples arrive, not by race time.
+   */
+  offset: number;
   /** Furthest-distance history (only grows), for the live gap. Riders can turn back. */
   progress: { rt: number; z: number }[];
-  /** View time this horse last kicked, and was last kicked (for its animation). */
+  /** Local clock when this horse last kicked, and was last kicked (for its animation). */
   kickAt: number;
   hitAt: number;
 }
@@ -27,8 +44,6 @@ export interface OnlineSession {
   /** My own furthest-distance history (only grows). */
   mine: { rt: number; z: number }[];
   lastSent: number;
-  /** Clock ghosts are drawn at: race time, and keeps running after I finish. */
-  viewTime: number;
   /** Name of whoever kicked me last. */
   kickedBy: string;
   send: (msg: ClientMsg) => void;
@@ -43,16 +58,25 @@ export function silksFor(id: number): string {
 export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSession['send']): OnlineSession {
   const opponents = new Map<number, Opponent>();
   for (const r of racers) {
-    if (r.id !== myId) opponents.set(r.id, { id: r.id, name: r.name, color: silksFor(r.id), horse: r.horse, snaps: [], progress: [], kickAt: -Infinity, hitAt: -Infinity });
+    if (r.id !== myId) opponents.set(r.id, { id: r.id, name: r.name, color: silksFor(r.id), horse: r.horse, snaps: [], offset: NaN, progress: [], kickAt: -Infinity, hitAt: -Infinity });
   }
-  return { myId, opponents, mine: [], lastSent: -Infinity, viewTime: 0, kickedBy: '', send };
+  return { myId, opponents, mine: [], lastSent: -Infinity, kickedBy: '', send };
 }
 
-export function addSnapshot(o: Opponent, s: Snapshot): void {
+/** Samples kept per horse: a few seconds is plenty to draw from (the gap uses `progress`). */
+const MAX_SNAPS = 90;
+
+export function addSnapshot(o: Opponent, s: Snapshot, now = clock()): void {
   const last = o.snaps[o.snaps.length - 1];
   if (last && s.rt <= last.rt) return; // out of order
   o.snaps.push(s);
+  if (o.snaps.length > MAX_SNAPS * 2) o.snaps.splice(0, o.snaps.length - MAX_SNAPS);
   pushProgress(o.progress, s.rt, s.z);
+  // The quickest a sample has ever come is the true offset; slower ones are network delay. Creep
+  // toward later samples, though, in case their race clock runs slow.
+  const sample = now - s.rt;
+  if (!(sample >= o.offset)) o.offset = sample;
+  else o.offset += (sample - o.offset) * OFFSET_CREEP;
 }
 
 /** Record a new furthest distance (ignores going backwards). */
@@ -126,12 +150,12 @@ export interface GhostPose {
   vy: number;
 }
 
-/** Interpolated pose of an opponent at time t (slightly in the past for smoothness). */
-export function ghostPose(o: Opponent, viewTime: number, out: GhostPose): boolean {
+/** Interpolated pose of an opponent now (local clock), slightly in the past for smoothness. */
+export function ghostPose(o: Opponent, now: number, out: GhostPose): boolean {
   const snaps = o.snaps;
   const n = snaps.length;
   if (n === 0) return false;
-  const t = viewTime - INTERP_DELAY;
+  const t = now - o.offset - INTERP_DELAY; // their race time to draw
 
   let a = snaps[0];
   let b = snaps[0];

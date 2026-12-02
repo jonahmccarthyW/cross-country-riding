@@ -704,3 +704,52 @@ button:disabled {
   border-radius: 50%;
   background: rgba(224, 138, 30, 0.6);
 }
+
+/* Menu: room code + Join */
+.join-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  width: min(280px, 80vw);
+}
+
+.join-row button {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.code-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.code-input::placeholder {
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Lobby: the room code, big enough to read out across a room */
+.room-code {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.room-code strong {
+  font-size: 30px;
+  letter-spacing: 0.15em;
+  color: #ffd84a;
+}

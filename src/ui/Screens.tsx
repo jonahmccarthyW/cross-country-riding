@@ -95,7 +95,11 @@ function SettingsPanel(props: { settings: CourseSettings; editable: boolean; onC
 export function Menu(props: {
   name: string;
   onName: (name: string) => void;
-  onOnline: () => void;
+  /** Make a room and host it. */
+  onHost: () => void;
+  joinCode: string;
+  onJoinCode: (code: string) => void;
+  onJoin: () => void;
   onSolo: () => void;
   quality: Quality;
   onQuality: (q: Quality) => void;
@@ -112,9 +116,22 @@ export function Menu(props: {
         value={props.name}
         onChange={(e) => props.onName(e.target.value)}
       />
-      <button className="big" onClick={props.onOnline} disabled={props.connecting}>
-        {props.connecting ? 'Connecting…' : 'Play online'}
-      </button>
+      {props.joinCode ? (
+        // Came from a join link: joining is the main thing.
+        <>
+          <JoinRow {...props} big />
+          <button className="secondary" onClick={props.onHost} disabled={props.connecting}>
+            Host your own race
+          </button>
+        </>
+      ) : (
+        <>
+          <button className="big" onClick={props.onHost} disabled={props.connecting}>
+            {props.connecting ? 'Connecting…' : 'Host a race'}
+          </button>
+          <JoinRow {...props} />
+        </>
+      )}
       <button className="secondary" onClick={props.onSolo} disabled={props.connecting}>
         Solo
       </button>
@@ -123,6 +140,33 @@ export function Menu(props: {
       </button>
       {props.error && <p className="error">{props.error}</p>}
     </div>
+  );
+}
+
+/** Room code box and Join button. */
+function JoinRow(props: { joinCode: string; onJoinCode: (code: string) => void; onJoin: () => void; connecting: boolean; big?: boolean }) {
+  return (
+    <form
+      className="join-row"
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onJoin();
+      }}
+    >
+      <input
+        className="code-input"
+        placeholder="Room code"
+        maxLength={5}
+        autoCapitalize="characters"
+        autoComplete="off"
+        spellCheck={false}
+        value={props.joinCode}
+        onChange={(e) => props.onJoinCode(e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())}
+      />
+      <button className={props.big ? 'big' : 'secondary'} type="submit" disabled={props.connecting || props.joinCode.length !== 5}>
+        {props.connecting ? 'Connecting…' : 'Join'}
+      </button>
+    </form>
   );
 }
 
@@ -169,6 +213,8 @@ export function SoloSetup(props: {
 }
 
 export function Lobby(props: {
+  /** Room code ('' until the server has answered). */
+  code: string;
   players: PlayerInfo[];
   hostId: number | null;
   myId: number | null;
@@ -188,6 +234,11 @@ export function Lobby(props: {
   return (
     <div className="overlay">
       <h1>Lobby</h1>
+      {props.code && (
+        <p className="room-code">
+          Room code <strong>{props.code}</strong>
+        </p>
+      )}
       {props.notice && <p className="notice">{props.notice}</p>}
       <div className="lobby-body">
         <ul className="player-list">
@@ -205,7 +256,7 @@ export function Lobby(props: {
         </ul>
         <HorsePicker horse={props.horse} onChange={props.onHorse} />
         <SettingsPanel settings={props.settings} editable={isHost && props.phase === 'lobby'} onChange={props.onSettings} />
-        <JoinQr />
+        {props.code && <JoinQr code={props.code} />}
       </div>
       {props.phase === 'racing' ? (
         <p>Race in progress. You'll be in the next one.</p>
@@ -214,7 +265,7 @@ export function Lobby(props: {
           Play
         </button>
       ) : props.hostId === null ? (
-        <p>Waiting for a host. The host joins on the computer running the game, or on its Wi-Fi.</p>
+        <p>Waiting for a host: the host left. Make a new race from the computer running the game, or its Wi-Fi.</p>
       ) : (
         <p>Waiting for the host to start…</p>
       )}

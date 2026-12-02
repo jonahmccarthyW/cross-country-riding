@@ -1,4 +1,4 @@
-// QR code with the address other phones should open to join this game.
+// QR code with the link other phones open to join this room.
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 
@@ -24,21 +24,22 @@ async function joinUrl(): Promise<string | null> {
   return `${location.protocol}//${info.ips[0]}${port}`;
 }
 
-export function JoinQr() {
+export function JoinQr({ code }: { code: string }) {
   const [join, setJoin] = useState<{ url: string; img: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const url = await joinUrl();
-      if (!url) return;
+      const base = await joinUrl();
+      if (!base) return;
+      const url = `${base}/j/${code}`;
       const img = await QRCode.toDataURL(url, { margin: 1, width: 320 });
       if (!cancelled) setJoin({ url, img });
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [code]);
 
   if (!join) return null;
   return (

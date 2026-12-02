@@ -3,11 +3,11 @@ import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import { breedOf } from '../../shared/horses';
-import { ghostPose, type GhostPose, type OnlineSession, type Opponent } from '../net/session';
+import { clock, ghostPose, type GhostPose, type OnlineSession, type Opponent } from '../net/session';
 import { groundY, terrainY, type Course } from '../sim/course';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from './Horse';
 
-function Ghost({ opponent, session, course }: { opponent: Opponent; session: OnlineSession; course: Course }) {
+function Ghost({ opponent, course }: { opponent: Opponent; course: Course }) {
   const rig = useMemo(createHorseRig, []);
   const pose = useRef<GhostPose & HorsePose>({
     x: 0,
@@ -26,15 +26,16 @@ function Ghost({ opponent, session, course }: { opponent: Opponent; session: Onl
 
   useFrame((_, delta) => {
     const p = pose.current;
-    const visible = ghostPose(opponent, session.viewTime, p);
+    const now = clock();
+    const visible = ghostPose(opponent, now, p);
     if (rig.root) rig.root.visible = visible;
     if (!visible) return;
     const ground = groundY(course, p.x, p.z);
     // Interpolation can cut a little under a crest: never draw below the ground.
     if (p.y < ground) p.y = ground;
     p.air = p.y - ground;
-    p.sinceKick = session.viewTime - opponent.kickAt;
-    p.sinceKicked = session.viewTime - opponent.hitAt;
+    p.sinceKick = now - opponent.kickAt;
+    p.sinceKicked = now - opponent.hitAt;
     p.slope = terrainY(course, p.x + Math.sin(p.heading), p.z + Math.cos(p.heading)) - terrainY(course, p.x, p.z);
     animateHorse(rig, p, Math.min(delta, 0.1));
   });
@@ -54,7 +55,7 @@ export function Ghosts({ session, course }: { session: OnlineSession; course: Co
   return (
     <>
       {[...session.opponents.values()].map((o) => (
-        <Ghost key={o.id} opponent={o} session={session} course={course} />
+        <Ghost key={o.id} opponent={o} course={course} />
       ))}
     </>
   );

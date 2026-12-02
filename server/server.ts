@@ -1,16 +1,18 @@
-// Cross Country Riding server: serves the built game from dist/ and relays race messages over a
+// Cross Country Riding server: serves the built game from dist/ and runs race rooms over a
 // WebSocket at /ws.
 //
 //   npm start                                                        (Wi-Fi: phones on the same network)
 //   npm start -- --public-url=https://some-words.trycloudflare.com   (online through a Cloudflare tunnel, see README)
 //
-// With a public URL the join QR code uses it, so players anywhere can join. Players who come in
-// through the tunnel can race but never host: the host is the first player on this computer or its Wi-Fi.
+// Each race is a room with a 5-letter code. Whoever makes a room hosts it and plays in it; the
+// others join with the code, its /j/CODE link or the QR code in the lobby. With a public URL the
+// link uses it, so players anywhere can join. Players who come in through the tunnel can join but
+// never host: off Render, rooms are made on this computer or its Wi-Fi.
 //
-// On Render (see README "Host it on Render") the server is on the internet itself: the first player
-// in the lobby is the host, the others can vote to pass that on, and the join QR code uses the
-// site's own address.
+// On Render (see README "Host it on Render") the server is on the internet itself: anyone can make
+// a room, and the others in a room can vote to pass the host role on.
 import { createReadStream, existsSync, statSync } from 'node:fs';
+import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -28,11 +30,13 @@ const RACE_TIMEOUT_MS = 6 * 60 * 1000;
 const COUNTDOWN_MS = 3000; // the clients' 3-2-1 before GO
 
 // Limits, so nobody on the internet can flood or fill the server.
-const MAX_PLAYERS = 16; // in the lobby
-const MAX_CONNECTIONS = 64; // open WebSockets, joined or not
+const MAX_PLAYERS = 16; // in one room
+const MAX_ROOMS = 100; // races open at once
+const MAX_ROOMS_PER_NET = 3; // rooms made from one network that are still open
+const MAX_CONNECTIONS = 200; // open WebSockets, joined or not
 const MAX_CONNECTIONS_PER_IP = 20; // a whole house or school can share one address...
 const MAX_UNJOINED_PER_IP = 3; // ...but only a few of its connections may be waiting to join
-const MAX_PLAYERS_PER_NET = 8; // on Render: one network can't fill the lobby
+const MAX_PLAYERS_PER_NET = 8; // on Render: one network can't fill a room
 const CONNECT_RATE_PER_MIN = 20; // new connections a network may open a minute on average...
 const CONNECT_BURST = 20; // ...with bursts up to this many
 const MAX_MESSAGE_BYTES = 4096; // real messages are a few hundred bytes
@@ -51,7 +55,11 @@ const START_COOLDOWN_MS = 5000; // between one race starting or being cancelled 
 const STATE_MIN_GAP_MS = 1000 / 30; // position updates relayed at most 30 times a second (the game sends 15)
 const MAX_BUFFERED_BYTES = 1 << 20; // a client this far behind on reading is cut off
 const KICK_COOLDOWN_MS = 1000; // between one racer's kicks (the game allows one every 1.2 s)
-const KICK_MAX_DIST = 6; // m between last reported positions: kick reach is 3.2, plus lag
+const KICK_MAX_DIST = 8; // m between last reported positions: kick reach is 3.2, plus lag both ways
+// Room codes: 5 letters, no I or O. 24^5 is about 8 million, so a code can't be guessed in the time
+// a race is open (and a wrong guess closes the connection, which the connect rate limits).
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const CODE_LENGTH = 5;
 
 // Sanity bounds for what a client reports. Racing is client-authoritative, so these only stop
 // impossible values, not a carefully faked time.
@@ -237,7 +245,7 @@ http.on('error', (err) => {
   process.exit(1);
 });
 
-// ---------- Lobby + race ----------
+// ---------- Rooms ----------
 
 interface Player {
   id: number;
@@ -248,6 +256,7 @@ interface Player {
   online: boolean;
   /** Network key (see clientKey): players on one network have one vote between them. */
   net: string;
+  room: Room;
 }
 
 interface Racer {
@@ -263,42 +272,95 @@ interface Racer {
   lastKickAt: number;
 }
 
-const players: Player[] = []; // join order
+/** One game: its players (join order), course settings and the race, if one is on. */
+interface Room {
+  code: string;
+  /** Network of whoever made it, for MAX_ROOMS_PER_NET. */
+  net: string;
+  players: Player[];
+  phase: ServerPhase;
+  racers: Racer[];
+  settings: CourseSettings;
+  raceTimer: ReturnType<typeof setTimeout> | null;
+  raceStartedAt: number;
+  /** When a race last started or was cancelled, for START_COOLDOWN_MS. */
+  lastStartOrCancelAt: number;
+  /** Ids of players voting to replace the host, and which host they're voting against. */
+  hostVoters: Set<number>;
+  votedAgainst: number | null;
+  lobbyTimer: ReturnType<typeof setTimeout> | null;
+  lastLobbyAt: number;
+}
+
+const rooms = new Map<string, Room>();
 let nextId = 1;
 
+/** A new room code: letters only, no I or O (they look like 1 and 0). */
+function newCode(): string {
+  for (;;) {
+    let code = '';
+    for (let i = 0; i < CODE_LENGTH; i++) code += CODE_LETTERS[randomInt(CODE_LETTERS.length)];
+    if (!rooms.has(code)) return code;
+  }
+}
+
+function createRoom(net: string): Room {
+  const room: Room = {
+    code: newCode(),
+    net,
+    players: [],
+    phase: 'lobby',
+    racers: [],
+    settings: { ...DEFAULT_SETTINGS },
+    raceTimer: null,
+    raceStartedAt: 0,
+    lastStartOrCancelAt: -Infinity,
+    hostVoters: new Set(),
+    votedAgainst: null,
+    lobbyTimer: null,
+    lastLobbyAt: -Infinity,
+  };
+  rooms.set(room.code, room);
+  return room;
+}
+
+/** The last player left: the room goes, with its timers. */
+function dropRoom(room: Room): void {
+  if (room.raceTimer) clearTimeout(room.raceTimer);
+  if (room.lobbyTimer) clearTimeout(room.lobbyTimer);
+  rooms.delete(room.code);
+  console.log(`Room ${room.code} closed (${rooms.size} open)`);
+}
+
 /**
- * The host: the first player on this computer or its Wi-Fi (never one from the internet).
- * On Render everyone comes from the internet, so the first player in the lobby hosts, and the
- * others can vote to pass the role on (see checkHostVote).
+ * The host: the first player on this computer or its Wi-Fi (never one from the internet), which is
+ * whoever made the room unless they've left. On Render everyone comes from the internet, so the
+ * first player in the room hosts, and the others can vote to pass the role on (see checkHostVote).
  */
-function host(): Player | null {
-  return players.find((p) => HOSTED || !p.online) ?? null;
+function host(room: Room): Player | null {
+  return room.players.find((p) => HOSTED || !p.online) ?? null;
 }
 
 // ---------- Host vote (Render only) ----------
 
-/** Ids of players voting to replace the host, and which host they're voting against. */
-let hostVoters = new Set<number>();
-let votedAgainst: number | null = null;
-
 /** Votes reset whenever the host changes. */
-function syncHostVote(): void {
-  const id = host()?.id ?? null;
-  if (id !== votedAgainst) {
-    hostVoters = new Set();
-    votedAgainst = id;
+function syncHostVote(room: Room): void {
+  const id = host(room)?.id ?? null;
+  if (id !== room.votedAgainst) {
+    room.hostVoters = new Set();
+    room.votedAgainst = id;
   }
 }
 
 /**
  * Who may vote, counted by network so one person with many tabs has one vote: every network in
- * the lobby except the host's own (people sitting with the host can just ask them).
+ * the room except the host's own (people sitting with the host can just ask them).
  */
-function voteTally(): { eligible: Set<string>; votes: Set<string> } {
-  syncHostVote();
-  const h = host();
-  const eligible = new Set(players.filter((p) => h && p !== h && p.net !== h.net).map((p) => p.net));
-  const votes = new Set(players.filter((p) => hostVoters.has(p.id) && eligible.has(p.net)).map((p) => p.net));
+function voteTally(room: Room): { eligible: Set<string>; votes: Set<string> } {
+  syncHostVote(room);
+  const h = host(room);
+  const eligible = new Set(room.players.filter((p) => h && p !== h && p.net !== h.net).map((p) => p.net));
+  const votes = new Set(room.players.filter((p) => room.hostVoters.has(p.id) && eligible.has(p.net)).map((p) => p.net));
   return { eligible, votes };
 }
 
@@ -308,40 +370,32 @@ function votesNeeded(eligible: number): number {
 }
 
 /** With enough votes the host goes to the back of the line and the next player hosts. */
-function checkHostVote(): void {
+function checkHostVote(room: Room): void {
   if (!HOSTED) return;
-  const h = host();
-  const { eligible, votes } = voteTally();
+  const h = host(room);
+  const { eligible, votes } = voteTally(room);
   if (!h || eligible.size === 0 || votes.size < votesNeeded(eligible.size)) return;
   // The host and everyone on the host's network go behind the first player from another
   // network, so the role can't just pass to the same person's other tab.
-  const same = players.filter((p) => p.net === h.net);
-  const rest = players.filter((p) => p.net !== h.net);
-  players.splice(0, players.length, rest[0], ...same, ...rest.slice(1));
-  syncHostVote();
-  console.log(`${h.name} was voted out as host; ${host()?.name} hosts now`);
+  const same = room.players.filter((p) => p.net === h.net);
+  const rest = room.players.filter((p) => p.net !== h.net);
+  room.players.splice(0, room.players.length, rest[0], ...same, ...rest.slice(1));
+  syncHostVote(room);
+  console.log(`Room ${room.code}: ${h.name} was voted out as host; ${host(room)?.name} hosts now`);
 }
 
 /** The vote as one player sees it, or null when there is no vote (not on Render). */
-function hostVoteFor(p: Player, tally: ReturnType<typeof voteTally>): HostVote | null {
+function hostVoteFor(room: Room, p: Player, tally: ReturnType<typeof voteTally>): HostVote | null {
   if (!HOSTED) return null;
   return {
     count: tally.votes.size,
     needed: votesNeeded(tally.eligible.size),
     canVote: tally.eligible.has(p.net),
-    voted: hostVoters.has(p.id),
+    voted: room.hostVoters.has(p.id),
   };
 }
 
 // ---------- Sending ----------
-
-let phase: ServerPhase = 'lobby';
-let racers: Racer[] = [];
-let settings: CourseSettings = { ...DEFAULT_SETTINGS };
-let raceTimer: ReturnType<typeof setTimeout> | null = null;
-let raceStartedAt = 0;
-/** When a race last started or was cancelled, for START_COOLDOWN_MS. */
-let lastStartOrCancelAt = -Infinity;
 
 /** Sends, unless the client has stopped reading: then it is cut off instead of queueing forever. */
 function sendRaw(ws: WebSocket, data: string): void {
@@ -357,47 +411,44 @@ function send(ws: WebSocket, msg: ServerMsg): void {
   sendRaw(ws, JSON.stringify(msg));
 }
 
-function broadcast(msg: ServerMsg, except?: number): void {
+function broadcast(room: Room, msg: ServerMsg, except?: number): void {
   const data = JSON.stringify(msg);
-  for (const p of players) {
+  for (const p of room.players) {
     if (p.id !== except) sendRaw(p.ws, data);
   }
 }
 
-let lobbyTimer: ReturnType<typeof setTimeout> | null = null;
-let lastLobbyAt = -Infinity;
-
 /**
- * Sends everyone the lobby soon: at once if none went out in the last LOBBY_SEND_GAP_MS,
- * otherwise once that gap is over. Many changes in between become one message.
+ * Sends everyone in the room the lobby soon: at once if none went out in the last
+ * LOBBY_SEND_GAP_MS, otherwise once that gap is over. Many changes in between become one message.
  */
-function broadcastLobby(): void {
-  if (lobbyTimer) return;
-  const wait = Math.max(0, lastLobbyAt + LOBBY_SEND_GAP_MS - performance.now());
-  lobbyTimer = setTimeout(sendLobbyNow, wait);
+function broadcastLobby(room: Room): void {
+  if (room.lobbyTimer) return;
+  const wait = Math.max(0, room.lastLobbyAt + LOBBY_SEND_GAP_MS - performance.now());
+  room.lobbyTimer = setTimeout(() => sendLobbyNow(room), wait);
 }
 
-function sendLobbyNow(): void {
-  lobbyTimer = null;
-  lastLobbyAt = performance.now();
-  const list: PlayerInfo[] = players.map((p) => ({ id: p.id, name: p.name, horse: p.horse }));
-  const hostId = host()?.id ?? null;
-  const tally = voteTally();
-  for (const p of players) {
-    send(p.ws, { t: 'lobby', players: list, hostId, phase, settings, vote: hostVoteFor(p, tally) });
+function sendLobbyNow(room: Room): void {
+  room.lobbyTimer = null;
+  room.lastLobbyAt = performance.now();
+  const list: PlayerInfo[] = room.players.map((p) => ({ id: p.id, name: p.name, horse: p.horse }));
+  const hostId = host(room)?.id ?? null;
+  const tally = voteTally(room);
+  for (const p of room.players) {
+    send(p.ws, { t: 'lobby', code: room.code, players: list, hostId, phase: room.phase, settings: room.settings, vote: hostVoteFor(room, p, tally) });
   }
 }
 
-function results(): ResultRow[] {
-  return racers.map((r) => ({ id: r.id, name: r.name, time: r.time, penalty: r.penalty, left: r.left }));
+function results(room: Room): ResultRow[] {
+  return room.racers.map((r) => ({ id: r.id, name: r.name, time: r.time, penalty: r.penalty, left: r.left }));
 }
 
 // ---------- Race ----------
 
-function startRace(): void {
-  phase = 'racing';
-  raceStartedAt = lastStartOrCancelAt = performance.now();
-  racers = players.map((p) => ({
+function startRace(room: Room): void {
+  room.phase = 'racing';
+  room.raceStartedAt = room.lastStartOrCancelAt = performance.now();
+  room.racers = room.players.map((p) => ({
     id: p.id,
     name: p.name,
     horse: p.horse,
@@ -409,37 +460,35 @@ function startRace(): void {
     lastKickAt: -Infinity,
   }));
   const seed = Math.floor(Math.random() * 2 ** 31);
-  broadcast({ t: 'countdown', seed, settings, racers: racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse })) });
-  broadcastLobby();
-  raceTimer = setTimeout(endRace, RACE_TIMEOUT_MS);
-  console.log(`Race started (seed ${seed}, ${JSON.stringify(settings)}) with ${racers.map((r) => r.name).join(', ')}`);
+  broadcast(room, { t: 'countdown', seed, settings: room.settings, racers: room.racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse })) });
+  broadcastLobby(room);
+  room.raceTimer = setTimeout(() => endRace(room), RACE_TIMEOUT_MS);
+  console.log(`Room ${room.code}: race started (seed ${seed}, ${JSON.stringify(room.settings)}) with ${room.racers.length} riders`);
 }
 
-function endRace(): void {
-  if (phase !== 'racing') return;
-  if (raceTimer) clearTimeout(raceTimer);
-  raceTimer = null;
-  phase = 'lobby';
-  broadcast({ t: 'results', results: results() });
-  broadcastLobby();
-  console.log('Race over');
+function endRace(room: Room): void {
+  if (room.phase !== 'racing') return;
+  if (room.raceTimer) clearTimeout(room.raceTimer);
+  room.raceTimer = null;
+  room.phase = 'lobby';
+  broadcast(room, { t: 'results', results: results(room) });
+  broadcastLobby(room);
 }
 
 /** Host stopped the race: no results, everyone back to the lobby. */
-function cancelRace(): void {
-  if (phase !== 'racing') return;
-  if (raceTimer) clearTimeout(raceTimer);
-  raceTimer = null;
-  phase = 'lobby';
-  lastStartOrCancelAt = performance.now();
-  racers = [];
-  broadcast({ t: 'cancelled' });
-  broadcastLobby();
-  console.log('Race cancelled by host');
+function cancelRace(room: Room): void {
+  if (room.phase !== 'racing') return;
+  if (room.raceTimer) clearTimeout(room.raceTimer);
+  room.raceTimer = null;
+  room.phase = 'lobby';
+  room.lastStartOrCancelAt = performance.now();
+  room.racers = [];
+  broadcast(room, { t: 'cancelled' });
+  broadcastLobby(room);
 }
 
-function checkRaceOver(): void {
-  if (phase === 'racing' && racers.every((r) => r.time !== null || r.left)) endRace();
+function checkRaceOver(room: Room): void {
+  if (room.phase === 'racing' && room.racers.every((r) => r.time !== null || r.left)) endRace(room);
 }
 
 // ---------- Checking what clients send ----------
@@ -479,7 +528,7 @@ function lookalikeKey(name: string): string {
 }
 
 /** A tidy name that doesn't look like anyone else's in the lobby (a number is added if it does). */
-function cleanName(raw: unknown): string {
+function cleanName(raw: unknown, room: Room): string {
   // No control or invisible formatting characters (they could fake lines in the log). The
   // zero-width joiner (U+200D) stays only between emoji, where it glues e.g. a family emoji together.
   const text =
@@ -492,7 +541,7 @@ function cleanName(raw: unknown): string {
           .replace(/\s+/gu, ' ')
       : '';
   const base = clip(text, NAME_MAX, NAME_MAX_CODE_POINTS) || 'Rider';
-  const taken = new Set(players.map((p) => lookalikeKey(p.name)));
+  const taken = new Set(room.players.map((p) => lookalikeKey(p.name)));
   if (!taken.has(lookalikeKey(base))) return base;
   for (let n = 2; ; n++) {
     const suffix = ` ${n}`;
@@ -605,7 +654,6 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
 
   const online = fromInternet(req);
   let me: Player | null = null;
-  let joined = false;
 
   const joinTimer = setTimeout(() => {
     if (!me) ws.terminate();
@@ -616,6 +664,24 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
   const withinHorseRate = rateLimit(HORSE_RATE, HORSE_BURST);
   const withinSettingsRate = rateLimit(SETTINGS_RATE, SETTINGS_BURST);
   let lastStateAt = -Infinity;
+
+  /** Turned away before joining: say why, then close. */
+  const refuse = (message: string) => {
+    send(ws, { t: 'error', message });
+    ws.close(1013);
+  };
+
+  /** Into `room` as a player (the first one in a new room is its host). */
+  const enter = (room: Room, msg: { name?: unknown; horse?: unknown }) => {
+    clearTimeout(joinTimer);
+    const count = perNet.get(net);
+    if (count) count.unjoined -= 1;
+    me = { id: nextId++, name: cleanName(msg.name, room), horse: clampHorse(msg.horse), ws, online, net, room };
+    room.players.push(me);
+    send(ws, { t: 'welcome', id: me.id, code: room.code });
+    broadcastLobby(room);
+    console.log(`Room ${room.code}: ${me.name} joined${online ? ' online' : ''} (${room.players.length} in room, ${rooms.size} rooms)`);
+  };
 
   ws.on('message', (data) => {
     if (ws.readyState !== WebSocket.OPEN) return; // cut off or refused: ignore what was already sent
@@ -634,80 +700,78 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
     }
     if (!msg || typeof msg !== 'object') return; // e.g. the text "null"
 
+    if (msg.t === 'create') {
+      if (me) return;
+      // Off Render, only this computer or its Wi-Fi can host (the tunnel is for joining).
+      if (online && !HOSTED) return refuse('Hosting only works on the computer running the game, or its Wi-Fi. Join with a room code instead.');
+      if (rooms.size >= MAX_ROOMS) return refuse('The server is full right now. Try again in a few minutes.');
+      if ([...rooms.values()].filter((r) => r.net === net).length >= MAX_ROOMS_PER_NET) return refuse('Too many races open from here. Try again later.');
+      enter(createRoom(net), msg);
+      return;
+    }
     if (msg.t === 'join') {
       if (me) return;
-      if (players.length >= MAX_PLAYERS) {
-        send(ws, { t: 'error', message: `The lobby is full (${MAX_PLAYERS} riders). Try again later.` });
-        ws.close(1013);
-        return;
+      const room = typeof msg.code === 'string' ? rooms.get(msg.code.trim().toUpperCase()) : undefined;
+      if (!room) return refuse('No race with that code. Check the code on the host\'s screen.');
+      if (room.players.length >= MAX_PLAYERS) return refuse(`That race is full (${MAX_PLAYERS} riders).`);
+      if (HOSTED && room.players.filter((p) => p.net === net).length >= MAX_PLAYERS_PER_NET) {
+        return refuse(`At most ${MAX_PLAYERS_PER_NET} riders can join from one network.`);
       }
-      if (HOSTED && players.filter((p) => p.net === net).length >= MAX_PLAYERS_PER_NET) {
-        send(ws, { t: 'error', message: `At most ${MAX_PLAYERS_PER_NET} riders can join from one network.` });
-        ws.close(1013);
-        return;
-      }
-      clearTimeout(joinTimer);
-      joined = true;
-      const count = perNet.get(net);
-      if (count) count.unjoined -= 1;
-      me = { id: nextId++, name: cleanName(msg.name), horse: clampHorse(msg.horse), ws, online, net };
-      players.push(me);
-      send(ws, { t: 'welcome', id: me.id });
-      broadcastLobby();
-      console.log(`${me.name} joined${online ? ' online' : ''} (${players.length} in lobby)`);
+      enter(room, msg);
       return;
     }
     if (!me) return;
 
-    const racer = racers.find((r) => r.id === me!.id);
+    const room = me.room;
+    const isHost = host(room) === me;
+    const racer = room.racers.find((r) => r.id === me!.id);
     switch (msg.t) {
       case 'start':
-        if (phase !== 'lobby' || host() !== me || !withinLobbyRate()) break;
-        if (now - lastStartOrCancelAt < START_COOLDOWN_MS) {
-          const secs = Math.ceil((START_COOLDOWN_MS - (now - lastStartOrCancelAt)) / 1000);
+        if (room.phase !== 'lobby' || !isHost || !withinLobbyRate()) break;
+        if (now - room.lastStartOrCancelAt < START_COOLDOWN_MS) {
+          const secs = Math.ceil((START_COOLDOWN_MS - (now - room.lastStartOrCancelAt)) / 1000);
           send(ws, { t: 'notice', message: `Wait ${secs} s before starting another race.` });
           break;
         }
-        startRace();
+        startRace(room);
         break;
       case 'horse': {
         if (!withinHorseRate()) break;
         const horse = clampHorse(msg.horse);
         if (JSON.stringify(horse) === JSON.stringify(me.horse)) break;
         me.horse = horse;
-        broadcastLobby();
+        broadcastLobby(room);
         break;
       }
       case 'settings': {
-        if (phase !== 'lobby' || host() !== me || !withinSettingsRate()) break;
+        if (room.phase !== 'lobby' || !isHost || !withinSettingsRate()) break;
         const next = clampSettings(msg.settings);
-        if (JSON.stringify(next) === JSON.stringify(settings)) break;
-        settings = next;
-        broadcastLobby();
+        if (JSON.stringify(next) === JSON.stringify(room.settings)) break;
+        room.settings = next;
+        broadcastLobby(room);
         break;
       }
       case 'vote-host':
-        if (!HOSTED || host() === me || !withinLobbyRate()) break;
-        syncHostVote();
-        if (hostVoters.has(me.id)) hostVoters.delete(me.id);
-        else hostVoters.add(me.id);
-        checkHostVote();
-        broadcastLobby();
+        if (!HOSTED || isHost || !withinLobbyRate()) break;
+        syncHostVote(room);
+        if (room.hostVoters.has(me.id)) room.hostVoters.delete(me.id);
+        else room.hostVoters.add(me.id);
+        checkHostVote(room);
+        broadcastLobby(room);
         break;
       case 'withdraw':
-        if (phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
         racer.left = true;
-        console.log(`${me.name} left the race`);
-        broadcast({ t: 'results', results: results() });
-        checkRaceOver();
+        broadcast(room, { t: 'results', results: results(room) });
+        checkRaceOver(room);
         break;
       case 'cancel':
         // Not during the countdown, so a host can't throw everyone in and out of races.
-        if (host() !== me || !withinLobbyRate() || now - raceStartedAt < COUNTDOWN_MS) break;
-        cancelRace();
+        if (!isHost || !withinLobbyRate() || now - room.raceStartedAt < COUNTDOWN_MS) break;
+        cancelRace(room);
         break;
       case 'state':
-        if (phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
         if (now - lastStateAt < STATE_MIN_GAP_MS) break;
         if (
           !inRange(msg.rt, 0, MAX_RACE_SECONDS) ||
@@ -718,26 +782,26 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         lastStateAt = now;
         racer.x = msg.x;
         racer.z = msg.z;
-        broadcast({ t: 'state', id: me.id, rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p }, me.id);
+        broadcast(room, { t: 'state', id: me.id, rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p }, me.id);
         break;
       case 'kick': {
-        if (phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
         if (now - racer.lastKickAt < KICK_COOLDOWN_MS) break;
-        const target = racers.find((r) => r.id === msg.target);
+        const target = room.racers.find((r) => r.id === msg.target);
         if (!target || target === racer || target.time !== null || target.left) break;
         // NaN (no position yet) fails this too.
         if (!(Math.hypot(target.x - racer.x, target.z - racer.z) <= KICK_MAX_DIST)) break;
         racer.lastKickAt = now;
-        broadcast({ t: 'kick', by: racer.id, target: target.id, x: racer.x, z: racer.z }, me.id);
+        broadcast(room, { t: 'kick', by: racer.id, target: target.id, x: racer.x, z: racer.z }, me.id);
         break;
       }
       case 'finish':
-        if (phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
         if (!inRange(msg.time, 0, MAX_RACE_SECONDS) || !inRange(msg.penalty, 0, MAX_PENALTY)) break;
         racer.time = msg.time;
         racer.penalty = msg.penalty;
-        broadcast({ t: 'results', results: results() });
-        checkRaceOver();
+        broadcast(room, { t: 'results', results: results(room) });
+        checkRaceOver(room);
         break;
     }
   });
@@ -747,22 +811,27 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
     const count = perNet.get(net);
     if (count) {
       count.open -= 1;
-      if (!joined) count.unjoined -= 1;
+      if (!me) count.unjoined -= 1;
       if (count.open <= 0) perNet.delete(net);
     }
     if (!me) return;
-    const i = players.indexOf(me);
-    if (i >= 0) players.splice(i, 1);
-    hostVoters.delete(me.id);
-    checkHostVote();
-    const racer = racers.find((r) => r.id === me!.id);
-    if (phase === 'racing' && racer && racer.time === null && !racer.left) {
-      racer.left = true;
-      broadcast({ t: 'results', results: results() });
+    const room = me.room;
+    const i = room.players.indexOf(me);
+    if (i >= 0) room.players.splice(i, 1);
+    if (room.players.length === 0) {
+      dropRoom(room);
+      return;
     }
-    console.log(`${me.name} left (${players.length} in lobby)`);
-    broadcastLobby();
-    checkRaceOver();
+    room.hostVoters.delete(me.id);
+    checkHostVote(room);
+    const racer = room.racers.find((r) => r.id === me!.id);
+    if (room.phase === 'racing' && racer && racer.time === null && !racer.left) {
+      racer.left = true;
+      broadcast(room, { t: 'results', results: results(room) });
+    }
+    console.log(`Room ${room.code}: ${me.name} left (${room.players.length} in room)`);
+    broadcastLobby(room);
+    checkRaceOver(room);
   });
 });
 

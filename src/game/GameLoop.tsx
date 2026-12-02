@@ -3,7 +3,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { ghostPose, liveGap, pushProgress, SEND_INTERVAL, type GhostPose, type OnlineSession } from '../net/session';
+import { clock, ghostPose, liveGap, pushProgress, SEND_INTERVAL, type GhostPose, type OnlineSession } from '../net/session';
 import { terrainY } from '../sim/course';
 import {
   bumpHorses,
@@ -43,8 +43,9 @@ const NO_OTHERS: OtherHorse[] = [];
 /** Other riders' horses where they're drawn now (still racing ones only). Reuses `out`. */
 function otherHorses(session: OnlineSession, out: OtherHorse[]): OtherHorse[] {
   out.length = 0;
+  const now = clock();
   for (const o of session.opponents.values()) {
-    if (!ghostPose(o, session.viewTime, _pose)) continue;
+    if (!ghostPose(o, now, _pose)) continue;
     out.push({ id: o.id, x: _pose.x, y: _pose.y, z: _pose.z, heading: _pose.heading, speed: _pose.speed });
   }
   return out;
@@ -103,11 +104,6 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
       if (session && race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);
     } else {
       inputRef.current.kick = false;
-    }
-    if (session) {
-      // Ghost clock follows my race time, and keeps running once I've finished.
-      if (race.finished) session.viewTime += dt;
-      else if (running) session.viewTime = race.time;
     }
 
     if (race.finished && !reported.current) {

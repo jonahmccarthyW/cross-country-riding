@@ -33,8 +33,11 @@ forwards the game connection to the server.
 - **Solo:** press Solo, pick your horse and the course (type, where, length, obstacles, curves,
   hills), then Start. Each Start makes a new random course. Its course number shows on the results: type
   it into **Course number** to ride that same course again, or share it with a friend.
-- **Online:** enter your name and press Play online. The host picks the course settings and presses
-  Play, and everyone races at the same time on the same course.
+- **Online:** enter your name and press **Host a race**. You're straight in your own lobby, as the
+  host and a rider. It shows a 5-letter **room code** and a QR code. Friends scan the QR code (or
+  open its link), or type the code on the menu and press **Join**. The host picks the course
+  settings and presses Play, and everyone in the room races at the same time on the same course.
+  Several races can run on one server at once, each in its own room.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
   its pace until you change it.
 - **Controls:** pace on your left thumb: the up arrow names the next pace (say ▲ GALLOP) and the
@@ -127,18 +130,18 @@ Then open a new PowerShell window so the `cloudflared` command is found.
    npm start -- --public-url=https://some-random-words.trycloudflare.com
    ```
 
-3. On this computer, open http://localhost:8080, enter your name and press Play online. The QR code
-   in the lobby now uses the online address, so anyone can join from anywhere. Send them the link.
-   People on your Wi-Fi can use it too.
+3. On this computer, open http://localhost:8080, enter your name and press **Host a race**. The
+   QR code in the lobby now uses the online address, so anyone can join from anywhere. Send them
+   the link, or the room code. People on your Wi-Fi can use it too.
 
 4. When you're done, press Ctrl+C in both windows. The address stops working as soon as the tunnel
    stops.
 
 Every time you start `cloudflared` this way you get a new random address, so repeat steps 1 and 2.
 
-**What people online can do:** join and race. Only a player on this computer or its Wi-Fi can be
-the host (choose the course, start or cancel a race), so always join from this computer first. If
-only online players are in the lobby, they see "Waiting for a host".
+**What people online can do:** join a room and race. Only this computer or its Wi-Fi can make a
+room and host it (choose the course, start or cancel a race). If the host leaves and only online
+players are left, they see "Waiting for a host".
 
 ## Host it on Render (always online)
 
@@ -155,22 +158,21 @@ plan sleeps after about 15 minutes with nobody on it; the next visit wakes it in
 4. When the log says "Cross Country Riding is running online", the address at the top of the page
    (like `https://cross-country-riding.onrender.com`) is live.
 
-**Play:** open the address on any phone or computer, enter your name and press Play online. The
-first player in the lobby is the host, and the QR code in the lobby uses the online address. If
-the host won't start or keeps cancelling races, the other players can press **Vote for a new
+**Play:** open the address on any phone or computer, enter your name and press **Host a race**,
+then share the room code or QR code (it uses the online address). Anyone can make a room. If the
+host leaves, the next player in the room hosts. If the host won't start or keeps cancelling races, the other players can press **Vote for a new
 host** (on the lobby screen or in the race menu). Votes are counted per network, so several phones
 on one Wi-Fi have one vote, and people on the host's own Wi-Fi can't vote (they can just ask).
-When more than half of the other networks vote, the next player in the lobby becomes host. At
-most 8 riders can join from one network.
+When more than half of the other networks vote, the next player in the room becomes host. At
+most 8 riders can join a room from one network, and one network can have 3 rooms open.
 
 If the log says "No Cf-Connecting-Ip header" when the first player connects, Render isn't telling
 the game which network each player is on. Everything still works, but each connection then counts
 as its own network: one person with several tabs gets several votes (including the host's own
-other tabs), and the per-network limits don't apply. Only the overall limits of 16 riders and 64
-connections do, so someone determined could fill all 64 and keep others out.
+other tabs), and the per-network limits don't apply. Only the overall limits (16 riders a room,
+100 rooms, 200 connections) do, so someone determined could fill the server and keep others out.
 
-Everyone who opens the address shares one lobby, which holds up to 16 riders. Every push to
-`main` redeploys it (a race running at that moment is lost, as with a restart), and the free plan
+A room holds up to 16 riders and closes when the last one leaves. Every push to `main` redeploys it (a race running at that moment is lost, as with a restart), and the free plan
 going to sleep also ends it.
 
 ## Credits
