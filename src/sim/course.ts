@@ -3,23 +3,14 @@
 // Steeplechase: flat railed track. Cross country (xc): open hilly field,
 // flagged fences on a mown lane, ground features (banks, drops, ditches, ponds).
 import { clampSettings, DEFAULT_SETTINGS, type CourseKind, type CourseSettings } from '../../shared/settings';
+import { OBSTACLE_LIST, OBSTACLES } from './content/obstacles';
 import type { Prop } from './content/props';
+import { smoothstep } from './math';
 import { buildPropGrid, generateProps } from './props';
 import { createRng, pick, range } from './rng';
 
-export type ObstacleType =
-  // steeplechase
-  | 'log'
-  | 'hedge'
-  | 'oxer'
-  | 'water'
-  // cross country (also uses log + hedge)
-  | 'table'
-  | 'ramp'
-  | 'ditch'
-  | 'bank'
-  | 'drop'
-  | 'pond';
+/** Fence type: an id in OBSTACLES (src/sim/content/obstacles). */
+export type ObstacleType = string;
 
 export interface Obstacle {
   type: ObstacleType;
@@ -67,29 +58,10 @@ export interface Course {
   propGrid: Map<number, number[]>;
 }
 
-export const OBSTACLE_SPECS: Record<ObstacleType, { depth: number; height: number }> = {
-  log: { depth: 0.5, height: 0.5 },
-  hedge: { depth: 1, height: 0.8 },
-  oxer: { depth: 2, height: 0.8 },
-  water: { depth: 3, height: 0 },
-  table: { depth: 1.8, height: 0.75 },
-  ramp: { depth: 1.6, height: 0.85 },
-  ditch: { depth: 2.5, height: 0 },
-  bank: { depth: 4, height: 0.8 },
-  drop: { depth: 0.5, height: 0.45 },
-  pond: { depth: 12, height: 0.5 },
-};
-
-/** Ramp up to a drop fence: rises DROP_HEIGHT over DROP_RAMP metres before the log. */
-export const DROP_RAMP = 18;
-export const DROP_HEIGHT = 1.2;
-/** Pond bed is this far below the take-off ground; you jump in over a log and out up a step. */
-export const POND_DEPTH = 0.6;
-export const POND_ENTRY = 0.5; // depth of the entry log
-export const DITCH_DEPTH = 1.0;
-
-const STEEPLE_TYPES: readonly ObstacleType[] = ['log', 'hedge', 'oxer', 'water'];
-const XC_TYPES: readonly ObstacleType[] = ['log', 'hedge', 'table', 'ramp', 'ditch', 'bank', 'drop', 'pond'];
+/** Fence types built on each kind of course, in list order. */
+function typesFor(kind: CourseKind): string[] {
+  return OBSTACLE_LIST.filter((d) => d.kinds.includes(kind)).map((d) => d.type);
+}
 
 const STEEPLE_HALF_WIDTH = 5;
 const XC_HALF_WIDTH = 45;
@@ -154,18 +126,19 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
   };
 
   const [gapMin, gapMax] = OBSTACLE_SPACING[settings.obstacles - 1];
-  const types = xc ? XC_TYPES : STEEPLE_TYPES;
+  const types = typesFor(kind);
   let z = 80;
   let lastEnd = 0;
   while (z < length - 60) {
     const type = pick(rng, types);
-    const spec = OBSTACLE_SPECS[type];
-    // A drop needs room for its ramp after the previous fence.
-    if (type === 'drop' && z - DROP_RAMP - 8 < lastEnd) z = lastEnd + DROP_RAMP + 8;
+    const spec = OBSTACLES[type];
+    // A fence with a run-up (a drop's ramp) needs room for it after the previous fence.
+    if (spec.runUp && z - spec.runUp - 8 < lastEnd) z = lastEnd + spec.runUp + 8;
     if (z + spec.depth > length - 40) break;
     const mid = z + spec.depth / 2;
     const cx = centerX(course, mid);
-    const width = xc ? (type === 'pond' ? range(rng, 8, 11) : range(rng, 5, 8)) : STEEPLE_HALF_WIDTH * 2;
+    const [wMin, wMax] = spec.xcWidth ?? [5, 8];
+    const width = xc ? range(rng, wMin, wMax) : STEEPLE_HALF_WIDTH * 2;
     // The ground around each fence is levelled to this height (see terrainY).
     const base = rawTerrainY(course, cx, mid);
     course.obstacles.push({ type, z, depth: spec.depth, height: spec.height, cx, width, base });
@@ -177,11 +150,6 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
   course.props = generateProps(course);
   course.propGrid = buildPropGrid(course.props);
   return course;
-}
-
-function smoothstep(t: number): number {
-  const c = Math.min(1, Math.max(0, t));
-  return c * c * (3 - 2 * c);
 }
 
 /** Lateral position of the route centreline at distance z. Straight for the first stretch. */
@@ -213,14 +181,11 @@ function rawTerrainY(course: Course, x: number, z: number): number {
 // blending back into the hills over PAD_FADE (course.padFade, longer on big hills).
 const PAD_FULL = 2;
 const PAD_FADE = 6;
-/** Drop ramps have sloped sides this wide outside the flags. */
-export const DROP_SIDE = 3;
 
 /** Footprint of an obstacle on the ground (z0..z1 along, halfW across). */
-function footprint(o: Obstacle): { z0: number; z1: number; halfW: number } {
-  const z0 = o.type === 'drop' ? o.z - DROP_RAMP : o.z;
-  const halfW = o.width / 2 + (o.type === 'drop' ? DROP_SIDE : o.type === 'pond' ? 1 : 0);
-  return { z0, z1: o.z + o.depth, halfW };
+export function footprint(o: Obstacle): { z0: number; z1: number; halfW: number } {
+  const def = OBSTACLES[o.type];
+  return { z0: o.z - (def.runUp ?? 0), z1: o.z + o.depth, halfW: o.width / 2 + (def.padSpread ?? 0) };
 }
 
 /** Natural ground height (hills + bumps), levelled around fences. No fence features. */
@@ -244,22 +209,10 @@ export function terrainY(course: Course, x: number, z: number): number {
   return y;
 }
 
-/**
- * Height of a drop fence's run-up above its base at (dx from centre, z).
- * Rises along the ramp to DROP_HEIGHT at the log; the sides slope away over DROP_SIDE.
- * Zero outside. Shared by the sim (groundY) and the 3D model.
- */
-export function dropMoundHeight(o: Obstacle, dx: number, z: number): number {
-  if (z < o.z - DROP_RAMP || z > o.z + o.depth) return 0;
-  const along = z >= o.z ? 1 : smoothstep((z - (o.z - DROP_RAMP)) / DROP_RAMP);
-  const side = 1 - smoothstep((Math.abs(dx) - o.width / 2) / DROP_SIDE);
-  return DROP_HEIGHT * along * side;
-}
-
 /** Written by groundY: index of the ground feature under the point, or -1. */
 export const groundHit = { index: -1 };
 
-/** Ground height including banks, drop ramps, pond beds and ditches. */
+/** Ground height including banks, drop ramps, pond beds and ditches (each fence's `ground`). */
 export function groundY(course: Course, x: number, z: number): number {
   let g = terrainY(course, x, z);
   groundHit.index = -1;
@@ -267,36 +220,14 @@ export function groundY(course: Course, x: number, z: number): number {
   const obstacles = course.obstacles;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
-    if (z < o.z - DROP_RAMP || z > o.z + o.depth) continue;
+    const def = OBSTACLES[o.type];
+    if (!def.ground || z < o.z - (def.runUp ?? 0) || z > o.z + o.depth) continue;
     const dx = x - o.cx;
-    if (o.type === 'drop') {
-      const h = dropMoundHeight(o, dx, z);
-      if (h > 0) {
-        g = o.base + h;
-        groundHit.index = i;
-      }
-      continue;
-    }
-    if (Math.abs(dx) > o.width / 2) continue;
-    switch (o.type) {
-      case 'bank':
-        if (z >= o.z) {
-          g = o.base + o.height;
-          groundHit.index = i;
-        }
-        break;
-      case 'pond':
-        if (z >= o.z + POND_ENTRY) {
-          g = o.base - POND_DEPTH;
-          groundHit.index = i;
-        }
-        break;
-      case 'ditch':
-        if (z >= o.z) {
-          g = o.base - DITCH_DEPTH * Math.sin((Math.PI * (z - o.z)) / o.depth);
-          groundHit.index = i;
-        }
-        break;
+    if (Math.abs(dx) > o.width / 2 + (def.groundSpread ?? 0)) continue;
+    const h = def.ground(o, dx, z);
+    if (h !== null) {
+      g = h;
+      groundHit.index = i;
     }
   }
   return g;

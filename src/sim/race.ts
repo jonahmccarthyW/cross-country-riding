@@ -2,17 +2,8 @@
 // Coordinates: z = distance along course, x = lateral, y = absolute height.
 // Heading 0 points along +z; positive heading turns toward +x.
 // With the chase camera looking down +z, +x is on screen-left, so "right" lowers heading.
-import {
-  centerX,
-  DROP_HEIGHT,
-  groundHit,
-  groundY,
-  POND_ENTRY,
-  routeHeading,
-  terrainY,
-  type Course,
-  type Obstacle,
-} from './course';
+import { centerX, groundHit, groundY, routeHeading, terrainY, type Course, type Obstacle } from './course';
+import { OBSTACLES, type SolidPart } from './content/obstacles';
 import { PROPS } from './content/props';
 import { propsAt } from './props';
 import { NO_MODIFIERS, type HorseModifiers } from '../../shared/horses';
@@ -54,9 +45,6 @@ const CANTER = GAITS.indexOf('canter');
 const TAKEOFF_REACH = 4;
 /** Slower than this (m/s) at a fence the horse stops and circles back without a penalty: it was never really trying. */
 const NUDGE_SPEED = 2.5;
-const WATER_SPEED = 7;
-const POND_SPEED = 6;
-const DITCH_SPEED = 4;
 const RAIL_SPEED = 6;
 const HORSE_HALF_WIDTH = 0.4;
 /** Chest distance in front of the horse's middle (m): where it meets a fence it doesn't jump. */
@@ -242,21 +230,9 @@ function hit(s: RaceState, i: number, part: number): void {
 }
 
 /** Height a horse must clear over the solid part of a fence, and that part's z range. */
-function solidPart(o: Obstacle): { z0: number; z1: number; top: number } | null {
-  switch (o.type) {
-    case 'log':
-    case 'hedge':
-    case 'oxer':
-    case 'table':
-    case 'ramp':
-      return { z0: o.z, z1: o.z + o.depth, top: o.base + o.height };
-    case 'drop':
-      return { z0: o.z, z1: o.z + o.depth, top: o.base + DROP_HEIGHT + o.height };
-    case 'pond':
-      return { z0: o.z, z1: o.z + POND_ENTRY, top: o.base + o.height };
-    default:
-      return null;
-  }
+function solidPart(o: Obstacle): SolidPart | null {
+  const def = OBSTACLES[o.type];
+  return def.solid ? def.solid(o) : null;
 }
 
 /**
@@ -578,8 +554,10 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     const o = obstacles[i];
     const inSpan = Math.abs(s.x - o.cx) <= o.width / 2;
 
+    const def = OBSTACLES[o.type];
+
     // Ran past the fence outside its flags
-    if (xc && !s.missed[i] && prevZ < o.z && s.z >= o.z && !inSpan) {
+    if (xc && def.flagged !== false && !s.missed[i] && prevZ < o.z && s.z >= o.z && !inSpan) {
       s.missed[i] = true;
       s.lastMissTime = s.time;
       s.penalty += PENALTY_MISSED;
@@ -590,18 +568,14 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     const solid = solidPart(o);
     if (solid && s.z >= solid.z0 && s.z <= solid.z1 && s.y < solid.top) hit(s, i, PART_FENCE);
 
-    if (s.grounded && s.z >= o.z) {
-      if (o.type === 'water') {
-        s.inWater = true;
-        s.speed = Math.min(s.speed, WATER_SPEED);
-      } else if (o.type === 'pond' && s.z >= o.z + POND_ENTRY) {
-        s.inWater = true;
-        s.speed = Math.min(s.speed, POND_SPEED);
-      } else if (o.type === 'ditch') {
+    const inside = def.inside;
+    if (inside && s.grounded && s.z >= o.z + inside.from) {
+      if (inside.water) s.inWater = true;
+      if (inside.ditch) {
         s.inDitch = true;
         hit(s, i, PART_GROUND);
-        s.speed = Math.min(s.speed, DITCH_SPEED);
       }
+      s.speed = Math.min(s.speed, inside.maxSpeed);
     }
   }
 

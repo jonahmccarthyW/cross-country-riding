@@ -2,7 +2,8 @@
 // number so every player gets the same ones. The race uses them for collisions and the scenery draws
 // them. Things outside the field (which the horse can't reach) are only scenery, see Scenery.tsx.
 import { PROPS, type Prop } from './content/props';
-import { centerX, DROP_RAMP, routeHeading, terrainY, type Course } from './course';
+import { OBSTACLES } from './content/obstacles';
+import { centerX, routeHeading, terrainY, type Course } from './course';
 import { createRng, range, type Rng } from './rng';
 
 /** How one kind of prop is scattered over the field. */
@@ -35,7 +36,7 @@ const SPECTATORS = 110;
 /** Near a fence (or a drop fence's run-up). */
 export function nearFence(course: Course, x: number, z: number, margin: number): boolean {
   return course.obstacles.some((o) => {
-    const z0 = o.z - (o.type === 'drop' ? DROP_RAMP : 0) - margin;
+    const z0 = o.z - (OBSTACLES[o.type].runUp ?? 0) - margin;
     const z1 = o.z + o.depth + margin;
     return z > z0 && z < z1 && Math.abs(x - o.cx) < o.width / 2 + margin;
   });
