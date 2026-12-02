@@ -76,6 +76,11 @@ interface HorseModel {
   tail: THREE.Bone;
   /** The tail bone's local axis that lifts the tail. */
   tailAxis: THREE.Vector3;
+  /** Where a rider sits: in the saddle, and behind it (riding double). Carried by the back. */
+  seat: THREE.Object3D;
+  backSeat: THREE.Object3D;
+  /** Saddle cloth, in the rider's colour. */
+  clothMat: THREE.MeshStandardMaterial;
 }
 
 /** Clips by speed. ref = the speed (m/s) the clip looks right at. */
@@ -221,6 +226,33 @@ function makeModel(gltf: GLTF, ghost: boolean): HorseModel {
   noseband.scale.x = 0.75;
   attachAtRest(head, noseband);
 
+  // Saddle and saddle cloth on the back (the back's top is about 1.49 m from z −0.3 to 0.2).
+  const back = bone('spine_2');
+  const clothMat = mat({ color: '#1d2b55' });
+  const saddleMat = mat({ color: '#2c1a0f' });
+  const tack: [THREE.Material, [number, number, number], [number, number, number]][] = [
+    [clothMat, [0.5, 0.02, 0.64], [0, 1.497, -0.06]],
+    [clothMat, [0.02, 0.3, 0.6], [0.245, 1.35, -0.06]],
+    [clothMat, [0.02, 0.3, 0.6], [-0.245, 1.35, -0.06]],
+    [saddleMat, [0.34, 0.06, 0.46], [0, 1.53, -0.06]],
+    [saddleMat, [0.3, 0.08, 0.08], [0, 1.57, 0.16]], // pommel
+    [saddleMat, [0.32, 0.09, 0.07], [0, 1.575, -0.27]], // cantle
+    [saddleMat, [0.02, 0.26, 0.34], [0.26, 1.38, 0]],
+    [saddleMat, [0.02, 0.26, 0.34], [-0.26, 1.38, 0]],
+  ];
+  for (const [m, size, at] of tack) {
+    const piece = new THREE.Mesh(new THREE.BoxGeometry(...size), m);
+    piece.position.set(...at);
+    piece.castShadow = !ghost;
+    attachAtRest(back, piece);
+  }
+  const seat = new THREE.Object3D();
+  seat.position.set(0, 1.56, -0.08);
+  attachAtRest(back, seat);
+  const backSeat = new THREE.Object3D();
+  backSeat.position.set(0, 1.52, -0.56);
+  attachAtRest(bone('spine_1'), backSeat);
+
   const tail = bone('tail_1');
   const tailRest = tail.getWorldQuaternion(new THREE.Quaternion());
   const tailAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(tailRest.invert());
@@ -239,7 +271,7 @@ function makeModel(gltf: GLTF, ghost: boolean): HorseModel {
   return {
     scene,
     mesh,
-    materials: [coatMat, tackMat],
+    materials: [coatMat, tackMat, clothMat, saddleMat],
     paint,
     mixer,
     idle: action('Idle'),
@@ -257,6 +289,9 @@ function makeModel(gltf: GLTF, ghost: boolean): HorseModel {
     head,
     tail,
     tailAxis,
+    seat,
+    backSeat,
+    clothMat,
   };
 }
 
@@ -297,7 +332,7 @@ export function createHorseRig(): HorseRig {
 // ---------- Components ----------
 
 /** The loaded horse model for one rig (suspends while the file loads). */
-function HorseModelView({ rig, coat, ghost }: { rig: HorseRig; coat: CoatId; ghost: boolean }) {
+function HorseModelView({ rig, coat, cloth, ghost }: { rig: HorseRig; coat: CoatId; cloth: string; ghost: boolean }) {
   const gltf = useGLTF(HORSE_URL) as unknown as GLTF;
   const model = useMemo(() => makeModel(gltf, ghost), [gltf, ghost]);
   useLayoutEffect(() => {
@@ -309,18 +344,21 @@ function HorseModelView({ rig, coat, ghost }: { rig: HorseRig; coat: CoatId; gho
     };
   }, [rig, model]);
   useLayoutEffect(() => paintCoat(model, coatOf(coat)), [model, coat]);
+  useLayoutEffect(() => void model.clothMat.color.set(cloth), [model, cloth]);
   return <primitive object={model.scene} />;
 }
 
 interface HorseProps {
   rig: HorseRig;
   horse?: HorseChoice;
+  /** Saddle cloth colour. */
+  cloth?: string;
   /** See-through opponent horse. */
   ghost?: boolean;
   children?: ReactNode;
 }
 
-export function Horse({ rig, horse = DEFAULT_HORSE, ghost = false, children }: HorseProps) {
+export function Horse({ rig, horse = DEFAULT_HORSE, cloth = '#1d2b55', ghost = false, children }: HorseProps) {
   const d = useMemo(() => horseDims(breedOf(horse.breed).build), [horse.breed]);
   rig.dims = d;
 
@@ -329,7 +367,7 @@ export function Horse({ rig, horse = DEFAULT_HORSE, ghost = false, children }: H
       <group ref={(g) => { rig.body = g; }} position-y={d.pivotY}>
         <group position-y={d.lift - d.pivotY} scale={[d.scaleX, d.scale, d.scaleZ]}>
           <Suspense fallback={null}>
-            <HorseModelView rig={rig} coat={horse.coat} ghost={ghost} />
+            <HorseModelView rig={rig} coat={horse.coat} cloth={cloth} ghost={ghost} />
           </Suspense>
         </group>
       </group>
@@ -451,6 +489,11 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   m.mixer.update(0);
   if (jw > 0) m.hips.position.lerp(m.hipsStand, jw);
   applyBuild(m, b);
+}
+
+/** The rig's saddle (or the seat behind it), once the model has loaded. */
+export function seatOf(rig: HorseRig, back = false): THREE.Object3D | null {
+  return rig.model ? (back ? rig.model.backSeat : rig.model.seat) : null;
 }
 
 /** Pose the rig for this frame. */

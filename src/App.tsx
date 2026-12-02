@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol';
 import { clampHorse, type HorseChoice } from '../shared/horses';
+import { clampRider, type RiderChoice } from '../shared/riders';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import { Scene } from './game/Scene';
 import { createHorseRig } from './game/Horse';
+import type { RiderHolder } from './game/Rider';
 import { loadQuality, saveQuality, type Quality } from './game/quality';
 import { connect, type Connection } from './net/connection';
 import { addSnapshot, clock, createSession, type OnlineSession } from './net/session';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
-import { createInput, createRace, kicked } from './sim/race';
+import { createInput, createRace, joinDouble, kicked, leaveDouble } from './sim/race';
 import { Controls } from './ui/Controls';
 import { createHudRefs, Hud } from './ui/Hud';
 import { Countdown, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, SoloSetup } from './ui/Screens';
@@ -16,6 +18,7 @@ import { Countdown, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, 
 type Phase = 'menu' | 'soloSetup' | 'lobby' | 'countdown' | 'racing' | 'finished';
 
 const HORSE_KEY = 'steeplechase.horse';
+const RIDER_KEY = 'steeplechase.rider';
 /** Solo course numbers are kept short so they're easy to share and type. */
 const MAX_SOLO_SEED = 999_999;
 
@@ -70,6 +73,14 @@ function loadHorse(): HorseChoice {
   }
 }
 
+function loadRider(): RiderChoice {
+  try {
+    return clampRider(JSON.parse(localStorage.getItem(RIDER_KEY) ?? 'null'));
+  } catch {
+    return clampRider(null);
+  }
+}
+
 interface LobbyState {
   code: string;
   players: PlayerInfo[];
@@ -89,6 +100,10 @@ export function App() {
   // Read by beginRace, which runs inside the WebSocket handler.
   const horseRef = useRef(horse);
   horseRef.current = horse;
+  const [rider, setRider] = useState<RiderChoice>(loadRider);
+  const riderRef = useRef(rider);
+  riderRef.current = rider;
+  const riderHolder = useMemo<RiderHolder>(() => ({ rig: null }), []);
 
   const [quality, setQuality] = useState<Quality>(loadQuality);
   const changeQuality = (q: Quality) => {
@@ -178,7 +193,21 @@ export function App() {
       }
       case 'state': {
         const o = sessionRef.current?.opponents.get(msg.id);
-        if (o) addSnapshot(o, { rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p });
+        if (o) addSnapshot(o, { rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p, m: msg.m, hx: msg.hx, hy: msg.hy, hz: msg.hz, hh: msg.hh, c: msg.c });
+        break;
+      }
+      case 'mount': {
+        const s = sessionRef.current;
+        if (!s) break;
+        s.doubles.set(msg.id, msg.carrier);
+        if (msg.id === s.myId) joinDouble(raceRef.current, msg.carrier);
+        break;
+      }
+      case 'dismount': {
+        const s = sessionRef.current;
+        if (!s) break;
+        s.doubles.delete(msg.id);
+        if (msg.id === s.myId) leaveDouble(raceRef.current);
         break;
       }
       case 'kick': {
@@ -241,8 +270,8 @@ export function App() {
     try {
       const conn = await connect(onMessage, onDisconnect);
       connRef.current = conn;
-      if (code === null) conn.send({ t: 'create', name, horse: horseRef.current });
-      else conn.send({ t: 'join', code: code.trim().toUpperCase(), name, horse: horseRef.current });
+      if (code === null) conn.send({ t: 'create', name, horse: horseRef.current, rider: riderRef.current });
+      else conn.send({ t: 'join', code: code.trim().toUpperCase(), name, horse: horseRef.current, rider: riderRef.current });
       setPhase('lobby');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not connect.');
@@ -297,6 +326,17 @@ export function App() {
   };
   const sendHorse = useMemo(() => throttled<HorseChoice>(HORSE_SEND_MS, (horse) => connRef.current?.send({ t: 'horse', horse })), []);
 
+  const changeRider = (r: RiderChoice) => {
+    setRider(r);
+    try {
+      localStorage.setItem(RIDER_KEY, JSON.stringify(r));
+    } catch {
+      // storage unavailable: choice lasts this visit only
+    }
+    sendRider(r);
+  };
+  const sendRider = useMemo(() => throttled<RiderChoice>(HORSE_SEND_MS, (rider) => connRef.current?.send({ t: 'rider', rider })), []);
+
   // Host changed a slider: show it at once, and send it to everyone.
   const sendSettings = useMemo(
     () => throttled<CourseSettings>(SETTINGS_SEND_MS, (settings) => connRef.current?.send({ t: 'settings', settings })),
@@ -338,6 +378,8 @@ export function App() {
         session={session}
         rig={rig}
         horse={horse}
+        rider={rider}
+        riderHolder={riderHolder}
         hud={hud}
         running={phase === 'racing' && !(menuOpen && !session)}
         quality={quality}
@@ -382,6 +424,8 @@ export function App() {
           onSettings={setSoloSettings}
           horse={horse}
           onHorse={changeHorse}
+          rider={rider}
+          onRider={changeRider}
           seedText={soloSeedText}
           onSeedText={setSoloSeedText}
           onStart={startSolo}
@@ -399,6 +443,8 @@ export function App() {
           onSettings={changeSettings}
           horse={horse}
           onHorse={changeHorse}
+          rider={rider}
+          onRider={changeRider}
           notice={notice}
           onPlay={() => connRef.current?.send({ t: 'start' })}
           vote={lobby.vote}

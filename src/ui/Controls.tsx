@@ -3,9 +3,10 @@ import { GAITS, type RaceInput, type RaceState } from '../sim/race';
 import { useKeyboard } from './useKeyboard';
 
 type HoldKey = 'left' | 'right';
-type TapKey = 'faster' | 'slower' | 'jump' | 'kick';
+type TapKey = 'faster' | 'slower' | 'jump' | 'kick' | 'mount';
 
 const PACE_NAMES = ['HALT', 'WALK', 'TROT', 'CANTER', 'GALLOP'];
+const FOOT_NAMES = ['STAND', 'WALK', 'RUN'];
 
 function HoldButton({ input, k, label, className }: { input: RaceInput; k: HoldKey; label: string; className: string }) {
   const down = (e: PointerEvent<HTMLButtonElement>) => {
@@ -37,20 +38,37 @@ function TapButton({ input, k, children, className }: { input: RaceInput; k: Tap
   );
 }
 
-/** The pace the rider has asked for, read from the race each frame (re-renders only when it changes). */
-function usePace(raceRef: RefObject<RaceState>): number {
-  const [pace, setPace] = useState(raceRef.current.pace);
+interface ControlState {
+  pace: number;
+  foot: boolean;
+  /** What GET OFF / GET ON does now ('' = button hidden). */
+  mount: RaceState['mountAction'];
+  mountName: string;
+}
+
+const sameControls = (a: ControlState, b: ControlState) => a.pace === b.pace && a.foot === b.foot && a.mount === b.mount && a.mountName === b.mountName;
+
+/** Pace, on foot or not, and the get off / on action, read from the race each frame (re-renders only when they change). */
+function useControlState(raceRef: RefObject<RaceState>): ControlState {
+  const read = (): ControlState => {
+    const r = raceRef.current;
+    return { pace: r.pace, foot: r.mode === 'foot', mount: r.mountAction, mountName: r.mountName };
+  };
+  const [state, setState] = useState(read);
   useEffect(() => {
     let frame = 0;
     const tick = () => {
-      setPace(raceRef.current.pace);
+      const next = read();
+      setState((prev) => (sameControls(prev, next) ? prev : next));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [raceRef]);
-  return pace;
+  return state;
 }
+
+const MOUNT_LABELS: Record<Exclude<RaceState['mountAction'], ''>, string> = { off: 'GET OFF', on: 'GET ON', with: 'RIDE WITH' };
 
 /**
  * Left thumb: pace. Each arrow names the pace it takes you to; at gallop there's no up arrow, at halt
@@ -59,8 +77,9 @@ function usePace(raceRef: RefObject<RaceState>): number {
  */
 export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef: RefObject<RaceState>; online: boolean }) {
   useKeyboard(input);
-  const pace = usePace(raceRef);
-  const top = GAITS.length - 1;
+  const { pace, foot, mount, mountName } = useControlState(raceRef);
+  const names = foot ? FOOT_NAMES : PACE_NAMES;
+  const top = (foot ? FOOT_NAMES.length : GAITS.length) - 1;
   const kick = online || raceRef.current.animals.length > 0;
   return (
     <div className="controls" onContextMenu={(e) => e.preventDefault()}>
@@ -68,16 +87,16 @@ export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef
         {pace < top ? (
           <TapButton input={input} k="faster" className="ctl-pace">
             <span className="ctl-arrow">▲</span>
-            {PACE_NAMES[pace + 1]}
+            {names[pace + 1]}
           </TapButton>
         ) : (
           <div className="ctl-pace-gap" />
         )}
-        <span className="ctl-pace-now">{PACE_NAMES[pace]}</span>
+        <span className="ctl-pace-now">{names[pace]}</span>
         {pace > 0 ? (
           <TapButton input={input} k="slower" className="ctl-pace">
             <span className="ctl-arrow">▼</span>
-            {PACE_NAMES[pace - 1]}
+            {names[pace - 1]}
           </TapButton>
         ) : (
           <div className="ctl-pace-gap" />
@@ -85,7 +104,18 @@ export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef
       </div>
       <div className="controls-right">
         <div className="controls-actions">
-          {kick && (
+          {mount && (
+            <TapButton input={input} k="mount" className="ctl-mount">
+              {MOUNT_LABELS[mount]}
+              {mount === 'with' && mountName && (
+                <>
+                  <br />
+                  {mountName.slice(0, 10)}
+                </>
+              )}
+            </TapButton>
+          )}
+          {kick && !foot && (
             <TapButton input={input} k="kick" className="ctl-kick">
               KICK
             </TapButton>

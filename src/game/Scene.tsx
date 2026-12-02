@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber';
 import type { RefObject } from 'react';
 import type { HorseChoice } from '../../shared/horses';
+import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
 import type { OnlineSession } from '../net/session';
 import type { Course } from '../sim/course';
 import type { RaceInput, RaceState } from '../sim/race';
@@ -15,6 +16,7 @@ import { Horse, type HorseRig } from './Horse';
 import { Obstacles } from './Obstacles';
 import { QUALITY, type Quality } from './quality';
 import { Scenery } from './Scenery';
+import { Rider, type RiderHolder } from './Rider';
 import { Track } from './Track';
 
 interface Props {
@@ -24,13 +26,15 @@ interface Props {
   session: OnlineSession | null;
   rig: HorseRig;
   horse: HorseChoice;
+  rider: RiderChoice;
+  riderHolder: RiderHolder;
   hud: HudRefs;
   running: boolean;
   quality: Quality;
   onFinish: (time: number, penalty: number) => void;
 }
 
-export function Scene({ course, raceRef, inputRef, session, rig, horse, hud, running, quality, onFinish }: Props) {
+export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, riderHolder, hud, running, quality, onFinish }: Props) {
   const q = QUALITY[quality];
   const look = BIOME_LOOKS[course.biome];
   return (
@@ -44,10 +48,11 @@ export function Scene({ course, raceRef, inputRef, session, rig, horse, hud, run
       <Scenery course={course} quality={q} />
       <Obstacles course={course} quality={q} />
       <Animals raceRef={raceRef} quality={q} />
-      <Horse rig={rig} horse={horse} />
+      <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.cloth]} />
+      <Rider holder={riderHolder} rider={rider} shadows={q.shadows} />
       {session && <Ghosts session={session} course={course} />}
       <Effects raceRef={raceRef} course={course} quality={q} />
-      <GameLoop raceRef={raceRef} inputRef={inputRef} session={session} rig={rig} hud={hud} running={running} onFinish={onFinish} />
+      <GameLoop raceRef={raceRef} inputRef={inputRef} session={session} rig={rig} rider={riderHolder} hud={hud} running={running} onFinish={onFinish} />
     </Canvas>
   );
 }

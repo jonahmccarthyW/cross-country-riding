@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { RaceInput } from '../sim/race';
 
 type HoldKey = 'left' | 'right';
-type TapKey = 'faster' | 'slower' | 'jump' | 'kick';
+type TapKey = 'faster' | 'slower' | 'jump' | 'kick' | 'mount';
 
 const HOLD_KEYS: Record<string, HoldKey> = {
   ArrowLeft: 'left',
@@ -21,9 +21,11 @@ const TAP_KEYS: Record<string, TapKey> = {
   Space: 'jump',
   KeyK: 'kick',
   KeyE: 'kick',
+  KeyF: 'mount',
+  KeyM: 'mount',
 };
 
-/** Keyboard controls: left/right (or A/D) steer, up/down (or W/S) change pace one step per press, Space jumps, K or E kicks. */
+/** Keyboard controls: left/right (or A/D) steer, up/down (or W/S) change pace one step per press, Space jumps, K or E kicks, F or M gets off / on. */
 export function useKeyboard(input: RaceInput): void {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {

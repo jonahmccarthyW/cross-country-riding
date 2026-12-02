@@ -87,6 +87,23 @@ const ICE_TURN = 0.45;
 const ICE_GRIP = 0.3;
 /** Within this of a cliff edge (m), the HUD warns you. */
 const CLIFF_WARN = 4;
+// On foot (got off the horse): slow, but can hop logs and other small fences.
+/** Stand, walk, run (m/s): index = pace. */
+export const FOOT_SPEED = [0, 1.6, 5];
+const FOOT_ACCEL = 8;
+const FOOT_TURN = 3; // rad/s
+const FOOT_JUMP_VY = 4.3; // up about 0.6 m: logs, not hedges or tables
+const FOOT_RADIUS = 0.3;
+const FOOT_WADE = 2; // fastest through water on foot (m/s)
+/** Slowest-moving enough to get off (m/s): a walk. */
+const DISMOUNT_SPEED = 2.5;
+/** How close (m) to a horse you must be to get on it. */
+export const MOUNT_REACH = 2.6;
+/** A horse going faster than this (m/s) can't be got onto (a trot is 4.5). */
+export const MOUNT_MAX_SPEED = 5;
+// Riding double: the horse carrying a passenger is a little slower and tires faster.
+const LOADED_SPEED = 0.9;
+const LOADED_DRAIN = 1.35;
 // Ground following
 const STEP_UP = 0.35; // a sudden rise bigger than this is a step you must jump
 const DROP_OFF = 0.3; // a sudden fall bigger than this sends the horse airborne
@@ -111,10 +128,12 @@ export interface RaceInput {
   jump: boolean;
   /** Set true on a KICK tap (online); the game loop clears it. */
   kick: boolean;
+  /** Set true on a GET OFF / GET ON tap; the game loop clears it. */
+  mount: boolean;
 }
 
 export function createInput(): RaceInput {
-  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, kick: false };
+  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, kick: false, mount: false };
 }
 
 export interface Circle {
@@ -128,8 +147,28 @@ export interface Circle {
   lineX: number;
 }
 
+/** Riding your own horse, on foot, or riding double behind another player. */
+export type RiderMode = 'ride' | 'foot' | 'double';
+
 export interface RaceState {
   course: Course;
+  /**
+   * Riding: x, y, z, heading and speed are the horse's. On foot or riding double they're the
+   * rider's, and the horse waits where you got off (horseX...).
+   */
+  mode: RiderMode;
+  horseX: number;
+  horseY: number;
+  horseZ: number;
+  horseHeading: number;
+  /** Riding double: the id of the player whose horse you're on (−1 otherwise). */
+  carrier: number;
+  /** Carrying a passenger (online): slower, and tires faster. Set by the game loop. */
+  loaded: boolean;
+  /** What GET OFF / GET ON would do now, for the button ('' = nothing). Set by the game loop. */
+  mountAction: '' | 'off' | 'on' | 'with';
+  /** Name of the rider you'd ride with ('with'). */
+  mountName: string;
   /** The chosen breed's effect on speed, stamina, jump and agility. */
   mods: HorseModifiers;
   time: number;
@@ -208,6 +247,8 @@ export interface RaceState {
   animals: Animal[];
   /** Other riders' horses (online), set by the game loop each frame, for animals and collisions. */
   others: OtherHorse[];
+  /** Riding double: z at the last step, for checkpoints and the finish. */
+  prevDoubleZ: number;
   /** Seeded randomness for spooks, so a race replays the same. */
   rng: Rng;
   /** What animals see and can do (built once per race). */
@@ -220,6 +261,15 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
   const ground = groundY(course, 0, 0);
   return {
     course,
+    mode: 'ride',
+    horseX: 0,
+    horseY: ground,
+    horseZ: 0,
+    horseHeading: 0,
+    carrier: -1,
+    loaded: false,
+    mountAction: '',
+    mountName: '',
     mods,
     time: 0,
     x: 0,
@@ -272,6 +322,7 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     alertTime: -Infinity,
     animals: course.animals.map((a, id) => ({ type: a.type, id, x: a.x, z: a.z, heading: a.heading, speed: 0, homeX: a.x, homeZ: a.z, mode: 'idle', timer: 0, target: -1, cooldown: 0, group: a.group })),
     others: [],
+    prevDoubleZ: 0,
     rng: createRng(course.seed ^ 0x9e3779b9),
     world: null,
     finished: false,
@@ -515,6 +566,8 @@ function collideAnimals(s: RaceState): void {
 function remount(s: RaceState): void {
   const course = s.course;
   s.thrown = 0;
+  s.mode = 'ride';
+  s.carrier = -1;
   s.z = s.checkpoint;
   s.x = centerX(course, s.z);
   s.heading = routeHeading(course, s.z);
@@ -573,6 +626,10 @@ function animalWorld(s: RaceState): AnimalWorld {
     inWater: false,
     bite(_a, throws) {
       if (s.thrown > 0 || s.finished) return;
+      if (s.mode === 'foot') {
+        throwOff(s, 'BITTEN'); // no horse to carry you away: back to the checkpoint
+        return;
+      }
       const again = s.time - s.lastBiteTime < BITE_THROW_WINDOW;
       s.lastBiteTime = s.time;
       s.speed *= BITE_SLOW;
@@ -581,7 +638,7 @@ function animalWorld(s: RaceState): AnimalWorld {
     },
     throwOff: (cause) => throwOff(s, cause),
     spook(a) {
-      if (s.thrown > 0 || s.finished || s.time - s.lastSpookTime < SPOOK_COOLDOWN) return;
+      if (s.mode !== 'ride' || s.thrown > 0 || s.finished || s.time - s.lastSpookTime < SPOOK_COOLDOWN) return;
       s.lastSpookTime = s.time;
       s.spook = SPOOK_TIME;
       // Veer away from the animal (which side is it on?), a random amount.
@@ -591,7 +648,8 @@ function animalWorld(s: RaceState): AnimalWorld {
       s.circle = null;
     },
     rear(cause) {
-      if (s.thrown > 0 || s.finished || s.refusal > 0 || !s.grounded) return;
+      if (s.mode === 'foot') s.speed = 0; // you stop dead
+      if (s.mode !== 'ride' || s.thrown > 0 || s.finished || s.refusal > 0 || !s.grounded) return;
       s.refusal = REAR_TIME;
       s.speed = 0;
       s.jumpBuffer = 0;
@@ -615,8 +673,9 @@ function stepAnimals(s: RaceState, dt: number): void {
   w.inWater = s.inWater;
   const horses = w.horses;
   horses.length = 0;
-  horses.push({ x: s.x, z: s.z, heading: s.heading, speed: s.speed, down: s.thrown > 0 || s.finished });
-  for (const o of s.others) horses.push({ x: o.x, z: o.z, heading: o.heading, speed: o.speed, down: false });
+  // Riding double, the other player's game has the animals go for that horse.
+  horses.push({ x: s.x, z: s.z, heading: s.heading, speed: s.speed, down: s.thrown > 0 || s.finished || s.mode === 'double' });
+  for (const o of s.others) if (o.mode !== MODE_DOUBLE) horses.push({ x: o.x, z: o.z, heading: o.heading, speed: o.speed, down: o.mode === MODE_THROWN });
   for (const a of s.animals) {
     // Far from every horse nothing happens: skip it.
     let near = false;
@@ -658,6 +717,14 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     stepAnimals(s, dt);
     return;
   }
+  if (s.mode === 'foot') {
+    stepFoot(s, input, dt);
+    return;
+  }
+  if (s.mode === 'double') {
+    stepDouble(s, input, dt);
+    return;
+  }
 
   s.patch = patchAt(course, s.x, s.z);
   const ice = !!s.patch?.slippery;
@@ -682,7 +749,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
 
   // Stamina (uphill costs extra)
   const rate = STAMINA_RATE[gait];
-  s.stamina += (rate < 0 ? rate * mods.drain : rate) * dt;
+  s.stamina += (rate < 0 ? rate * mods.drain * (s.loaded ? LOADED_DRAIN : 1) : rate) * dt;
   if (gait === 'gallop' && s.grounded && s.slope > 0) s.stamina -= SLOPE_DRAIN * mods.drain * s.slope * (s.speed / (SPEED.gallop * mods.speed)) * dt;
   if (s.stamina <= 0) {
     s.stamina = 0;
@@ -692,7 +759,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.blown && s.stamina >= BLOWN_RECOVER) s.blown = false;
 
   // Speed toward gait target (slower uphill, quicker downhill)
-  let target: number = SPEED[gait] * mods.speed;
+  let target: number = SPEED[gait] * mods.speed * (s.loaded ? LOADED_SPEED : 1);
   if (s.circle) target = Math.min(target, CIRCLE_SPEED * mods.speed);
   target = Math.min(target, s.propCap, s.patch?.maxSpeed ?? Infinity);
   if (s.grounded) target *= Math.min(1.2, Math.max(0.65, 1 - SLOPE_SPEED * s.slope));
@@ -830,14 +897,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     const inSpan = Math.abs(s.x - o.cx) <= o.width / 2;
 
     const def = OBSTACLES[o.type];
-
-    // Ran past the fence outside its flags (and outside every other way through, at a route choice)
-    if (xc && def.flagged !== false && !s.missed[i] && prevZ < o.z && s.z >= o.z && !inSpan && !throughOther(s, o)) {
-      s.missed[i] = true;
-      s.lastMissTime = s.time;
-      s.penalty += PENALTY_MISSED;
-      if (o.group !== undefined) obstacles.forEach((f, k) => f.group === o.group && (s.missed[k] = true)); // one penalty per choice
-    }
+    if (xc) missedFence(s, i, prevZ, inSpan);
 
     if (!inSpan || s.z < o.z - 1 || s.z > o.z + o.depth) continue;
 
@@ -867,6 +927,241 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   }
 }
 
+/** Ran past fence i outside its flags (and outside every other way through, at a route choice)? */
+function missedFence(s: RaceState, i: number, prevZ: number, inSpan: boolean): void {
+  const obstacles = s.course.obstacles;
+  const o = obstacles[i];
+  if (OBSTACLES[o.type].flagged === false || s.missed[i] || !(prevZ < o.z && s.z >= o.z) || inSpan || throughOther(s, o)) return;
+  s.missed[i] = true;
+  s.lastMissTime = s.time;
+  s.penalty += PENALTY_MISSED;
+  if (o.group !== undefined) obstacles.forEach((f, k) => f.group === o.group && (s.missed[k] = true)); // one penalty per choice
+}
+
+/** Checkpoints passed, and the finish line. */
+function passMarkers(s: RaceState, prevZ: number): void {
+  for (const cz of s.course.checkpoints) if (prevZ < cz && s.z >= cz && cz > s.checkpoint) s.checkpoint = cz;
+  if (s.z >= s.course.length) {
+    s.finished = true;
+    s.finishTime = s.time;
+  }
+}
+
+/** The horse rests while you're off it. */
+function restHorse(s: RaceState, dt: number): void {
+  s.stamina = Math.min(STAMINA_MAX, s.stamina + STAMINA_RATE.halt * dt);
+  if (s.blown && s.stamina >= BLOWN_RECOVER) s.blown = false;
+}
+
+const FOOT_GAITS: Gait[] = ['halt', 'walk', 'trot'];
+
+/** On foot: walk or run, hop small fences; big fences are walls. Missed fences still count. */
+function stepFoot(s: RaceState, input: RaceInput, dt: number): void {
+  const course = s.course;
+  restHorse(s, dt);
+  s.patch = null;
+  s.circle = null;
+  s.stumble = s.refusal = s.spook = 0;
+  if (input.faster) s.pace = Math.min(FOOT_SPEED.length - 1, s.pace + 1);
+  if (input.slower) s.pace = Math.max(0, s.pace - 1);
+  input.faster = input.slower = false;
+  s.pace = Math.min(s.pace, FOOT_SPEED.length - 1);
+  s.gait = FOOT_GAITS[s.pace];
+
+  let target = FOOT_SPEED[s.pace];
+  if (s.inWater) target = Math.min(target, FOOT_WADE);
+  target = Math.min(target, s.propCap);
+  if (s.speed < target) s.speed = Math.min(target, s.speed + FOOT_ACCEL * dt);
+  else s.speed = Math.max(target, s.speed - FOOT_ACCEL * dt);
+
+  const steer = Math.max(-1, Math.min(1, input.steer + (input.right ? 1 : 0) - (input.left ? 1 : 0)));
+  s.heading = wrapAngle(s.heading - FOOT_TURN * steer * dt);
+  if (input.jump && s.grounded) {
+    s.vy = FOOT_JUMP_VY;
+    s.grounded = false;
+  }
+  input.jump = false;
+  s.jumpBuffer = 0;
+
+  const prevX = s.x;
+  const prevZ = s.z;
+  s.x += (s.speed * Math.sin(s.heading) + s.shoveX) * dt;
+  s.z += (s.speed * Math.cos(s.heading) + s.shoveZ) * dt;
+  const decay = Math.exp(-SHOVE_DECAY * dt);
+  s.shoveX *= decay;
+  s.shoveZ *= decay;
+
+  // Fences you can't get over block you (one you're already in, say after landing on it, doesn't).
+  const fence = solidAt(course, s.x, s.z, s.y, FOOT_RADIUS, FOOT_RADIUS);
+  if (fence >= 0 && solidAt(course, prevX, prevZ, s.y, FOOT_RADIUS, FOOT_RADIUS) !== fence) {
+    s.x = prevX;
+    s.z = prevZ;
+  }
+
+  // Trees and rocks: step round them. Bushes slow you.
+  s.propCap = Infinity;
+  for (const i of propsAt(course, s.x, s.z)) {
+    const p = course.props[i];
+    const def = PROPS[p.type];
+    if (s.y - s.ground > def.height * p.s) continue;
+    const dx = s.x - p.x;
+    const dz = s.z - p.z;
+    const min = p.r + FOOT_RADIUS;
+    const d = Math.hypot(dx, dz);
+    if (d >= min) continue;
+    if (!def.solid) {
+      if (def.maxSpeed !== undefined) s.propCap = Math.min(s.propCap, FOOT_SPEED[1]);
+      continue;
+    }
+    if (d < 1e-4) continue;
+    s.x += (dx / d) * (min - d);
+    s.z += (dz / d) * (min - d);
+  }
+
+  const limit = course.halfWidth - FOOT_RADIUS;
+  const cx = centerX(course, s.z);
+  const offset = s.x - cx;
+  s.scraping = Math.abs(offset) > limit;
+  if (s.scraping) s.x = cx + Math.sign(offset) * limit;
+  s.nearCliff = course.cliffSide !== 0 && offset * course.cliffSide > limit - CLIFF_WARN;
+  if (s.scraping && course.cliffSide !== 0 && Math.sign(offset) === course.cliffSide) {
+    throwOff(s, 'OVER THE EDGE');
+    return;
+  }
+
+  // Ground: you can climb banks and steps; you fall off drops.
+  const g = groundY(course, s.x, s.z);
+  if (s.grounded) {
+    if (g < s.y - DROP_OFF) {
+      s.grounded = false;
+      s.vy = 0;
+    } else s.y = g;
+  }
+  if (!s.grounded) {
+    s.vy -= GRAVITY * dt;
+    s.y += s.vy * dt;
+    if (s.y <= g) {
+      s.y = g;
+      s.vy = 0;
+      s.grounded = true;
+    }
+  }
+  s.ground = g;
+  s.feature = groundHit.index;
+  s.slope = 0;
+
+  s.inWater = false;
+  s.inDitch = false;
+  const obstacles = course.obstacles;
+  const xc = course.kind === 'xc';
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    const inSpan = Math.abs(s.x - o.cx) <= o.width / 2;
+    if (xc) missedFence(s, i, prevZ, inSpan);
+    const inside = OBSTACLES[o.type].inside;
+    if (inSpan && inside?.water && s.grounded && s.z >= o.z + inside.from && s.z <= o.z + o.depth) s.inWater = true;
+  }
+
+  stepAnimals(s, dt);
+  if (s.thrown <= 0) passMarkers(s, prevZ);
+}
+
+/**
+ * Riding double: the game loop puts you where the other player's horse is each frame; here the clock
+ * runs, the animals move, and checkpoints and the finish count. Missed fences don't: you're not steering.
+ */
+function stepDouble(s: RaceState, input: RaceInput, dt: number): void {
+  input.faster = input.slower = input.jump = false;
+  restHorse(s, dt);
+  s.circle = null;
+  s.stumble = s.refusal = s.spook = 0;
+  s.patch = null;
+  s.scraping = s.inDitch = false;
+  const prevZ = s.prevDoubleZ;
+  s.prevDoubleZ = s.z;
+  stepAnimals(s, dt);
+  if (s.thrown <= 0) passMarkers(s, prevZ);
+}
+
+// ---------- Getting off and on ----------
+
+/** Slow enough, on the ground and in control: you can get off. */
+export function canDismount(s: RaceState): boolean {
+  return s.mode === 'ride' && s.grounded && s.thrown <= 0 && !s.circle && s.refusal <= 0 && s.spook <= 0 && !s.finished && s.speed <= DISMOUNT_SPEED;
+}
+
+/** Put the rider down beside the horse (its left), inside the field. */
+function stepAside(s: RaceState, x: number, z: number, heading: number): void {
+  const course = s.course;
+  let nx = x + Math.cos(heading) * 1.1;
+  let nz = z - Math.sin(heading) * 1.1;
+  const cx = centerX(course, nz);
+  const limit = course.halfWidth - FOOT_RADIUS;
+  if (Math.abs(nx - cx) > limit) {
+    nx = x - Math.cos(heading) * 1.1; // no room on the left: the other side
+    nz = z + Math.sin(heading) * 1.1;
+  }
+  s.x = nx;
+  s.z = nz;
+  s.y = s.ground = groundY(course, nx, nz);
+  s.vy = 0;
+  s.grounded = true;
+  s.speed = 0;
+  s.pace = 0;
+  s.gait = 'halt';
+  s.heading = heading;
+  s.shoveX = s.shoveZ = 0;
+}
+
+/** Get off: the horse stays where it is and you're on foot beside it. */
+export function dismount(s: RaceState): void {
+  if (!canDismount(s)) return;
+  s.horseX = s.x;
+  s.horseY = s.ground;
+  s.horseZ = s.z;
+  s.horseHeading = s.heading;
+  s.mode = 'foot';
+  s.jumpBuffer = 0;
+  stepAside(s, s.x, s.z, s.heading);
+}
+
+/** On foot, close enough to your own horse to get on. */
+export function nearOwnHorse(s: RaceState): boolean {
+  return s.mode === 'foot' && s.grounded && s.thrown <= 0 && Math.hypot(s.horseX - s.x, s.horseZ - s.z) <= MOUNT_REACH;
+}
+
+/** Back on your own horse, standing. */
+export function mountOwn(s: RaceState): void {
+  if (!nearOwnHorse(s)) return;
+  s.mode = 'ride';
+  s.x = s.horseX;
+  s.z = s.horseZ;
+  s.heading = s.horseHeading;
+  s.y = s.ground = groundY(s.course, s.x, s.z);
+  s.feature = groundHit.index;
+  s.vy = 0;
+  s.grounded = true;
+  s.speed = 0;
+  s.pace = 0;
+}
+
+/** Up behind another player (their game steers; see stepDouble). */
+export function joinDouble(s: RaceState, carrier: number): void {
+  if (s.mode !== 'foot' || s.thrown > 0 || s.finished) return;
+  s.mode = 'double';
+  s.carrier = carrier;
+  s.pace = 0;
+  s.prevDoubleZ = s.z;
+}
+
+/** Off the other player's horse, on foot beside it. */
+export function leaveDouble(s: RaceState): void {
+  if (s.mode !== 'double') return;
+  s.mode = 'foot';
+  s.carrier = -1;
+  stepAside(s, s.x, s.z, s.heading);
+}
+
 /** Another rider's horse, where it's drawn right now. */
 export interface OtherHorse {
   id: number;
@@ -875,6 +1170,24 @@ export interface OtherHorse {
   z: number;
   heading: number;
   speed: number;
+  /** What that player is doing (see MODE_RIDE...): only a ridden horse bumps and kicks. */
+  mode: number;
+}
+
+/** A player's state on the wire: riding, on foot, riding double, thrown off. */
+export const MODE_RIDE = 0;
+export const MODE_FOOT = 1;
+export const MODE_DOUBLE = 2;
+export const MODE_THROWN = 3;
+
+export function modeCode(s: RaceState): number {
+  if (s.thrown > 0) return MODE_THROWN;
+  return s.mode === 'foot' ? MODE_FOOT : s.mode === 'double' ? MODE_DOUBLE : MODE_RIDE;
+}
+
+/** A horse there to bump into or kick: one being ridden (or standing after throwing its rider). */
+function solidHorse(o: OtherHorse): boolean {
+  return o.mode === MODE_RIDE || o.mode === MODE_THROWN;
 }
 
 /**
@@ -882,11 +1195,11 @@ export interface OtherHorse {
  * pushes into one. Each player's game moves only its own horse, so both sides move apart.
  */
 export function bumpHorses(s: RaceState, others: readonly OtherHorse[]): void {
-  if (s.finished) return;
+  if (s.finished || s.mode !== 'ride') return;
   const sx = Math.sin(s.heading);
   const sz = Math.cos(s.heading);
   for (const o of others) {
-    if (Math.abs(o.y - s.y) > BUMP_HEIGHT) continue;
+    if (!solidHorse(o) || Math.abs(o.y - s.y) > BUMP_HEIGHT) continue;
     if (Math.abs(o.x - s.x) > 4 || Math.abs(o.z - s.z) > 4) continue;
     const ox = Math.sin(o.heading);
     const oz = Math.cos(o.heading);
@@ -920,7 +1233,7 @@ export function bumpHorses(s: RaceState, others: readonly OtherHorse[]): void {
 
 /** Can this horse kick now? On the ground, riding, and not too soon after the last kick. */
 export function canKick(s: RaceState): boolean {
-  return s.grounded && !s.circle && !s.finished && s.thrown <= 0 && s.time - s.lastKickTime >= KICK_COOLDOWN;
+  return s.mode !== 'foot' && s.grounded && !s.circle && !s.finished && s.thrown <= 0 && s.time - s.lastKickTime >= KICK_COOLDOWN;
 }
 
 /** The nearest other horse in kicking reach, or null. */
@@ -928,6 +1241,7 @@ export function kickTarget(s: RaceState, others: readonly OtherHorse[]): OtherHo
   let best: OtherHorse | null = null;
   let bestD = KICK_REACH;
   for (const o of others) {
+    if (o.mode !== MODE_RIDE || o.id === s.carrier) continue;
     const d = Math.hypot(o.x - s.x, o.z - s.z);
     if (d <= bestD && Math.abs(o.y - s.y) <= BUMP_HEIGHT) {
       best = o;
@@ -939,7 +1253,7 @@ export function kickTarget(s: RaceState, others: readonly OtherHorse[]): OtherHo
 
 /** Kicked by a horse at (fromX, fromZ): knocked away from it, slowed and stumbling (no time penalty). */
 export function kicked(s: RaceState, fromX: number, fromZ: number): void {
-  if (s.finished) return;
+  if (s.finished || s.mode === 'double') return;
   let dx = s.x - fromX;
   let dz = s.z - fromZ;
   const d = Math.hypot(dx, dz);

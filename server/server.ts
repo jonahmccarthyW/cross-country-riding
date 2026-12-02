@@ -21,6 +21,7 @@ import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
+import { clampRider, sameRider, type RiderChoice } from '../shared/riders.ts';
 import { clampSettings, DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -63,6 +64,13 @@ const STATE_MIN_GAP_MS = 1000 / 30; // position updates relayed at most 30 times
 const MAX_BUFFERED_BYTES = 1 << 20; // a client this far behind on reading is cut off
 const KICK_COOLDOWN_MS = 1000; // between one racer's kicks (the game allows one every 1.2 s)
 const KICK_MAX_DIST = 8; // m between last reported positions: kick reach is 3.2, plus lag both ways
+const MOUNT_MAX_DIST = 7; // m: getting on reaches 2.6, plus lag both ways
+const MOUNT_COOLDOWN_MS = 400;
+const MOUNT_GRACE_MS = 2000;
+/** Player modes in state messages (see Snapshot.m). */
+const MODE_RIDE = 0;
+const MODE_FOOT = 1;
+const MODE_DOUBLE = 2;
 // Room codes: 5 letters, no I or O. 24^5 is about 8 million, so a code can't be guessed in the time
 // a race is open (and a wrong guess closes the connection, which the connect rate limits).
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -337,6 +345,7 @@ interface Player {
   id: number;
   name: string;
   horse: HorseChoice;
+  rider: RiderChoice;
   ws: WebSocket;
   /** Came in through the tunnel: may race, never host. */
   online: boolean;
@@ -349,6 +358,11 @@ interface Racer {
   id: number;
   name: string;
   horse: HorseChoice;
+  rider: RiderChoice;
+  /** Last reported mode (MODE_RIDE...), and whose horse they're riding double on (null = none). */
+  mode: number;
+  carrier: number | null;
+  lastMountAt: number;
   time: number | null;
   penalty: number;
   left: boolean;
@@ -517,7 +531,7 @@ function broadcastLobby(room: Room): void {
 function sendLobbyNow(room: Room): void {
   room.lobbyTimer = null;
   room.lastLobbyAt = performance.now();
-  const list: PlayerInfo[] = room.players.map((p) => ({ id: p.id, name: p.name, horse: p.horse }));
+  const list: PlayerInfo[] = room.players.map((p) => ({ id: p.id, name: p.name, horse: p.horse, rider: p.rider }));
   const hostId = host(room)?.id ?? null;
   const tally = voteTally(room);
   for (const p of room.players) {
@@ -538,6 +552,10 @@ function startRace(room: Room): void {
     id: p.id,
     name: p.name,
     horse: p.horse,
+    rider: p.rider,
+    mode: MODE_RIDE,
+    carrier: null,
+    lastMountAt: -Infinity,
     time: null,
     penalty: 0,
     left: false,
@@ -546,7 +564,7 @@ function startRace(room: Room): void {
     lastKickAt: -Infinity,
   }));
   const seed = Math.floor(Math.random() * 2 ** 31);
-  broadcast(room, { t: 'countdown', seed, settings: room.settings, racers: room.racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse })) });
+  broadcast(room, { t: 'countdown', seed, settings: room.settings, racers: room.racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse, rider: r.rider })) });
   broadcastLobby(room);
   room.raceTimer = setTimeout(() => endRace(room), RACE_TIMEOUT_MS);
   console.log(`Room ${room.code}: race started (seed ${seed}, ${JSON.stringify(room.settings)}) with ${room.racers.length} riders`);
@@ -571,6 +589,24 @@ function cancelRace(room: Room): void {
   room.racers = [];
   broadcast(room, { t: 'cancelled' });
   broadcastLobby(room);
+}
+
+/** Racer r is off the horse they were riding double on (if any): tell everyone. */
+function endDouble(room: Room, r: Racer): void {
+  if (r.carrier === null) return;
+  r.carrier = null;
+  broadcast(room, { t: 'dismount', id: r.id });
+}
+
+/** Racer r's horse can't carry anyone now (finished, left, thrown, got off): its passenger is off. */
+function dropPassengers(room: Room, r: Racer): void {
+  for (const p of room.racers) if (p.carrier === r.id) endDouble(room, p);
+}
+
+/** Racer r is out of the race (finished or left). */
+function outOfRace(room: Room, r: Racer): void {
+  endDouble(room, r);
+  dropPassengers(room, r);
 }
 
 function checkRaceOver(room: Room): void {
@@ -772,6 +808,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
   const withinMsgRate = rateLimit(MSG_RATE, MSG_BURST);
   const withinLobbyRate = rateLimit(LOBBY_RATE, LOBBY_BURST);
   const withinHorseRate = rateLimit(HORSE_RATE, HORSE_BURST);
+  const withinRiderRate = rateLimit(HORSE_RATE, HORSE_BURST);
   const withinSettingsRate = rateLimit(SETTINGS_RATE, SETTINGS_BURST);
   let lastStateAt = -Infinity;
 
@@ -782,11 +819,11 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
   };
 
   /** Into `room` as a player (the first one in a new room is its host). */
-  const enter = (room: Room, msg: { name?: unknown; horse?: unknown }) => {
+  const enter = (room: Room, msg: { name?: unknown; horse?: unknown; rider?: unknown }) => {
     clearTimeout(joinTimer);
     const count = perNet.get(net);
     if (count) count.unjoined -= 1;
-    me = { id: nextId++, name: cleanName(msg.name, room), horse: clampHorse(msg.horse), ws, online, net, room };
+    me = { id: nextId++, name: cleanName(msg.name, room), horse: clampHorse(msg.horse), rider: clampRider(msg.rider), ws, online, net, room };
     room.players.push(me);
     send(ws, { t: 'welcome', id: me.id, code: room.code });
     broadcastLobby(room);
@@ -858,6 +895,14 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         broadcastLobby(room);
         break;
       }
+      case 'rider': {
+        if (!withinRiderRate()) break;
+        const rider = clampRider(msg.rider);
+        if (sameRider(rider, me.rider)) break;
+        me.rider = rider;
+        broadcastLobby(room);
+        break;
+      }
       case 'settings': {
         if (room.phase !== 'lobby' || !isHost || !withinSettingsRate()) break;
         const next = clampSettings(msg.settings);
@@ -877,6 +922,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
       case 'withdraw':
         if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
         racer.left = true;
+        outOfRace(room, racer);
         broadcast(room, { t: 'results', results: results(room) });
         checkRaceOver(room);
         break;
@@ -891,13 +937,47 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         if (
           !inRange(msg.rt, 0, MAX_RACE_SECONDS) ||
           ![msg.x, msg.y, msg.z, msg.h, msg.s].every((v) => inRange(v, -MAX_COORD, MAX_COORD)) ||
-          !inRange(msg.p, 0, MAX_PENALTY)
+          !inRange(msg.p, 0, MAX_PENALTY) ||
+          !(msg.m === undefined || msg.m === 0 || msg.m === 1 || msg.m === 2 || msg.m === 3)
         )
           break;
-        lastStateAt = now;
-        racer.x = msg.x;
-        racer.z = msg.z;
-        broadcast(room, { t: 'state', id: me.id, rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p }, me.id);
+        {
+          // On foot or riding double: where their horse waits.
+          const parked = msg.m === MODE_FOOT || msg.m === MODE_DOUBLE;
+          if (parked && ![msg.hx, msg.hy, msg.hz, msg.hh].every((v) => inRange(v, -MAX_COORD, MAX_COORD))) break;
+          lastStateAt = now;
+          racer.x = msg.x;
+          racer.z = msg.z;
+          // Just after getting on, states sent before the player heard they're on still say "on foot".
+          const stale = msg.m === MODE_FOOT && racer.carrier !== null && now - racer.lastMountAt < MOUNT_GRACE_MS;
+          if (!stale) racer.mode = msg.m ?? MODE_RIDE;
+          if (racer.mode !== MODE_DOUBLE) endDouble(room, racer);
+          if (racer.mode !== MODE_RIDE) dropPassengers(room, racer);
+          const out: ServerMsg = { t: 'state', id: me.id, rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p, m: racer.mode };
+          if (parked) Object.assign(out, { hx: msg.hx, hy: msg.hy, hz: msg.hz, hh: msg.hh });
+          if (racer.carrier !== null) out.c = racer.carrier;
+          broadcast(room, out, me.id);
+        }
+        break;
+      case 'mount': {
+        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (racer.mode !== MODE_FOOT || racer.carrier !== null || now - racer.lastMountAt < MOUNT_COOLDOWN_MS) break;
+        racer.lastMountAt = now;
+        const target = room.racers.find((r) => r.id === msg.target);
+        if (!target || target === racer || target.time !== null || target.left || target.mode !== MODE_RIDE) break;
+        if (room.racers.some((r) => r.carrier === target.id)) {
+          send(ws, { t: 'notice', message: `${target.name} already has someone riding with them.` });
+          break;
+        }
+        if (!(Math.hypot(target.x - racer.x, target.z - racer.z) <= MOUNT_MAX_DIST)) break;
+        racer.carrier = target.id;
+        racer.mode = MODE_DOUBLE;
+        broadcast(room, { t: 'mount', id: racer.id, carrier: target.id });
+        break;
+      }
+      case 'dismount':
+        if (room.phase !== 'racing' || !racer) break;
+        endDouble(room, racer);
         break;
       case 'kick': {
         if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
@@ -915,6 +995,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         if (!inRange(msg.time, 0, MAX_RACE_SECONDS) || !inRange(msg.penalty, 0, MAX_PENALTY)) break;
         racer.time = msg.time;
         racer.penalty = msg.penalty;
+        outOfRace(room, racer);
         broadcast(room, { t: 'results', results: results(room) });
         checkRaceOver(room);
         break;
@@ -942,6 +1023,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
     const racer = room.racers.find((r) => r.id === me!.id);
     if (room.phase === 'racing' && racer && racer.time === null && !racer.left) {
       racer.left = true;
+      outOfRace(room, racer);
       broadcast(room, { t: 'results', results: results(room) });
     }
     console.log(`Room ${room.code}: ${me.name} left (${room.players.length} in room)`);

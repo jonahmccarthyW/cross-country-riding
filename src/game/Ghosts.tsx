@@ -1,15 +1,24 @@
-// Opponent horses drawn in my world, as solid horses: my horse bumps into them (see bumpHorses in the sim).
+// Other players drawn in my world: their horse (solid: my horse bumps into it, see bumpHorses in the
+// sim) and their rider, who may be on foot, riding double or thrown off.
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
-import { breedOf } from '../../shared/horses';
-import { clock, ghostPose, type GhostPose, type OnlineSession, type Opponent } from '../net/session';
+import { useEffect, useMemo, useRef } from 'react';
+import type * as THREE from 'three';
+import { RIDER_COLOURS } from '../../shared/riders';
+import { clock, createGhostPose, ghostPose, noteMode, type OnlineSession, type Opponent } from '../net/session';
 import { groundY, terrainY, type Course } from '../sim/course';
+import { MODE_DOUBLE, MODE_FOOT } from '../sim/race';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from './Horse';
+import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from './Rider';
 
-function Ghost({ opponent, course }: { opponent: Opponent; course: Course }) {
+function Ghost({ opponent, course, session }: { opponent: Opponent; course: Course; session: OnlineSession }) {
   const rig = useMemo(createHorseRig, []);
-  const pose = useRef<GhostPose & HorsePose>({
+  const rider = useMemo<RiderHolder>(() => ({ rig: null }), []);
+  const tag = useRef<THREE.Group>(null);
+  const g = useMemo(createGhostPose, []);
+  const riderPose = useMemo(createRiderPose, []);
+  const at = useMemo(createPlacement, []);
+  const pose = useRef<HorsePose>({
     x: 0,
     y: 0,
     z: 0,
@@ -24,30 +33,83 @@ function Ghost({ opponent, course }: { opponent: Opponent; course: Course }) {
     sinceKicked: Infinity,
   });
 
+  useEffect(() => {
+    session.rigs.set(opponent.id, rig);
+    return () => {
+      if (session.rigs.get(opponent.id) === rig) session.rigs.delete(opponent.id);
+    };
+  }, [session, opponent.id, rig]);
+
   useFrame((_, delta) => {
-    const p = pose.current;
+    const dt = Math.min(delta, 0.1);
     const now = clock();
-    const visible = ghostPose(opponent, now, p);
+    const visible = ghostPose(opponent, now, g);
     if (rig.root) rig.root.visible = visible;
+    if (rider.rig) rider.rig.root.visible = visible;
+    if (tag.current) tag.current.visible = visible;
     if (!visible) return;
+    noteMode(opponent, g.m, now);
+    const off = g.m === MODE_FOOT || g.m === MODE_DOUBLE;
+
+    // Their horse: ridden, or waiting where they got off.
+    const p = pose.current;
+    if (off) {
+      p.x = g.hx;
+      p.y = g.hy;
+      p.z = g.hz;
+      p.heading = g.hh;
+      p.speed = 0;
+      p.vy = 0;
+    } else {
+      p.x = g.x;
+      p.y = g.y;
+      p.z = g.z;
+      p.heading = g.heading;
+      p.speed = g.speed;
+      p.vy = g.vy;
+    }
     const ground = groundY(course, p.x, p.z);
     // Interpolation can cut a little under a crest: never draw below the ground.
     if (p.y < ground) p.y = ground;
     p.air = p.y - ground;
     p.sinceKick = now - opponent.kickAt;
     p.sinceKicked = now - opponent.hitAt;
-    p.slope = terrainY(course, p.x + Math.sin(p.heading), p.z + Math.cos(p.heading)) - terrainY(course, p.x, p.z);
-    animateHorse(rig, p, Math.min(delta, 0.1));
+    p.sinceThrown = now - opponent.thrownAt;
+    p.slope = off ? 0 : terrainY(course, p.x + Math.sin(p.heading), p.z + Math.cos(p.heading)) - terrainY(course, p.x, p.z);
+    animateHorse(rig, p, dt);
+
+    // Their rider.
+    const riderGround = groundY(course, g.x, g.z);
+    if (rider.rig) {
+      at.mode = g.m;
+      at.x = g.x;
+      at.y = g.m === MODE_FOOT ? riderGround : g.y;
+      at.z = g.z;
+      at.heading = g.heading;
+      at.speed = g.speed;
+      at.hop = g.y - riderGround;
+      at.sinceThrown = now - opponent.thrownAt;
+      at.thrownOnFoot = false;
+      at.landY = riderGround;
+      const carrier = g.m === MODE_DOUBLE ? (session.rigs.get(g.c) ?? null) : null;
+      placeRider(rider.rig, riderPose, at, rig, carrier, dt);
+    }
+    // Name over the rider.
+    if (tag.current) tag.current.position.set(g.x, Math.max(g.y, riderGround) + (g.m === MODE_FOOT ? 2.2 : 3.1), g.z);
   });
 
   return (
-    <Horse rig={rig} horse={opponent.horse}>
-      <Html position={[0, 3.1 * breedOf(opponent.horse.breed).build.scale, 0]} center zIndexRange={[10, 0]}>
-        <div className="name-tag" style={{ borderColor: opponent.color }}>
-          {opponent.name}
-        </div>
-      </Html>
-    </Horse>
+    <>
+      <Horse rig={rig} horse={opponent.horse} cloth={RIDER_COLOURS[opponent.rider.cloth]} />
+      <Rider holder={rider} rider={opponent.rider} />
+      <group ref={tag}>
+        <Html center zIndexRange={[10, 0]}>
+          <div className="name-tag" style={{ borderColor: RIDER_COLOURS[opponent.rider.silks] }}>
+            {opponent.name}
+          </div>
+        </Html>
+      </group>
+    </>
   );
 }
 
@@ -55,7 +117,7 @@ export function Ghosts({ session, course }: { session: OnlineSession; course: Co
   return (
     <>
       {[...session.opponents.values()].map((o) => (
-        <Ghost key={o.id} opponent={o} course={course} />
+        <Ghost key={o.id} opponent={o} course={course} session={session} />
       ))}
     </>
   );

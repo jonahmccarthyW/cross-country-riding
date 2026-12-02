@@ -2,6 +2,8 @@
 // distance history (for the live time gap) and the state send timer.
 // Plain mutable objects, never React state.
 import type { HorseChoice } from '../../shared/horses';
+import type { RiderChoice } from '../../shared/riders';
+import type { HorseRig } from '../game/Horse';
 import type { ClientMsg, PlayerInfo, Snapshot } from '../../shared/protocol';
 
 export const SEND_INTERVAL = 1 / 15; // s of race time between state messages
@@ -24,6 +26,7 @@ export interface Opponent {
   name: string;
   color: string;
   horse: HorseChoice;
+  rider: RiderChoice;
   snaps: Snapshot[];
   /**
    * Local clock minus their race time, for the least-delayed sample (NaN before the first). Their
@@ -36,6 +39,9 @@ export interface Opponent {
   /** Local clock when this horse last kicked, and was last kicked (for its animation). */
   kickAt: number;
   hitAt: number;
+  /** Local clock when they were last thrown off (for the fall), and the mode drawn last frame. */
+  thrownAt: number;
+  lastMode: number;
 }
 
 export interface OnlineSession {
@@ -46,6 +52,10 @@ export interface OnlineSession {
   lastSent: number;
   /** Name of whoever kicked me last. */
   kickedBy: string;
+  /** Who is riding double with whom: passenger id → carrier id (from the server's mount messages). */
+  doubles: Map<number, number>;
+  /** Each player's horse as drawn (mine under myId), so a passenger can be sat on its back. */
+  rigs: Map<number, HorseRig>;
   send: (msg: ClientMsg) => void;
 }
 
@@ -58,9 +68,22 @@ export function silksFor(id: number): string {
 export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSession['send']): OnlineSession {
   const opponents = new Map<number, Opponent>();
   for (const r of racers) {
-    if (r.id !== myId) opponents.set(r.id, { id: r.id, name: r.name, color: silksFor(r.id), horse: r.horse, snaps: [], offset: NaN, progress: [], kickAt: -Infinity, hitAt: -Infinity });
+    if (r.id !== myId) opponents.set(r.id, {
+        id: r.id,
+        name: r.name,
+        color: silksFor(r.id),
+        horse: r.horse,
+        rider: r.rider,
+        snaps: [],
+        offset: NaN,
+        progress: [],
+        kickAt: -Infinity,
+        hitAt: -Infinity,
+        thrownAt: -Infinity,
+        lastMode: 0,
+      });
   }
-  return { myId, opponents, mine: [], lastSent: -Infinity, kickedBy: '', send };
+  return { myId, opponents, mine: [], lastSent: -Infinity, kickedBy: '', doubles: new Map(), rigs: new Map(), send };
 }
 
 /** Samples kept per horse: a few seconds is plenty to draw from (the gap uses `progress`). */
@@ -148,6 +171,15 @@ export interface GhostPose {
   heading: number;
   speed: number;
   vy: number;
+  /** Mode (0 riding, 1 on foot, 2 riding double, 3 thrown), from the newer sample. */
+  m: number;
+  /** Riding double: on whose horse (−1 = unknown). */
+  c: number;
+  /** On foot / riding double: where their horse waits. */
+  hx: number;
+  hy: number;
+  hz: number;
+  hh: number;
 }
 
 /** Interpolated pose of an opponent now (local clock), slightly in the past for smoothness. */
@@ -169,7 +201,14 @@ export function ghostPose(o: Opponent, now: number, out: GhostPose): boolean {
     b = snaps[i];
   }
 
-  const span = b.rt - a.rt;
+  out.m = b.m ?? 0;
+  out.c = b.c ?? -1;
+  out.hx = b.hx ?? b.x;
+  out.hy = b.hy ?? b.y;
+  out.hz = b.hz ?? b.z;
+  out.hh = b.hh ?? b.h;
+  // A jump between modes (got off, thrown, back on at a checkpoint): don't slide between the two.
+  const span = (a.m ?? 0) === out.m ? b.rt - a.rt : 0;
   if (span <= 0) {
     out.x = b.x;
     out.y = b.y;
@@ -191,4 +230,14 @@ export function ghostPose(o: Opponent, now: number, out: GhostPose): boolean {
   out.speed = b.s;
   out.vy = (b.y - a.y) / span;
   return true;
+}
+
+export function createGhostPose(): GhostPose {
+  return { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0, m: 0, c: -1, hx: 0, hy: 0, hz: 0, hh: 0 };
+}
+
+/** Local clock when this opponent was thrown off (noted when their mode turns to "thrown"). */
+export function noteMode(o: Opponent, m: number, now: number): void {
+  if (m === 3 && o.lastMode !== 3) o.thrownAt = now;
+  o.lastMode = m;
 }

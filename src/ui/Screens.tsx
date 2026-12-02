@@ -1,4 +1,5 @@
 import { breedOf, coatOf, type HorseChoice } from '../../shared/horses';
+import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
 import type { HostVote, PlayerInfo, ResultRow, ServerPhase } from '../../shared/protocol';
 import {
   BIOME_IDS,
@@ -13,6 +14,7 @@ import {
 } from '../../shared/settings';
 import type { Quality } from '../game/quality';
 import { HorsePicker } from './HorsePicker';
+import { RiderPicker } from './RiderPicker';
 import { formatTime } from './Hud';
 import { JoinQr } from './JoinQr';
 
@@ -176,6 +178,8 @@ export function SoloSetup(props: {
   onSettings: (s: CourseSettings) => void;
   horse: HorseChoice;
   onHorse: (h: HorseChoice) => void;
+  rider: RiderChoice;
+  onRider: (r: RiderChoice) => void;
   /** Course number: blank for a random course. */
   seedText: string;
   onSeedText: (text: string) => void;
@@ -186,7 +190,10 @@ export function SoloSetup(props: {
     <div className="overlay">
       <h1>Solo</h1>
       <div className="lobby-body">
-        <HorsePicker horse={props.horse} onChange={props.onHorse} />
+        <div className="picker-column">
+          <HorsePicker horse={props.horse} onChange={props.onHorse} rider={props.rider} />
+          <RiderPicker rider={props.rider} onChange={props.onRider} />
+        </div>
         <div className="settings-column">
           <SettingsPanel settings={props.settings} editable onChange={props.onSettings} />
           <label className="setting seed-setting">
@@ -223,6 +230,8 @@ export function Lobby(props: {
   onSettings: (s: CourseSettings) => void;
   horse: HorseChoice;
   onHorse: (h: HorseChoice) => void;
+  rider: RiderChoice;
+  onRider: (r: RiderChoice) => void;
   notice: string;
   onPlay: () => void;
   /** Online (Render) only: the vote for a new host; null when there is none. */
@@ -248,13 +257,17 @@ export function Lobby(props: {
               {p.id === props.hostId && <span className="tag">host</span>}
               {p.id === props.myId && <span className="tag">you</span>}
               <span className="player-horse">
+                <span className="coat-dot" style={{ background: RIDER_COLOURS[p.rider.silks], borderColor: RIDER_COLOURS[p.rider.accent] }} title="Silks" />
                 <span className="coat-dot" style={{ background: coatOf(p.horse.coat).body }} />
                 {breedOf(p.horse.breed).name} · {coatOf(p.horse.coat).name}
               </span>
             </li>
           ))}
         </ul>
-        <HorsePicker horse={props.horse} onChange={props.onHorse} />
+        <div className="picker-column">
+          <HorsePicker horse={props.horse} onChange={props.onHorse} rider={props.rider} />
+          <RiderPicker rider={props.rider} onChange={props.onRider} />
+        </div>
         <SettingsPanel settings={props.settings} editable={isHost && props.phase === 'lobby'} onChange={props.onSettings} />
         {props.code && <JoinQr code={props.code} />}
       </div>

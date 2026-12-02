@@ -1,6 +1,6 @@
 # Cross Country Riding
 
-A horse racing game for phones, played in the browser. Pick a breed and a coat, then race over a
+A horse racing game for phones, played in the browser. Pick a breed and a coat, dress your rider, then race over a
 steeplechase track or a hilly cross-country course. Race solo, or against friends where everyone
 rides on their own phone and sees the others racing alongside.
 
@@ -38,6 +38,9 @@ forwards the game connection to the server.
   open its link), or type the code on the menu and press **Join**. The host picks the course
   settings and presses Play, and everyone in the room races at the same time on the same course.
   Several races can run on one server at once, each in its own room.
+- **Your rider:** under the horse picker, pick a ready-made rider or open **Customise** to choose the
+  silks (colour, pattern and pattern colour), helmet, breeches, saddle cloth, skin, hair colour and
+  style, height and build. Your choice is saved on your phone, and online everyone sees your rider.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
   its pace until you change it.
 - **Controls:** pace on your left thumb: the up arrow names the next pace (say ▲ GALLOP) and the
@@ -49,6 +52,18 @@ forwards the game connection to the server.
   out of the way or go round. Press **Kick** (K or E on a keyboard) when another
   horse is close to kick it: it gets knocked aside, slowed and stumbles for a moment. You can kick
   about once a second. Kicks never cost time, only speed.
+- **Getting off:** at a walk or standing still, press **Get off** (F or M on a keyboard). The horse
+  waits where you left it and gets its breath back. On foot you stand, walk or run (the pace
+  buttons), steer the same way, and **Jump** hops logs and other small fences; hedges, tables and
+  other big fences block you. Walking past a fence outside its flags still costs 10 s. Wolves,
+  coyotes, bears and crocodiles still come for you, and if one gets you, you're back on your horse at
+  the last checkpoint. Go up to your horse and press **Get on**.
+- **Riding double (online):** on foot, go up to another rider whose horse is walking or standing and
+  press **Ride with** (their name shows on the button). You climb on behind them: they steer and set
+  the pace, and you can still kick. Their horse carries two, so it's a little slower and tires
+  faster. Missed fences don't count against you while you're riding double, and if they finish, you
+  finish too, with your own time. Press **Get off** to drop down beside them. If they're thrown or
+  get off, you're off too. Only one passenger per horse.
 - **Stamina:** only galloping uses it (more uphill), and slowly: a full gallop lasts about half a
   minute. You can canter all the way round. Cantering, trotting and walking bring it back (the
   slower, the quicker). At 0% the horse can only trot until it recovers to 30%.

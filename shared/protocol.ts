@@ -1,12 +1,14 @@
 // Network messages shared by client and server. Types only (no runtime code),
 // so Node can run the server with native type stripping.
 import type { HorseChoice } from './horses.ts';
+import type { RiderChoice } from './riders.ts';
 import type { CourseSettings } from './settings.ts';
 
 export interface PlayerInfo {
   id: number;
   name: string;
   horse: HorseChoice;
+  rider: RiderChoice;
 }
 
 /** One position sample of a horse, in race time (seconds since GO). */
@@ -22,6 +24,15 @@ export interface Snapshot {
   s: number;
   /** penalty seconds so far */
   p: number;
+  /** 0 riding, 1 on foot, 2 riding double, 3 thrown off (absent = riding). x... are the rider's when on foot. */
+  m?: number;
+  /** On foot or riding double: where their own horse is waiting (ground height, heading). */
+  hx?: number;
+  hy?: number;
+  hz?: number;
+  hh?: number;
+  /** Riding double: whose horse they're on. */
+  c?: number;
 }
 
 export interface ResultRow {
@@ -54,11 +65,17 @@ export interface HostVote {
 
 export type ClientMsg =
   /** Make a new room and be its host (and a player in it). */
-  | { t: 'create'; name: string; horse: HorseChoice }
+  | { t: 'create'; name: string; horse: HorseChoice; rider: RiderChoice }
   /** Join the room with this code. */
-  | { t: 'join'; code: string; name: string; horse: HorseChoice }
+  | { t: 'join'; code: string; name: string; horse: HorseChoice; rider: RiderChoice }
   /** Pick a different horse (used from the next race). */
   | { t: 'horse'; horse: HorseChoice }
+  /** Change how my rider looks (used from the next race). */
+  | { t: 'rider'; rider: RiderChoice }
+  /** On foot, beside this racer's horse: climb on behind them. */
+  | { t: 'mount'; target: number }
+  /** Get off the horse I'm riding double on. */
+  | { t: 'dismount' }
   | { t: 'start' }
   | { t: 'settings'; settings: CourseSettings }
   /** Leave the current race (counts as not finished). */
@@ -79,6 +96,10 @@ export type ServerMsg =
   | ({ t: 'state'; id: number } & Snapshot)
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
   | { t: 'kick'; by: number; target: number; x: number; z: number }
+  /** Racer `id` is now riding double on `carrier`'s horse. */
+  | { t: 'mount'; id: number; carrier: number }
+  /** Racer `id` got off (or fell off) the horse they were riding double on. */
+  | { t: 'dismount'; id: number }
   | { t: 'results'; results: ResultRow[] }
   /** The host cancelled the race: everyone back to the lobby. */
   | { t: 'cancelled' }
