@@ -8,7 +8,6 @@ import { terrainY } from '../sim/course';
 import {
   isWrongWay,
   PENALTY_MISSED,
-  PENALTY_PER_HIT,
   PENALTY_REFUSAL,
   step,
   STEP,
@@ -131,8 +130,8 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
       let status = '';
       if (race.time - race.lastMissTime < 1.5) status = `MISSED FENCE! +${PENALTY_MISSED} s`;
       else if (race.circle) status = race.time - race.lastRefusalTime < 6 ? `REFUSED! +${PENALTY_REFUSAL} s: CIRCLING BACK` : 'TOO SLOW: CIRCLING BACK';
-      else if (race.inDitch) status = `IN THE DITCH! +${PENALTY_PER_HIT} s`;
-      else if (race.stumble > 0) status = `HIT! +${PENALTY_PER_HIT} s`;
+      else if (race.inDitch) status = 'IN THE DITCH!';
+      else if (race.stumble > 0) status = 'HIT!';
       else if (race.blown) status = 'OUT OF STAMINA: RECOVERING';
       else if (race.stamina < 30 && race.gait === 'gallop') status = 'STAMINA LOW: SLOW DOWN';
       else if (race.time < 4 && race.pace === 0) status = 'PUSH THE STICK UP TO GO';

@@ -132,62 +132,53 @@ body,
   pointer-events: none;
 }
 
-/* Left thumb: the stick appears where the thumb lands in this zone (it rests bottom-left) */
-.stick-zone {
-  position: relative;
-  width: min(48vw, 320px);
-  height: min(55vh, 260px);
-  pointer-events: auto;
-  touch-action: none;
+.controls-right,
+.controls-pace,
+.controls-steer {
+  display: flex;
+  gap: 10px;
 }
 
-.stick-base {
-  position: absolute;
-  left: 76px;
-  top: calc(100% - 76px);
-  width: 112px;
-  height: 112px;
-  margin: -56px 0 0 -56px;
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.3);
-  pointer-events: none;
+/* Left thumb: pace (each arrow names the pace it goes to). Right thumb: jump above the steering. */
+.controls-pace,
+.controls-right {
+  flex-direction: column;
+  align-items: center;
 }
 
-.stick-base.active {
-  background: rgba(0, 0, 0, 0.45);
+.ctl-pace {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 72px;
+  font-size: 15px;
 }
 
-.stick-knob {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 56px;
-  height: 56px;
-  margin: -28px 0 0 -28px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.75);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+.ctl-arrow {
+  font-size: 22px;
+  line-height: 1;
 }
 
-.stick-hint {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-size: 11px;
+/* Where an arrow would be at the top or bottom pace, so the other one doesn't move */
+.ctl-pace-gap {
+  width: 120px;
+  height: 72px;
+}
+
+.ctl-pace-now {
+  font-size: 13px;
   font-weight: 800;
-  letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.85);
+  letter-spacing: 0.08em;
+  color: #ffd84a;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-.stick-hint-up {
-  bottom: calc(100% + 4px);
-}
-
-.stick-hint-down {
-  top: calc(100% + 4px);
+.ctl-steer {
+  width: 76px;
+  height: 76px;
+  font-size: 28px;
 }
 
 .ctl {
@@ -207,8 +198,8 @@ body,
 }
 
 .ctl-jump {
-  width: 116px;
-  height: 116px;
+  width: 100px;
+  height: 100px;
   border-radius: 50%;
   background: rgba(214, 47, 47, 0.55);
 }

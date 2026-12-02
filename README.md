@@ -37,19 +37,20 @@ forwards the game connection to the server.
   Play, and everyone races at the same time on the same course.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
   its pace until you change it.
-- **Controls:** on a phone, put your left thumb anywhere on the left of the screen and a stick
-  appears under it. Push it left or right to steer (further = sharper). Push it up for one pace
-  faster, down for one slower, and hold it there to keep changing. Let go and the horse keeps its
-  pace and goes straight. **Jump** is on your right thumb. On a keyboard: Up/W (or Shift) faster,
-  Down/S slower, Left/Right or A/D to steer, Space to jump.
+- **Controls:** pace on your left thumb: the up arrow names the next pace (say ▲ GALLOP) and the
+  down arrow the one below, with your current pace in between. At a gallop there's no up arrow, and
+  standing still no down arrow. Steering and **Jump** are on your right thumb, so you can hold a pace
+  and jump together. On a keyboard: Up/W (or Shift) faster, Down/S slower, Left/Right or A/D to
+  steer, Space to jump. The slower the pace, the tighter the horse turns.
 - **Stamina:** only galloping uses it (more uphill), and slowly: a full gallop lasts about half a
   minute. You can canter all the way round. Cantering, trotting and walking bring it back (the
   slower, the quicker). At 0% the horse can only trot until it recovers to 30%.
 - **Fences are solid:** you can't run through one. Come to a fence too slowly (slower than a
   canter), or don't jump in time, and the horse refuses: it stops (+4 s), then circles back by
   itself and brings you round to the fence again at a canter. Then it's yours: jump!
-- **Penalties:** a refusal adds 4 s and so does knocking a fence (jumping too low). Missing a
-  cross-country fence (passing outside its flags) adds 20 s. The fastest total time wins.
+- **Penalties:** a refusal adds 4 s. Knocking a fence (jumping too low) or landing in a ditch costs
+  no time, just a stumble. Missing a cross-country fence (passing outside its flags) adds 20 s.
+  The fastest total time wins.
 
 ## Play online (Cloudflare Tunnel)
 

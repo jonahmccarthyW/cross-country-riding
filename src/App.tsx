@@ -310,7 +310,7 @@ export function App() {
         onFinish={onFinish}
       />
       {inRace && <Hud refs={hud} />}
-      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} />}
+      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} />}
       {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}
       {inRace && !menuOpen && <RaceMenuButton onOpen={openRaceMenu} />}
       {inRace && menuOpen && (

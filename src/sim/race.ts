@@ -36,7 +36,6 @@ const JUMP_VY = 5.5;
 const GRAVITY = 15;
 const JUMP_BUFFER = 0.12; // s a jump tap is remembered while airborne
 const HIT_SPEED_FACTOR = 0.45;
-export const PENALTY_PER_HIT = 4; // seconds added to the final time per fence hit
 export const PENALTY_MISSED = 20; // seconds for running past a fence outside its flags
 const STUMBLE_TIME = 0.8; // s: no jumping, pace held to trot
 export const PENALTY_REFUSAL = 4; // seconds per refusal
@@ -200,8 +199,7 @@ function hit(s: RaceState, i: number, part: number): void {
   if (i < 0 || s.hits[i] & part) return;
   s.hits[i] |= part;
   s.lastHitTime = s.time;
-  s.speed *= HIT_SPEED_FACTOR;
-  s.penalty += PENALTY_PER_HIT;
+  s.speed *= HIT_SPEED_FACTOR; // no time penalty for a knock: just the stumble
   s.stumble = STUMBLE_TIME;
 }
 
