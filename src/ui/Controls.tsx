@@ -54,12 +54,14 @@ function usePace(raceRef: RefObject<RaceState>): number {
 
 /**
  * Left thumb: pace. Each arrow names the pace it takes you to; at gallop there's no up arrow, at halt
- * no down arrow. Right thumb: steering and jump (and kick, online), so you can keep a pace and jump at once.
+ * no down arrow. Right thumb: steering and jump (and kick, online or with animals about), so you can keep a
+ * pace and jump at once.
  */
 export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef: RefObject<RaceState>; online: boolean }) {
   useKeyboard(input);
   const pace = usePace(raceRef);
   const top = GAITS.length - 1;
+  const kick = online || raceRef.current.animals.length > 0;
   return (
     <div className="controls" onContextMenu={(e) => e.preventDefault()}>
       <div className="controls-pace">
@@ -83,7 +85,7 @@ export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef
       </div>
       <div className="controls-right">
         <div className="controls-actions">
-          {online && (
+          {kick && (
             <TapButton input={input} k="kick" className="ctl-kick">
               KICK
             </TapButton>

@@ -9,6 +9,7 @@ import {
   bumpHorses,
   canKick,
   isWrongWay,
+  kickAnimal,
   kickTarget,
   PENALTY_MISSED,
   PENALTY_REFUSAL,
@@ -37,13 +38,14 @@ interface Props {
 }
 
 const _pose: GhostPose = { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0 };
+const NO_OTHERS: OtherHorse[] = [];
 
 /** Other riders' horses where they're drawn now (still racing ones only). Reuses `out`. */
 function otherHorses(session: OnlineSession, out: OtherHorse[]): OtherHorse[] {
   out.length = 0;
   for (const o of session.opponents.values()) {
     if (!ghostPose(o, session.viewTime, _pose)) continue;
-    out.push({ id: o.id, x: _pose.x, y: _pose.y, z: _pose.z, heading: _pose.heading });
+    out.push({ id: o.id, x: _pose.x, y: _pose.y, z: _pose.z, heading: _pose.heading, speed: _pose.speed });
   }
   return out;
 }
@@ -77,27 +79,28 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
     }
 
     if (running && !race.finished) {
+      // Other riders' horses (online), for collisions, kicks and the animals.
+      race.others = session ? otherHorses(session, others.current) : NO_OTHERS;
       acc.current += dt;
       while (acc.current >= STEP && !race.finished) {
         step(race, inputRef.current, STEP);
         acc.current -= STEP;
         if (session) pushProgress(session.mine, race.time, race.z);
       }
-      if (session) {
-        // Other horses are solid, and can be kicked.
-        const near = otherHorses(session, others.current);
-        bumpHorses(race, near);
-        const input = inputRef.current;
-        if (input.kick) {
-          input.kick = false;
-          if (canKick(race)) {
-            race.lastKickTime = race.time;
-            const target = kickTarget(race, near);
+      if (session && race.thrown <= 0) bumpHorses(race, race.others);
+      // Kick: an animal in reach first, else (online) the nearest horse.
+      const input = inputRef.current;
+      if (input.kick) {
+        input.kick = false;
+        if (canKick(race)) {
+          race.lastKickTime = race.time;
+          if (!kickAnimal(race) && session) {
+            const target = kickTarget(race, race.others);
             if (target) session.send({ t: 'kick', target: target.id });
           }
         }
-        if (race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);
       }
+      if (session && race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);
     } else {
       inputRef.current.kick = false;
     }
@@ -128,7 +131,9 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
         sinceHit: race.time - Math.max(race.lastHitTime, race.lastRefusalTime),
         stumble: Math.max(race.stumble, race.refusal),
         sinceKick: race.time - race.lastKickTime,
-        sinceKicked: race.time - race.lastKickedTime,
+        sinceKicked: race.time - Math.max(race.lastKickedTime, race.lastBiteTime, race.lastSpookTime),
+        sinceThrown: race.time - race.lastThrownTime,
+        sinceRear: race.time - race.lastRearTime,
       },
       dt,
     );
@@ -163,7 +168,13 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
     if (hud.staminaPct) hud.staminaPct.textContent = `${Math.round(race.stamina)}%`;
     if (hud.status) {
       let status = '';
-      if (race.time - race.lastKickedTime < 1.5) status = session?.kickedBy ? `KICKED BY ${session.kickedBy.toUpperCase()}!` : 'KICKED!';
+      if (race.thrown > 0) status = `${race.thrownCause}: THROWN OFF! BACK TO THE CHECKPOINT`;
+      else if (race.time - race.lastThrownTime < 4.5) status = 'BACK ON: TAP ▲ TO GO';
+      else if (race.time - race.lastRearTime < 1.5) status = `${race.rearCause}: THE HORSE REARS!`;
+      else if (race.time - race.lastBiteTime < 1.2) status = 'BITTEN!';
+      else if (race.spook > 0) status = 'SPOOKED!';
+      else if (race.time - race.alertTime < 2.5) status = race.alert;
+      else if (race.time - race.lastKickedTime < 1.5) status = session?.kickedBy ? `KICKED BY ${session.kickedBy.toUpperCase()}!` : 'KICKED!';
       else if (race.time - race.lastMissTime < 1.5) status = `MISSED FENCE! +${PENALTY_MISSED} s`;
       else if (race.circle) status = race.time - race.lastRefusalTime < 6 ? `REFUSED! +${PENALTY_REFUSAL} s: CIRCLING BACK` : 'TOO SLOW: CIRCLING BACK';
       else if (race.inDitch) status = 'IN THE DITCH!';
@@ -175,7 +186,7 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
       else if (race.inWater) status = 'SPLASH';
       hud.status.textContent = status;
     }
-    if (hud.wrongWay) hud.wrongWay.classList.toggle('show', running && !race.finished && !race.circle && isWrongWay(race));
+    if (hud.wrongWay) hud.wrongWay.classList.toggle('show', running && !race.finished && !race.circle && race.thrown <= 0 && race.spook <= 0 && isWrongWay(race));
     if (hud.gap) {
       const gap = session ? liveGap(session, race.time, race.penalty) : null;
       if (!gap) hud.gap.textContent = '';

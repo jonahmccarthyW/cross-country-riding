@@ -3,9 +3,11 @@
 // Heading 0 points along +z; positive heading turns toward +x.
 // With the chase camera looking down +z, +x is on screen-left, so "right" lowers heading.
 import { centerX, groundHit, groundY, routeHeading, terrainY, type Course, type Obstacle } from './course';
+import { ANIMALS, type Animal, type AnimalWorld } from './content/animals';
 import { OBSTACLES, type SolidPart } from './content/obstacles';
 import { PROPS } from './content/props';
 import { propsAt } from './props';
+import { createRng, range, type Rng } from './rng';
 import { NO_MODIFIERS, type HorseModifiers } from '../../shared/horses';
 
 export const STEP = 1 / 60;
@@ -67,6 +69,14 @@ export const KICK_COOLDOWN = 1.2; // s between kicks
 const KICK_SLOW = 0.5; // speed kept when kicked
 const KICK_SHOVE = 5; // m/s sideways shove from a kick (dies away quickly)
 const SHOVE_DECAY = 6; // per second
+// Animals
+const THROWN_TIME = 2.5; // s on the ground after being thrown, then back at the last checkpoint
+const SPOOK_TIME = 1.5; // s the horse won't slow below a canter or jump
+const SPOOK_VEER = 0.6; // s of that it veers away
+const SPOOK_COOLDOWN = 5;
+const BITE_SLOW = 0.6; // speed kept when bitten
+const BITE_THROW_WINDOW = 4; // a second throwing bite within this many seconds throws the rider
+const REAR_TIME = 1; // s the horse stands rearing
 // Ground following
 const STEP_UP = 0.35; // a sudden rise bigger than this is a step you must jump
 const DROP_OFF = 0.3; // a sudden fall bigger than this sends the horse airborne
@@ -163,6 +173,31 @@ export interface RaceState {
   lastPropHit: number;
   /** Speed cap from a soft prop it's in (a bush), or Infinity. */
   propCap: number;
+  /** Distance (z) of the last checkpoint passed: a thrown rider starts again here (0 = the start). */
+  checkpoint: number;
+  /** Seconds left on the ground after being thrown (0 = riding). */
+  thrown: number;
+  thrownCause: string;
+  lastThrownTime: number;
+  /** Seconds left of a spook (the horse shies), which way it veers, and when it last spooked. */
+  spook: number;
+  spookDir: number;
+  spookRate: number;
+  lastSpookTime: number;
+  lastBiteTime: number;
+  lastRearTime: number;
+  rearCause: string;
+  /** Latest warning for the HUD (WOLVES!...), and when. */
+  alert: string;
+  alertTime: number;
+  /** Animals on this course, as this player's game sees them. */
+  animals: Animal[];
+  /** Other riders' horses (online), set by the game loop each frame, for animals and collisions. */
+  others: OtherHorse[];
+  /** Seeded randomness for spooks, so a race replays the same. */
+  rng: Rng;
+  /** What animals see and can do (built once per race). */
+  world: AnimalWorld | null;
   finished: boolean;
   finishTime: number | null;
 }
@@ -206,6 +241,23 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     lastKickedTime: -Infinity,
     lastPropHit: -Infinity,
     propCap: Infinity,
+    checkpoint: 0,
+    thrown: 0,
+    thrownCause: '',
+    lastThrownTime: -Infinity,
+    spook: 0,
+    spookDir: 1,
+    spookRate: 1,
+    lastSpookTime: -Infinity,
+    lastBiteTime: -Infinity,
+    lastRearTime: -Infinity,
+    rearCause: '',
+    alert: '',
+    alertTime: -Infinity,
+    animals: course.animals.map((a, id) => ({ type: a.type, id, x: a.x, z: a.z, heading: a.heading, speed: 0, homeX: a.x, homeZ: a.z, mode: 'idle', timer: 0, target: -1, cooldown: 0, group: a.group })),
+    others: [],
+    rng: createRng(course.seed ^ 0x9e3779b9),
+    world: null,
     finished: false,
     finishTime: null,
   };
@@ -405,11 +457,138 @@ function steerCircle(s: RaceState, c: Circle, dt: number): void {
   }
 }
 
+/** Back on, standing at the last checkpoint, facing along the course. */
+function remount(s: RaceState): void {
+  const course = s.course;
+  s.thrown = 0;
+  s.z = s.checkpoint;
+  s.x = centerX(course, s.z);
+  s.heading = routeHeading(course, s.z);
+  s.y = s.ground = groundY(course, s.x, s.z);
+  s.feature = groundHit.index;
+  s.vy = 0;
+  s.grounded = true;
+  s.speed = 0;
+  s.pace = 0;
+  s.stumble = 0;
+  s.refusal = 0;
+  s.spook = 0;
+  s.circle = null;
+  s.shoveX = s.shoveZ = 0;
+}
+
+/** Thrown off: the rider falls, and starts again from the last checkpoint. */
+export function throwOff(s: RaceState, cause: string): void {
+  if (s.thrown > 0 || s.finished) return;
+  s.thrown = THROWN_TIME;
+  s.thrownCause = cause;
+  s.lastThrownTime = s.time;
+  s.speed = 0;
+  s.pace = 0;
+  s.circle = null;
+  s.refusal = 0;
+  s.spook = 0;
+  s.jumpBuffer = 0;
+  s.shoveX = s.shoveZ = 0;
+}
+
+/** The animals' view of the race and what they can do to this horse (made once per race). */
+function animalWorld(s: RaceState): AnimalWorld {
+  if (s.world) return s.world;
+  const w: AnimalWorld = {
+    course: s.course,
+    horses: [],
+    animals: s.animals,
+    rng: s.rng,
+    time: 0,
+    inWater: false,
+    bite(_a, throws) {
+      if (s.thrown > 0 || s.finished) return;
+      const again = s.time - s.lastBiteTime < BITE_THROW_WINDOW;
+      s.lastBiteTime = s.time;
+      s.speed *= BITE_SLOW;
+      s.stumble = STUMBLE_TIME;
+      if (throws && again) throwOff(s, 'BITTEN');
+    },
+    throwOff: (cause) => throwOff(s, cause),
+    spook(a) {
+      if (s.thrown > 0 || s.finished || s.time - s.lastSpookTime < SPOOK_COOLDOWN) return;
+      s.lastSpookTime = s.time;
+      s.spook = SPOOK_TIME;
+      // Veer away from the animal (which side is it on?), a random amount.
+      const side = (a.x - s.x) * Math.cos(s.heading) - (a.z - s.z) * Math.sin(s.heading);
+      s.spookDir = side > 0 ? -1 : 1;
+      s.spookRate = range(s.rng, 0.9, 1.7);
+      s.circle = null;
+    },
+    rear(cause) {
+      if (s.thrown > 0 || s.finished || s.refusal > 0 || !s.grounded) return;
+      s.refusal = REAR_TIME;
+      s.speed = 0;
+      s.jumpBuffer = 0;
+      s.lastRearTime = s.time;
+      s.rearCause = cause;
+    },
+    alert(text) {
+      s.alert = text;
+      s.alertTime = s.time;
+    },
+  };
+  s.world = w;
+  return w;
+}
+
+/** Move every animal one step. */
+function stepAnimals(s: RaceState, dt: number): void {
+  if (s.animals.length === 0) return;
+  const w = animalWorld(s);
+  w.time = s.time;
+  w.inWater = s.inWater;
+  const horses = w.horses;
+  horses.length = 0;
+  horses.push({ x: s.x, z: s.z, heading: s.heading, speed: s.speed, down: s.thrown > 0 || s.finished });
+  for (const o of s.others) horses.push({ x: o.x, z: o.z, heading: o.heading, speed: o.speed, down: false });
+  for (const a of s.animals) {
+    // Far from every horse nothing happens: skip it.
+    let near = false;
+    for (const h of horses) if (Math.abs(h.z - a.z) < 120) near = true;
+    if (near || a.mode !== 'idle') ANIMALS[a.type].update(a, w, dt);
+  }
+}
+
+/** Kick out at the nearest animal that can be kicked away, if one is in reach. True if one was. */
+export function kickAnimal(s: RaceState): boolean {
+  let best: Animal | null = null;
+  let bestD = Infinity;
+  for (const a of s.animals) {
+    const def = ANIMALS[a.type];
+    if (!def.kicked) continue;
+    const d = Math.hypot(a.x - s.x, a.z - s.z) - def.radius;
+    if (d <= KICK_REACH && d < bestD) {
+      best = a;
+      bestD = d;
+    }
+  }
+  if (!best) return false;
+  ANIMALS[best.type].kicked!(best, animalWorld(s));
+  return true;
+}
+
 export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.finished) return;
   s.time += dt;
   const course = s.course;
   const mods = s.mods;
+
+  // Thrown off: on the ground for a moment (the clock keeps running), then back at the last checkpoint.
+  if (s.thrown > 0) {
+    input.faster = input.slower = input.jump = false;
+    s.speed = 0;
+    s.thrown -= dt;
+    if (s.thrown <= 0) remount(s);
+    stepAnimals(s, dt);
+    return;
+  }
 
   // Pace: one step per input; a blown or stumbling horse is held to trot. After a refusal the horse
   // stands, then canters round by itself (the rider's pace, steering and jump wait till it's done).
@@ -421,6 +600,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   input.faster = input.slower = false;
   let paceNow = circling ? CANTER : s.pace;
   if (s.blown || s.stumble > 0) paceNow = Math.min(paceNow, TIRED_PACE);
+  if (s.spook > 0 && !s.blown) paceNow = Math.max(paceNow, CANTER); // bolting: won't slow down
   if (s.refusal > 0) paceNow = 0;
   const gait = GAITS[paceNow];
   s.gait = gait;
@@ -452,6 +632,12 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   const steer = Math.max(-1, Math.min(1, input.steer + (input.right ? 1 : 0) - (input.left ? 1 : 0)));
   if (s.circle) steerCircle(s, s.circle, dt);
   else s.heading -= turn * steer * dt;
+  if (s.spook > 0) {
+    if (s.spook > SPOOK_TIME - SPOOK_VEER) s.heading += s.spookDir * s.spookRate * dt; // shies away
+    s.spook = Math.max(0, s.spook - dt);
+    s.jumpBuffer = 0;
+    input.jump = false;
+  }
   s.heading = wrapAngle(s.heading);
 
   // Jump
@@ -586,6 +772,11 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     }
   }
 
+  // Checkpoints
+  for (const cz of course.checkpoints) if (prevZ < cz && s.z >= cz && cz > s.checkpoint) s.checkpoint = cz;
+
+  stepAnimals(s, dt);
+
   // Finish
   if (s.z >= course.length) {
     s.finished = true;
@@ -600,6 +791,7 @@ export interface OtherHorse {
   y: number;
   z: number;
   heading: number;
+  speed: number;
 }
 
 /**
@@ -645,7 +837,7 @@ export function bumpHorses(s: RaceState, others: readonly OtherHorse[]): void {
 
 /** Can this horse kick now? On the ground, riding, and not too soon after the last kick. */
 export function canKick(s: RaceState): boolean {
-  return s.grounded && !s.circle && !s.finished && s.time - s.lastKickTime >= KICK_COOLDOWN;
+  return s.grounded && !s.circle && !s.finished && s.thrown <= 0 && s.time - s.lastKickTime >= KICK_COOLDOWN;
 }
 
 /** The nearest other horse in kicking reach, or null. */

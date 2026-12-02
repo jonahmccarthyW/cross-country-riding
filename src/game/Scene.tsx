@@ -5,6 +5,7 @@ import type { OnlineSession } from '../net/session';
 import type { Course } from '../sim/course';
 import type { RaceInput, RaceState } from '../sim/race';
 import type { HudRefs } from '../ui/Hud';
+import { Animals } from './Animals';
 import { Backdrop, HAZE, Sun } from './Atmosphere';
 import { Effects } from './Effects';
 import { GameLoop } from './GameLoop';
@@ -40,6 +41,7 @@ export function Scene({ course, raceRef, inputRef, session, rig, horse, hud, run
       <Track course={course} quality={q} />
       <Scenery course={course} quality={q} />
       <Obstacles course={course} quality={q} />
+      <Animals raceRef={raceRef} quality={q} />
       <Horse rig={rig} horse={horse} />
       {session && <Ghosts session={session} course={course} />}
       <Effects raceRef={raceRef} course={course} quality={q} />

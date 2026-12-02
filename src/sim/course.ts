@@ -4,6 +4,7 @@
 // flagged fences on a mown lane, ground features (banks, drops, ditches, ponds).
 import { clampSettings, DEFAULT_SETTINGS, type CourseKind, type CourseSettings } from '../../shared/settings';
 import { OBSTACLE_LIST, OBSTACLES } from './content/obstacles';
+import { ANIMALS, type SpawnSpot } from './content/animals';
 import type { Prop } from './content/props';
 import { smoothstep } from './math';
 import { buildPropGrid, generateProps } from './props';
@@ -63,6 +64,14 @@ export interface Course {
   /** Trees, rocks, people... the horse can reach (see props.ts), and a grid to find them quickly. */
   props: Prop[];
   propGrid: Map<number, number[]>;
+  /** Cross country: distances (z) of the checkpoints. A thrown rider starts again from the last one passed. */
+  checkpoints: number[];
+  /** Animals at the start (see content/animals), placed from the course number. */
+  animals: AnimalSpawn[];
+}
+
+export interface AnimalSpawn extends SpawnSpot {
+  type: string;
 }
 
 /** Fence types built on each kind of course, in list order. */
@@ -130,6 +139,8 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     padFade: xc ? PAD_FADE * Math.max(1, HILL_FACTOR[settings.hills] * 0.75) : PAD_FADE,
     props: [],
     propGrid: new Map(),
+    checkpoints: [],
+    animals: [],
   };
 
   const [gapMin, gapMax] = OBSTACLE_SPACING[settings.obstacles - 1];
@@ -155,9 +166,47 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
   }
 
   if (xc) addRouteChoices(course, createRng(seed ^ 0x6a09e667));
+  if (xc) course.checkpoints = placeCheckpoints(course);
   course.props = generateProps(course);
   course.propGrid = buildPropGrid(course.props);
+  if (xc) {
+    course.animals = placeAnimals(course, XC_ANIMALS, createRng(seed ^ 0x3c6ef372));
+  }
   return course;
+}
+
+/** Animals on cross country: groups (packs, herds) per km. */
+export interface AnimalPlacement {
+  type: string;
+  perKm: number;
+}
+const XC_ANIMALS: AnimalPlacement[] = [{ type: 'wolf', perKm: 0.7 }];
+
+function placeAnimals(course: Course, list: AnimalPlacement[], rng: Rng): AnimalSpawn[] {
+  const out: AnimalSpawn[] = [];
+  list.forEach((p, k) => {
+    const def = ANIMALS[p.type];
+    if (!def || p.perKm <= 0) return;
+    for (const spot of def.spawn(course, rng, p.perKm)) out.push({ ...spot, group: spot.group + (k + 1) * 1000, type: p.type });
+  });
+  return out;
+}
+
+const CHECKPOINT_GAP = 250;
+
+/** Every CHECKPOINT_GAP m, moved on past any fence (and its run-up) so you never start again in one. */
+function placeCheckpoints(course: Course): number[] {
+  const out: number[] = [];
+  for (let z = CHECKPOINT_GAP; z < course.length - 100; z += CHECKPOINT_GAP) {
+    let cz = z;
+    for (let k = 0; k < 10; k++) {
+      const f = course.obstacles.find((o) => cz > o.z - (OBSTACLES[o.type].runUp ?? 0) - 12 && cz < o.z + o.depth + 6);
+      if (!f) break;
+      cz = f.z + f.depth + 6;
+    }
+    if (cz < course.length - 60) out.push(cz);
+  }
+  return out;
 }
 
 // Route choices: about a third of cross-country fences get an easier way round to one side.

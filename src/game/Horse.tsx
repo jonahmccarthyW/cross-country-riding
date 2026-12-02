@@ -63,6 +63,9 @@ interface HorseModel {
   /** Kicking out, and flinching when kicked: played over the gait. */
   kick: THREE.AnimationAction;
   hurt: THREE.AnimationAction;
+  /** Bucking (rider thrown) and rearing (frightened). */
+  buck: THREE.AnimationAction;
+  rear: THREE.AnimationAction;
   hips: THREE.Bone;
   /** Hips position standing still: holds the body down while the jump clip plays (the sim does the height). */
   hipsStand: THREE.Vector3;
@@ -244,6 +247,8 @@ function makeModel(gltf: GLTF, ghost: boolean): HorseModel {
     jump: action('Fence_Jump'),
     kick: action('Kick'),
     hurt: action('Hit'),
+    buck: action('Buck'),
+    rear: action('Rear'),
     hips,
     hipsStand: hips.position.clone(),
     legTops: LEG_TOP_BONES.map(bone),
@@ -353,6 +358,9 @@ export interface HorsePose {
   /** Seconds since this horse kicked out, and since it was kicked (Infinity if never). */
   sinceKick: number;
   sinceKicked: number;
+  /** Seconds since the horse threw its rider, and since it last reared (Infinity / absent if never). */
+  sinceThrown?: number;
+  sinceRear?: number;
 }
 
 /** Weight of a one-off clip `since` seconds after it started: quick fade in, fade out at the end. */
@@ -417,11 +425,21 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   const hurtDur = m.hurt.getClip().duration;
   const kw = overlayWeight(p.sinceKick, kickDur) * (1 - jw);
   const hw = overlayWeight(p.sinceKicked, hurtDur) * (1 - jw) * (1 - kw);
-  const rest = (1 - jw) * (1 - kw) * (1 - hw);
+  // Bucking (throwing the rider) and rearing take over completely while they play.
+  const sinceThrown = p.sinceThrown ?? Infinity;
+  const sinceRear = p.sinceRear ?? Infinity;
+  const bw = overlayWeight(sinceThrown, m.buck.getClip().duration);
+  const rw = overlayWeight(sinceRear, m.rear.getClip().duration) * (1 - bw);
+  const over = (1 - bw) * (1 - rw);
+  const rest = (1 - jw) * (1 - kw) * (1 - hw) * over;
+  m.buck.time = bw > 0 ? sinceThrown : 0;
+  m.buck.setEffectiveWeight(bw);
+  m.rear.time = rw > 0 ? sinceRear : 0;
+  m.rear.setEffectiveWeight(rw);
   m.kick.time = kw > 0 ? p.sinceKick : 0;
-  m.kick.setEffectiveWeight(kw);
+  m.kick.setEffectiveWeight(kw * over);
   m.hurt.time = hw > 0 ? p.sinceKicked : 0;
-  m.hurt.setEffectiveWeight(hw);
+  m.hurt.setEffectiveWeight(hw * over);
   m.idle.time = rig.idleTime % m.idle.getClip().duration;
   m.idle.setEffectiveWeight(_weights[0] * rest);
   m.gaits.forEach((a, k) => {
@@ -429,7 +447,7 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
     a.setEffectiveWeight(_weights[k + 1] * rest);
   });
   m.jump.time = rig.jumpT;
-  m.jump.setEffectiveWeight(jw);
+  m.jump.setEffectiveWeight(jw * over);
   m.mixer.update(0);
   if (jw > 0) m.hips.position.lerp(m.hipsStand, jw);
   applyBuild(m, b);

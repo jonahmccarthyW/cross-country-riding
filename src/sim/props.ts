@@ -112,6 +112,11 @@ export function generateProps(course: Course, placements: PropPlacement[] = FIEL
     for (const side of [-1, 1]) add('flagpost', o.cx + side * (o.width / 2 + 0.35), o.z, 1, 0);
   }
 
+  // Checkpoint posts, each side of the lane.
+  for (const cz of course.checkpoints) {
+    for (const side of [-1, 1]) add('flagpost', centerX(course, cz) + side * 5.6, cz, 1, 0);
+  }
+
   // Spectators along the run-in.
   for (let i = 0; i < SPECTATORS; i++) {
     const z = course.length - range(rng, 2, RUN_IN);

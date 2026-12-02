@@ -184,6 +184,32 @@ function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: 
   );
 }
 
+/** Checkpoints: a yellow post with a flag each side of the lane. */
+function Checkpoints({ course, shadows }: { course: Course; shadows: boolean }) {
+  return (
+    <group>
+      {course.checkpoints.flatMap((z) =>
+        [-1, 1].map((side) => {
+          const x = centerX(course, z) + side * 5.6;
+          const y = terrainY(course, x, z);
+          return (
+            <group key={`${z}:${side}`} position={[x, y, z]}>
+              <mesh position-y={0.9} castShadow={shadows}>
+                <boxGeometry args={[0.12, 1.8, 0.12]} />
+                <meshLambertMaterial color="#f2c230" />
+              </mesh>
+              <mesh position={[-side * 0.3, 1.55, 0]} castShadow={shadows}>
+                <boxGeometry args={[0.5, 0.35, 0.03]} />
+                <meshLambertMaterial color="#222222" side={THREE.DoubleSide} />
+              </mesh>
+            </group>
+          );
+        }),
+      )}
+    </group>
+  );
+}
+
 const WHITE3: [number, number, number] = [1, 1, 1];
 
 function SteeplechaseTrack({ course, quality }: { course: Course; quality: QualitySettings }) {
@@ -298,6 +324,7 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
       ))}
       <Posts course={course} off={edge} height={1.2} color="#8a6a4a" map={tex('bark')} shadows={sh} />
       <StartFinish course={course} halfSpan={5} shadows={sh} />
+      <Checkpoints course={course} shadows={sh} />
     </group>
   );
 }

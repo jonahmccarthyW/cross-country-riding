@@ -43,7 +43,7 @@ forwards the game connection to the server.
   and jump together. On a keyboard: Up/W (or Shift) faster, Down/S slower, Left/Right or A/D to
   steer, Space to jump. The slower the pace, the tighter the horse turns.
 - **Other horses (online):** horses are solid, so you can't ride through each other: bump them
-  out of the way or go round. Press **Kick** (online only, K or E on a keyboard) when another
+  out of the way or go round. Press **Kick** (K or E on a keyboard) when another
   horse is close to kick it: it gets knocked aside, slowed and stumbles for a moment. You can kick
   about once a second. Kicks never cost time, only speed.
 - **Stamina:** only galloping uses it (more uphill), and slowly: a full gallop lasts about half a
@@ -52,6 +52,13 @@ forwards the game connection to the server.
 - **Fences are solid:** you can't run through one. Come to a fence too slowly (slower than a
   canter), or don't jump in time, and the horse refuses: it stops (+4 s), then circles back by
   itself and brings you round to the fence again at a canter. Then it's yours: jump!
+- **Animals and getting thrown (cross country):** packs of wolves lie in the grass beside the
+  lane. Come near and they chase you: they're faster than a canter but slower than a gallop. A bite
+  slows you and makes the horse stumble; two bites close together throw you off. Thrown, you lie on
+  the ground a moment and start again, standing, from the last checkpoint (yellow posts each side of
+  the lane, every 250 m). There's no penalty: the time you lose is the penalty. An animal coming for
+  you can spook the horse: it shies to one side and bolts at a canter for a moment, and won't jump.
+  **Kick** (shown whenever there's something to kick) drives off a wolf that's close.
 - **Route choices (cross country):** at some fences a white rope on the ground runs out to a
   second, smaller log well off to the side. The direct fence on the lane is quicker but narrow and
   taller (best taken at a gallop); the long way round is an easy log but costs a couple of seconds.
