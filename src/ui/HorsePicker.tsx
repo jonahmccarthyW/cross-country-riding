@@ -8,7 +8,7 @@ const PREVIEW_SPEED = 9; // canter on the spot
 
 function Turntable({ horse }: { horse: HorseChoice }) {
   const rig = useMemo(createHorseRig, []);
-  const pose = useRef<HorsePose>({ x: 0, y: 0, z: 0, heading: 0.6, speed: PREVIEW_SPEED, vy: 0, air: 0, slope: 0, sinceHit: Infinity, stumble: 0 });
+  const pose = useRef<HorsePose>({ x: 0, y: 0, z: 0, heading: 0.6, speed: PREVIEW_SPEED, vy: 0, air: 0, slope: 0, sinceHit: Infinity, stumble: 0, sinceKick: Infinity, sinceKicked: Infinity });
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1);
     const p = pose.current;

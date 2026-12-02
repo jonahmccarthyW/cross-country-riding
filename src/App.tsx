@@ -8,7 +8,7 @@ import { loadQuality, saveQuality, type Quality } from './game/quality';
 import { connect, type Connection } from './net/connection';
 import { addSnapshot, createSession, type OnlineSession } from './net/session';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
-import { createInput, createRace } from './sim/race';
+import { createInput, createRace, kicked } from './sim/race';
 import { Controls } from './ui/Controls';
 import { createHudRefs, Hud } from './ui/Hud';
 import { Countdown, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, SoloSetup } from './ui/Screens';
@@ -169,6 +169,20 @@ export function App() {
         if (o) addSnapshot(o, { rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p });
         break;
       }
+      case 'kick': {
+        const s = sessionRef.current;
+        if (!s) break;
+        const by = s.opponents.get(msg.by);
+        if (by) by.kickAt = s.viewTime;
+        if (msg.target === s.myId) {
+          kicked(raceRef.current, msg.x, msg.z);
+          s.kickedBy = by?.name ?? '';
+        } else {
+          const target = s.opponents.get(msg.target);
+          if (target) target.hitAt = s.viewTime;
+        }
+        break;
+      }
       case 'results':
         if (sessionRef.current) setResults(msg.results);
         break;
@@ -310,7 +324,7 @@ export function App() {
         onFinish={onFinish}
       />
       {inRace && <Hud refs={hud} />}
-      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} />}
+      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} online={!!session} />}
       {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}
       {inRace && !menuOpen && <RaceMenuButton onOpen={openRaceMenu} />}
       {inRace && menuOpen && (

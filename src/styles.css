@@ -134,7 +134,8 @@ body,
 
 .controls-right,
 .controls-pace,
-.controls-steer {
+.controls-steer,
+.controls-actions {
   display: flex;
   gap: 10px;
 }
@@ -678,4 +679,16 @@ button:disabled {
   margin: 0;
   font-size: 14px;
   opacity: 0.8;
+}
+
+/* Online: kick, beside jump */
+.controls-actions {
+  align-items: flex-end;
+}
+
+.ctl-kick {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: rgba(224, 138, 30, 0.6);
 }

@@ -60,6 +60,9 @@ interface HorseModel {
   /** Same order as GAITS. */
   gaits: THREE.AnimationAction[];
   jump: THREE.AnimationAction;
+  /** Kicking out, and flinching when kicked: played over the gait. */
+  kick: THREE.AnimationAction;
+  hurt: THREE.AnimationAction;
   hips: THREE.Bone;
   /** Hips position standing still: holds the body down while the jump clip plays (the sim does the height). */
   hipsStand: THREE.Vector3;
@@ -239,6 +242,8 @@ function makeModel(gltf: GLTF, ghost: boolean): HorseModel {
     idle: action('Idle'),
     gaits: GAITS.map((g) => action(g.clip)),
     jump: action('Fence_Jump'),
+    kick: action('Kick'),
+    hurt: action('Hit'),
     hips,
     hipsStand: hips.position.clone(),
     legTops: LEG_TOP_BONES.map(bone),
@@ -345,6 +350,15 @@ export interface HorsePose {
   sinceHit: number;
   /** Stumble seconds remaining. */
   stumble: number;
+  /** Seconds since this horse kicked out, and since it was kicked (Infinity if never). */
+  sinceKick: number;
+  sinceKicked: number;
+}
+
+/** Weight of a one-off clip `since` seconds after it started: quick fade in, fade out at the end. */
+function overlayWeight(since: number, duration: number): number {
+  if (!(since >= 0 && since < duration)) return 0;
+  return Math.min(1, since / 0.08, (duration - since) / 0.25);
 }
 
 const _q = new THREE.Quaternion();
@@ -398,11 +412,21 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   rig.flying = flying;
 
   const jw = rig.jumpW;
+  // A kick or a flinch plays over everything else (except a jump).
+  const kickDur = m.kick.getClip().duration;
+  const hurtDur = m.hurt.getClip().duration;
+  const kw = overlayWeight(p.sinceKick, kickDur) * (1 - jw);
+  const hw = overlayWeight(p.sinceKicked, hurtDur) * (1 - jw) * (1 - kw);
+  const rest = (1 - jw) * (1 - kw) * (1 - hw);
+  m.kick.time = kw > 0 ? p.sinceKick : 0;
+  m.kick.setEffectiveWeight(kw);
+  m.hurt.time = hw > 0 ? p.sinceKicked : 0;
+  m.hurt.setEffectiveWeight(hw);
   m.idle.time = rig.idleTime % m.idle.getClip().duration;
-  m.idle.setEffectiveWeight(_weights[0] * (1 - jw));
+  m.idle.setEffectiveWeight(_weights[0] * rest);
   m.gaits.forEach((a, k) => {
     a.time = rig.cycle * a.getClip().duration;
-    a.setEffectiveWeight(_weights[k + 1] * (1 - jw));
+    a.setEffectiveWeight(_weights[k + 1] * rest);
   });
   m.jump.time = rig.jumpT;
   m.jump.setEffectiveWeight(jw);

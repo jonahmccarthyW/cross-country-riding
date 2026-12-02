@@ -16,6 +16,9 @@ export interface Opponent {
   snaps: Snapshot[];
   /** Furthest-distance history (only grows), for the live gap. Riders can turn back. */
   progress: { rt: number; z: number }[];
+  /** View time this horse last kicked, and was last kicked (for its animation). */
+  kickAt: number;
+  hitAt: number;
 }
 
 export interface OnlineSession {
@@ -26,6 +29,8 @@ export interface OnlineSession {
   lastSent: number;
   /** Clock ghosts are drawn at: race time, and keeps running after I finish. */
   viewTime: number;
+  /** Name of whoever kicked me last. */
+  kickedBy: string;
   send: (msg: ClientMsg) => void;
 }
 
@@ -38,9 +43,9 @@ export function silksFor(id: number): string {
 export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSession['send']): OnlineSession {
   const opponents = new Map<number, Opponent>();
   for (const r of racers) {
-    if (r.id !== myId) opponents.set(r.id, { id: r.id, name: r.name, color: silksFor(r.id), horse: r.horse, snaps: [], progress: [] });
+    if (r.id !== myId) opponents.set(r.id, { id: r.id, name: r.name, color: silksFor(r.id), horse: r.horse, snaps: [], progress: [], kickAt: -Infinity, hitAt: -Infinity });
   }
-  return { myId, opponents, mine: [], lastSent: -Infinity, viewTime: 0, send };
+  return { myId, opponents, mine: [], lastSent: -Infinity, viewTime: 0, kickedBy: '', send };
 }
 
 export function addSnapshot(o: Opponent, s: Snapshot): void {

@@ -3,7 +3,7 @@ import { GAITS, type RaceInput, type RaceState } from '../sim/race';
 import { useKeyboard } from './useKeyboard';
 
 type HoldKey = 'left' | 'right';
-type TapKey = 'faster' | 'slower' | 'jump';
+type TapKey = 'faster' | 'slower' | 'jump' | 'kick';
 
 const PACE_NAMES = ['HALT', 'WALK', 'TROT', 'CANTER', 'GALLOP'];
 
@@ -54,9 +54,9 @@ function usePace(raceRef: RefObject<RaceState>): number {
 
 /**
  * Left thumb: pace. Each arrow names the pace it takes you to; at gallop there's no up arrow, at halt
- * no down arrow. Right thumb: steering and jump, so you can keep a pace and jump at once.
+ * no down arrow. Right thumb: steering and jump (and kick, online), so you can keep a pace and jump at once.
  */
-export function Controls({ input, raceRef }: { input: RaceInput; raceRef: RefObject<RaceState> }) {
+export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef: RefObject<RaceState>; online: boolean }) {
   useKeyboard(input);
   const pace = usePace(raceRef);
   const top = GAITS.length - 1;
@@ -82,9 +82,16 @@ export function Controls({ input, raceRef }: { input: RaceInput; raceRef: RefObj
         )}
       </div>
       <div className="controls-right">
-        <TapButton input={input} k="jump" className="ctl-jump">
-          JUMP
-        </TapButton>
+        <div className="controls-actions">
+          {online && (
+            <TapButton input={input} k="kick" className="ctl-kick">
+              KICK
+            </TapButton>
+          )}
+          <TapButton input={input} k="jump" className="ctl-jump">
+            JUMP
+          </TapButton>
+        </div>
         <div className="controls-steer">
           <HoldButton input={input} k="left" label="◀" className="ctl-steer" />
           <HoldButton input={input} k="right" label="▶" className="ctl-steer" />

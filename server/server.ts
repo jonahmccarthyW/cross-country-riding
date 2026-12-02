@@ -50,6 +50,8 @@ const LOBBY_SEND_GAP_MS = 250; // lobby updates go out at most this often, howev
 const START_COOLDOWN_MS = 5000; // between one race starting or being cancelled and the next start
 const STATE_MIN_GAP_MS = 1000 / 30; // position updates relayed at most 30 times a second (the game sends 15)
 const MAX_BUFFERED_BYTES = 1 << 20; // a client this far behind on reading is cut off
+const KICK_COOLDOWN_MS = 1000; // between one racer's kicks (the game allows one every 1.2 s)
+const KICK_MAX_DIST = 6; // m between last reported positions: kick reach is 3.2, plus lag
 
 // Sanity bounds for what a client reports. Racing is client-authoritative, so these only stop
 // impossible values, not a carefully faked time.
@@ -255,6 +257,10 @@ interface Racer {
   time: number | null;
   penalty: number;
   left: boolean;
+  /** Last reported position (NaN until the first), for checking kicks. */
+  x: number;
+  z: number;
+  lastKickAt: number;
 }
 
 const players: Player[] = []; // join order
@@ -391,7 +397,17 @@ function results(): ResultRow[] {
 function startRace(): void {
   phase = 'racing';
   raceStartedAt = lastStartOrCancelAt = performance.now();
-  racers = players.map((p) => ({ id: p.id, name: p.name, horse: p.horse, time: null, penalty: 0, left: false }));
+  racers = players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    horse: p.horse,
+    time: null,
+    penalty: 0,
+    left: false,
+    x: NaN,
+    z: NaN,
+    lastKickAt: -Infinity,
+  }));
   const seed = Math.floor(Math.random() * 2 ** 31);
   broadcast({ t: 'countdown', seed, settings, racers: racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse })) });
   broadcastLobby();
@@ -700,8 +716,21 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         )
           break;
         lastStateAt = now;
+        racer.x = msg.x;
+        racer.z = msg.z;
         broadcast({ t: 'state', id: me.id, rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p }, me.id);
         break;
+      case 'kick': {
+        if (phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (now - racer.lastKickAt < KICK_COOLDOWN_MS) break;
+        const target = racers.find((r) => r.id === msg.target);
+        if (!target || target === racer || target.time !== null || target.left) break;
+        // NaN (no position yet) fails this too.
+        if (!(Math.hypot(target.x - racer.x, target.z - racer.z) <= KICK_MAX_DIST)) break;
+        racer.lastKickAt = now;
+        broadcast({ t: 'kick', by: racer.id, target: target.id, x: racer.x, z: racer.z }, me.id);
+        break;
+      }
       case 'finish':
         if (phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
         if (!inRange(msg.time, 0, MAX_RACE_SECONDS) || !inRange(msg.penalty, 0, MAX_PENALTY)) break;

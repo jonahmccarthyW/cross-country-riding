@@ -65,6 +65,8 @@ export type ClientMsg =
   /** Online (Render) only: vote for a new host, or take the vote back. */
   | { t: 'vote-host' }
   | ({ t: 'state' } & Snapshot)
+  /** I kicked this racer (my game found them in reach; the server checks it too). */
+  | { t: 'kick'; target: number }
   | { t: 'finish'; time: number; penalty: number };
 
 export type ServerMsg =
@@ -72,6 +74,8 @@ export type ServerMsg =
   | { t: 'lobby'; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote | null }
   | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[] }
   | ({ t: 'state'; id: number } & Snapshot)
+  /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
+  | { t: 'kick'; by: number; target: number; x: number; z: number }
   | { t: 'results'; results: ResultRow[] }
   /** The host cancelled the race: everyone back to the lobby. */
   | { t: 'cancelled' }

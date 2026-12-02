@@ -42,6 +42,10 @@ forwards the game connection to the server.
   standing still no down arrow. Steering and **Jump** are on your right thumb, so you can hold a pace
   and jump together. On a keyboard: Up/W (or Shift) faster, Down/S slower, Left/Right or A/D to
   steer, Space to jump. The slower the pace, the tighter the horse turns.
+- **Other horses (online):** horses are solid, so you can't ride through each other: bump them
+  out of the way or go round. Press **Kick** (online only, K or E on a keyboard) when another
+  horse is close to kick it: it gets knocked aside, slowed and stumbles for a moment. You can kick
+  about once a second. Kicks never cost time, only speed.
 - **Stamina:** only galloping uses it (more uphill), and slowly: a full gallop lasts about half a
   minute. You can canter all the way round. Cantering, trotting and walking bring it back (the
   slower, the quicker). At 0% the horse can only trot until it recovers to 30%.

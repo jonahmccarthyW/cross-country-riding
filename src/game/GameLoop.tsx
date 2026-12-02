@@ -3,15 +3,19 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { liveGap, pushProgress, SEND_INTERVAL, type OnlineSession } from '../net/session';
+import { ghostPose, liveGap, pushProgress, SEND_INTERVAL, type GhostPose, type OnlineSession } from '../net/session';
 import { terrainY } from '../sim/course';
 import {
+  bumpHorses,
+  canKick,
   isWrongWay,
+  kickTarget,
   PENALTY_MISSED,
   PENALTY_REFUSAL,
   step,
   STEP,
   wrapAngle,
+  type OtherHorse,
   type RaceInput,
   type RaceState,
 } from '../sim/race';
@@ -32,6 +36,18 @@ interface Props {
   onFinish: (time: number, penalty: number) => void;
 }
 
+const _pose: GhostPose = { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0 };
+
+/** Other riders' horses where they're drawn now (still racing ones only). Reuses `out`. */
+function otherHorses(session: OnlineSession, out: OtherHorse[]): OtherHorse[] {
+  out.length = 0;
+  for (const o of session.opponents.values()) {
+    if (!ghostPose(o, session.viewTime, _pose)) continue;
+    out.push({ id: o.id, x: _pose.x, y: _pose.y, z: _pose.z, heading: _pose.heading });
+  }
+  return out;
+}
+
 function sendState(session: OnlineSession, race: RaceState): void {
   session.lastSent = race.time;
   session.send({ t: 'state', rt: race.time, x: race.x, y: race.y, z: race.z, h: race.heading, s: race.speed, p: race.penalty });
@@ -44,6 +60,7 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
   const camHeading = useRef(0);
   const camPos = useRef(new THREE.Vector3());
   const lookAt = useRef(new THREE.Vector3());
+  const others = useRef<OtherHorse[]>([]);
 
   useFrame((state, delta) => {
     const race = raceRef.current;
@@ -66,7 +83,23 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
         acc.current -= STEP;
         if (session) pushProgress(session.mine, race.time, race.z);
       }
-      if (session && race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);
+      if (session) {
+        // Other horses are solid, and can be kicked.
+        const near = otherHorses(session, others.current);
+        bumpHorses(race, near);
+        const input = inputRef.current;
+        if (input.kick) {
+          input.kick = false;
+          if (canKick(race)) {
+            race.lastKickTime = race.time;
+            const target = kickTarget(race, near);
+            if (target) session.send({ t: 'kick', target: target.id });
+          }
+        }
+        if (race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);
+      }
+    } else {
+      inputRef.current.kick = false;
     }
     if (session) {
       // Ghost clock follows my race time, and keeps running once I've finished.
@@ -94,6 +127,8 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
         slope: race.slope,
         sinceHit: race.time - Math.max(race.lastHitTime, race.lastRefusalTime),
         stumble: Math.max(race.stumble, race.refusal),
+        sinceKick: race.time - race.lastKickTime,
+        sinceKicked: race.time - race.lastKickedTime,
       },
       dt,
     );
@@ -128,7 +163,8 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
     if (hud.staminaPct) hud.staminaPct.textContent = `${Math.round(race.stamina)}%`;
     if (hud.status) {
       let status = '';
-      if (race.time - race.lastMissTime < 1.5) status = `MISSED FENCE! +${PENALTY_MISSED} s`;
+      if (race.time - race.lastKickedTime < 1.5) status = session?.kickedBy ? `KICKED BY ${session.kickedBy.toUpperCase()}!` : 'KICKED!';
+      else if (race.time - race.lastMissTime < 1.5) status = `MISSED FENCE! +${PENALTY_MISSED} s`;
       else if (race.circle) status = race.time - race.lastRefusalTime < 6 ? `REFUSED! +${PENALTY_REFUSAL} s: CIRCLING BACK` : 'TOO SLOW: CIRCLING BACK';
       else if (race.inDitch) status = 'IN THE DITCH!';
       else if (race.stumble > 0) status = 'HIT!';

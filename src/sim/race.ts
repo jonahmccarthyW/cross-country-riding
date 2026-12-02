@@ -59,6 +59,17 @@ const RAIL_SPEED = 6;
 const HORSE_HALF_WIDTH = 0.4;
 /** Chest distance in front of the horse's middle (m): where it meets a fence it doesn't jump. */
 const CHEST = 1;
+// Other horses (online): each horse is three circles along its body, so they can't ride through each other.
+const BODY_POINTS = [-0.8, 0, 0.8]; // m along the heading
+const BODY_RADIUS = 0.5;
+const BUMP_HEIGHT = 1; // m: a horse this far above another (jumping) passes over it
+const BUMP_SLOW = 0.92; // speed kept per frame while pushing into another horse
+// Kicks (online)
+export const KICK_REACH = 3.2; // m between horses' middles
+export const KICK_COOLDOWN = 1.2; // s between kicks
+const KICK_SLOW = 0.5; // speed kept when kicked
+const KICK_SHOVE = 5; // m/s sideways shove from a kick (dies away quickly)
+const SHOVE_DECAY = 6; // per second
 // Ground following
 const STEP_UP = 0.35; // a sudden rise bigger than this is a step you must jump
 const DROP_OFF = 0.3; // a sudden fall bigger than this sends the horse airborne
@@ -81,10 +92,12 @@ export interface RaceInput {
   slower: boolean;
   /** Set true on a JUMP tap; the sim clears it. */
   jump: boolean;
+  /** Set true on a KICK tap (online); the game loop clears it. */
+  kick: boolean;
 }
 
 export function createInput(): RaceInput {
-  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false };
+  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, kick: false };
 }
 
 export interface Circle {
@@ -143,6 +156,12 @@ export interface RaceState {
   lastRefusalTime: number;
   /** Circling back after a refusal (the horse steers itself), or null. */
   circle: Circle | null;
+  /** Push from a kick (m/s), dying away. */
+  shoveX: number;
+  shoveZ: number;
+  /** When this horse last kicked out, and when it was last kicked. */
+  lastKickTime: number;
+  lastKickedTime: number;
   finished: boolean;
   finishTime: number | null;
 }
@@ -180,6 +199,10 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     refusal: 0,
     lastRefusalTime: -Infinity,
     circle: null,
+    shoveX: 0,
+    shoveZ: 0,
+    lastKickTime: -Infinity,
+    lastKickedTime: -Infinity,
     finished: false,
     finishTime: null,
   };
@@ -374,8 +397,11 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   const prevX = s.x;
   const prevZ = s.z;
   const prevTerrain = terrainY(course, s.x, s.z);
-  s.x += s.speed * Math.sin(s.heading) * dt;
-  s.z += s.speed * Math.cos(s.heading) * dt;
+  s.x += (s.speed * Math.sin(s.heading) + s.shoveX) * dt;
+  s.z += (s.speed * Math.cos(s.heading) + s.shoveZ) * dt;
+  const decay = Math.exp(-SHOVE_DECAY * dt);
+  s.shoveX *= decay;
+  s.shoveZ *= decay;
 
   // Fences are solid: a horse on the ground can't walk into one. Met head-on, that's a refusal.
   if (s.grounded) {
@@ -480,4 +506,93 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     s.finished = true;
     s.finishTime = s.time;
   }
+}
+
+/** Another rider's horse, where it's drawn right now. */
+export interface OtherHorse {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+}
+
+/**
+ * Horses are solid to each other: push this horse out of any it overlaps, and slow it while it
+ * pushes into one. Each player's game moves only its own horse, so both sides move apart.
+ */
+export function bumpHorses(s: RaceState, others: readonly OtherHorse[]): void {
+  if (s.finished) return;
+  const sx = Math.sin(s.heading);
+  const sz = Math.cos(s.heading);
+  for (const o of others) {
+    if (Math.abs(o.y - s.y) > BUMP_HEIGHT) continue;
+    if (Math.abs(o.x - s.x) > 4 || Math.abs(o.z - s.z) > 4) continue;
+    const ox = Math.sin(o.heading);
+    const oz = Math.cos(o.heading);
+    // Deepest overlap between my body circles and theirs.
+    let best = 0;
+    let nx = 0;
+    let nz = 0;
+    for (const a of BODY_POINTS) {
+      for (const b of BODY_POINTS) {
+        const dx = s.x + sx * a - (o.x + ox * b);
+        const dz = s.z + sz * a - (o.z + oz * b);
+        const d = Math.hypot(dx, dz);
+        const pen = BODY_RADIUS * 2 - d;
+        if (pen > best) {
+          best = pen;
+          // Exactly on top of each other: push sideways.
+          nx = d > 1e-4 ? dx / d : sz;
+          nz = d > 1e-4 ? dz / d : -sx;
+        }
+      }
+    }
+    if (best <= 0) continue;
+    s.x += nx * best * 0.6;
+    s.z += nz * best * 0.6;
+    if (sx * nx + sz * nz < 0) s.speed *= BUMP_SLOW; // pushing into them
+  }
+  const limit = s.course.halfWidth - HORSE_HALF_WIDTH;
+  const cx = centerX(s.course, s.z);
+  s.x = Math.min(cx + limit, Math.max(cx - limit, s.x));
+}
+
+/** Can this horse kick now? On the ground, riding, and not too soon after the last kick. */
+export function canKick(s: RaceState): boolean {
+  return s.grounded && !s.circle && !s.finished && s.time - s.lastKickTime >= KICK_COOLDOWN;
+}
+
+/** The nearest other horse in kicking reach, or null. */
+export function kickTarget(s: RaceState, others: readonly OtherHorse[]): OtherHorse | null {
+  let best: OtherHorse | null = null;
+  let bestD = KICK_REACH;
+  for (const o of others) {
+    const d = Math.hypot(o.x - s.x, o.z - s.z);
+    if (d <= bestD && Math.abs(o.y - s.y) <= BUMP_HEIGHT) {
+      best = o;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Kicked by a horse at (fromX, fromZ): knocked away from it, slowed and stumbling (no time penalty). */
+export function kicked(s: RaceState, fromX: number, fromZ: number): void {
+  if (s.finished) return;
+  let dx = s.x - fromX;
+  let dz = s.z - fromZ;
+  const d = Math.hypot(dx, dz);
+  if (d < 1e-4) {
+    dx = Math.cos(s.heading);
+    dz = -Math.sin(s.heading);
+  } else {
+    dx /= d;
+    dz /= d;
+  }
+  s.shoveX = dx * KICK_SHOVE;
+  s.shoveZ = dz * KICK_SHOVE;
+  s.speed *= KICK_SLOW;
+  s.stumble = STUMBLE_TIME;
+  s.lastKickedTime = s.time;
 }
