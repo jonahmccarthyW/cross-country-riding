@@ -52,6 +52,10 @@ forwards the game connection to the server.
 - **Fences are solid:** you can't run through one. Come to a fence too slowly (slower than a
   canter), or don't jump in time, and the horse refuses: it stops (+4 s), then circles back by
   itself and brings you round to the fence again at a canter. Then it's yours: jump!
+- **Route choices (cross country):** at some fences a white rope on the ground runs out to a
+  second, smaller log well off to the side. The direct fence on the lane is quicker but narrow and
+  taller (best taken at a gallop); the long way round is an easy log but costs a couple of seconds.
+  Jump either one. Passing between them or outside both is a missed fence.
 - **Cross-country field:** trees, rocks, flag posts and the crowd at the finish are solid: you
   slide round them, and running into one at speed makes the horse stumble. Bushes are soft but
   slow you to a trot. A big jump clears a low rock.

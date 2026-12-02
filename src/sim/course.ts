@@ -7,7 +7,7 @@ import { OBSTACLE_LIST, OBSTACLES } from './content/obstacles';
 import type { Prop } from './content/props';
 import { smoothstep } from './math';
 import { buildPropGrid, generateProps } from './props';
-import { createRng, pick, range } from './rng';
+import { createRng, pick, range, type Rng } from './rng';
 
 /** Fence type: an id in OBSTACLES (src/sim/content/obstacles). */
 export type ObstacleType = string;
@@ -26,6 +26,13 @@ export interface Obstacle {
   width: number;
   /** Ground height at take-off. */
   base: number;
+  /**
+   * Route choice (cross country): fences with the same group are alternatives at the same point.
+   * 'direct' is on the lane and harder; 'long' is off to the side, easier but further to ride.
+   * Jumping any one of them counts.
+   */
+  group?: number;
+  option?: 'direct' | 'long';
 }
 
 export interface CurveWave {
@@ -147,9 +154,42 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     z = (xc ? lastEnd : z) + range(rng, gapMin, gapMax);
   }
 
+  if (xc) addRouteChoices(course, createRng(seed ^ 0x6a09e667));
   course.props = generateProps(course);
   course.propGrid = buildPropGrid(course.props);
   return course;
+}
+
+// Route choices: about a third of cross-country fences get an easier way round to one side.
+const CHOICE_SHARE = 0.35;
+const LONG_OFFSET: [number, number] = [24, 28]; // m to the side of the lane
+const LONG_CLEAR = 25; // m along the course from any other fence
+/** Fences the direct route makes taller (and they're all made narrow: a "skinny"). */
+const TALLER: Record<string, number> = { log: 0.65, hedge: 0.88, table: 0.84, ramp: 0.9 };
+
+function addRouteChoices(course: Course, rng: Rng): void {
+  const out: Obstacle[] = [];
+  let group = 0;
+  const fences = course.obstacles;
+  for (const o of fences) {
+    out.push(o);
+    if (o.z < 120 || o.z > course.length - 110 || rng() >= CHOICE_SHARE) continue;
+    const z0 = o.z - (OBSTACLES[o.type].runUp ?? 0);
+    const crowded = fences.some((f) => f !== o && f.z + f.depth > z0 - LONG_CLEAR && f.z - (OBSTACLES[f.type].runUp ?? 0) < o.z + o.depth + LONG_CLEAR);
+    if (crowded) continue;
+    // Direct: the same fence, narrow (and taller where that makes sense).
+    group++;
+    o.group = group;
+    o.option = 'direct';
+    if (TALLER[o.type] !== undefined) o.height = TALLER[o.type];
+    if (o.type !== 'pond') o.width = range(rng, 3.2, 4.2);
+    // Long: a small log well off to one side.
+    const side = rng() < 0.5 ? -1 : 1;
+    const lz = o.z + o.depth / 2 - 0.25;
+    const cx = centerX(course, lz) + side * range(rng, LONG_OFFSET[0], LONG_OFFSET[1]);
+    out.push({ type: 'log', z: lz, depth: 0.5, height: 0.4, cx, width: range(rng, 5, 6), base: rawTerrainY(course, cx, lz + 0.25), group, option: 'long' });
+  }
+  course.obstacles = out;
 }
 
 /** Lateral position of the route centreline at distance z. Straight for the first stretch. */

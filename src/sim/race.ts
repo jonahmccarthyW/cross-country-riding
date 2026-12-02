@@ -229,6 +229,12 @@ function hit(s: RaceState, i: number, part: number): void {
   s.stumble = STUMBLE_TIME;
 }
 
+/** At a route choice: is the horse between the flags of another way through? */
+function throughOther(s: RaceState, o: Obstacle): boolean {
+  if (o.group === undefined) return false;
+  return s.course.obstacles.some((f) => f !== o && f.group === o.group && Math.abs(s.x - f.cx) <= f.width / 2);
+}
+
 /** Height a horse must clear over the solid part of a fence, and that part's z range. */
 function solidPart(o: Obstacle): SolidPart | null {
   const def = OBSTACLES[o.type];
@@ -556,11 +562,12 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
 
     const def = OBSTACLES[o.type];
 
-    // Ran past the fence outside its flags
-    if (xc && def.flagged !== false && !s.missed[i] && prevZ < o.z && s.z >= o.z && !inSpan) {
+    // Ran past the fence outside its flags (and outside every other way through, at a route choice)
+    if (xc && def.flagged !== false && !s.missed[i] && prevZ < o.z && s.z >= o.z && !inSpan && !throughOther(s, o)) {
       s.missed[i] = true;
       s.lastMissTime = s.time;
       s.penalty += PENALTY_MISSED;
+      if (o.group !== undefined) obstacles.forEach((f, k) => f.group === o.group && (s.missed[k] = true)); // one penalty per choice
     }
 
     if (!inSpan || s.z < o.z - 1 || s.z > o.z + o.depth) continue;
