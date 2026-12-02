@@ -1,4 +1,4 @@
-// Opponent horses drawn in my world. They're solid to my horse (see bumpHorses in the sim).
+// Opponent horses drawn in my world, as solid horses: my horse bumps into them (see bumpHorses in the sim).
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
@@ -40,7 +40,7 @@ function Ghost({ opponent, session, course }: { opponent: Opponent; session: Onl
   });
 
   return (
-    <Horse rig={rig} horse={opponent.horse} ghost>
+    <Horse rig={rig} horse={opponent.horse}>
       <Html position={[0, 3.1 * breedOf(opponent.horse.breed).build.scale, 0]} center zIndexRange={[10, 0]}>
         <div className="name-tag" style={{ borderColor: opponent.color }}>
           {opponent.name}

@@ -2,7 +2,7 @@
 
 A horse racing game for phones, played in the browser. Pick a breed and a coat, then race over a
 steeplechase track or a hilly cross-country course. Race solo, or against friends where everyone
-rides on their own phone and sees the others as ghost horses.
+rides on their own phone and sees the others racing alongside.
 
 Made with TypeScript, Vite, React Three Fiber (Three.js), and a small Node WebSocket server.
 
