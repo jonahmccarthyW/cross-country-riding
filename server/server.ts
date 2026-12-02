@@ -11,12 +11,13 @@
 //
 // On Render (see README "Host it on Render") the server is on the internet itself: anyone can make
 // a room, and the others in a room can vote to pass the host role on.
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
@@ -39,6 +40,12 @@ const MAX_UNJOINED_PER_IP = 3; // ...but only a few of its connections may be wa
 const MAX_PLAYERS_PER_NET = 8; // on Render: one network can't fill a room
 const CONNECT_RATE_PER_MIN = 20; // new connections a network may open a minute on average...
 const CONNECT_BURST = 20; // ...with bursts up to this many
+// Wrong room codes: each network may try a few a minute; all together, a few a second. Past that,
+// joins are refused for a moment, so codes can't be found by trying them all.
+const BAD_CODE_RATE_PER_MIN = 10;
+const BAD_CODE_BURST = 10;
+const JOIN_RATE = 10; // join attempts a second, everyone together...
+const JOIN_BURST = 40; // ...with bursts up to this many
 const MAX_MESSAGE_BYTES = 4096; // real messages are a few hundred bytes
 const JOIN_TIMEOUT_MS = 10_000; // a connection must join within this
 const HEARTBEAT_MS = 30_000; // connections that don't answer a ping within this are dropped
@@ -204,7 +211,57 @@ function lanAddresses(): string[] {
 
 // ---------- Static files ----------
 
+/** Compressed copies of the game's files, made once each (dist/ doesn't change while running). */
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg', '.glb']);
+interface CachedFile {
+  mtime: number;
+  raw: Buffer;
+  br?: Buffer;
+  gzip?: Buffer;
+}
+const fileCache = new Map<string, CachedFile>();
+
+function loadFile(file: string): CachedFile {
+  const mtime = statSync(file).mtimeMs;
+  let f = fileCache.get(file);
+  if (!f || f.mtime !== mtime) {
+    f = { mtime, raw: readFileSync(file) };
+    fileCache.set(file, f);
+  }
+  return f;
+}
+
+function compressed(f: CachedFile, how: 'br' | 'gzip'): Buffer {
+  if (how === 'br') return (f.br ??= brotliCompressSync(f.raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_SIZE_HINT]: f.raw.length } }));
+  return (f.gzip ??= gzipSync(f.raw, { level: 9 }));
+}
+
+/** Compress every file once at start, so the first player doesn't wait for it. */
+function warmCache(dir = DIST): void {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    const file = join(dir, name);
+    if (statSync(file).isDirectory()) warmCache(file);
+    else if (COMPRESSIBLE.has(extname(file))) {
+      const f = loadFile(file);
+      compressed(f, 'br');
+      compressed(f, 'gzip');
+    }
+  }
+}
+
+/** Hashed build files never change under the same name; the page itself must always be fresh. */
+function cacheControl(urlPath: string, file: string): string {
+  if (urlPath.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
+  if (file.endsWith('.html')) return 'no-cache';
+  return 'public, max-age=86400';
+}
+
 const http = createServer((req, res) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+    return;
+  }
   let urlPath: string;
   try {
     urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
@@ -212,10 +269,18 @@ const http = createServer((req, res) => {
     res.writeHead(400).end(); // malformed %-escape
     return;
   }
+  const security = {
+    // No other site may show the game in a frame (and trick players into pressing its buttons).
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': "frame-ancestors 'none'",
+    'X-Content-Type-Options': 'nosniff',
+    // A room's join link (/j/CODE) stays on this site.
+    'Referrer-Policy': 'same-origin',
+  };
   if (urlPath === '/api/lan') {
     // The Wi-Fi addresses are only for this computer and its network, never the internet.
     const body = { ips: fromInternet(req) ? [] : lanAddresses(), publicUrl: PUBLIC_URL || null };
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+    res.writeHead(200, { ...security, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
     return;
   }
   let file = normalize(join(DIST, urlPath));
@@ -228,15 +293,36 @@ const http = createServer((req, res) => {
     res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Game not built. Run "npm run build" first.');
     return;
   }
+  let f: CachedFile;
+  try {
+    f = loadFile(file);
+  } catch {
+    res.writeHead(500).end();
+    return;
+  }
+  // Compressed if the browser takes it: the game script is about a quarter the size.
+  const accept = String(req.headers['accept-encoding'] ?? '');
+  const ext = extname(file);
+  let body = f.raw;
+  let encoding: string | undefined;
+  if (COMPRESSIBLE.has(ext)) {
+    if (/\bbr\b/.test(accept)) {
+      body = compressed(f, 'br');
+      encoding = 'br';
+    } else if (/\bgzip\b/.test(accept)) {
+      body = compressed(f, 'gzip');
+      encoding = 'gzip';
+    }
+  }
   res.writeHead(200, {
-    'Content-Type': MIME[extname(file)] ?? 'application/octet-stream',
-    // No other site may show the game in a frame (and trick players into pressing its buttons).
-    'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': "frame-ancestors 'none'",
+    ...security,
+    'Content-Type': MIME[ext] ?? 'application/octet-stream',
+    'Content-Length': body.length,
+    'Cache-Control': cacheControl(urlPath, file),
+    ...(COMPRESSIBLE.has(ext) ? { Vary: 'Accept-Encoding' } : {}),
+    ...(encoding ? { 'Content-Encoding': encoding } : {}),
   });
-  createReadStream(file)
-    .on('error', () => res.destroy())
-    .pipe(res);
+  res.end(req.method === 'HEAD' ? undefined : body);
 });
 
 // A second copy on the same port, for example: say so and stop, instead of failing silently.
@@ -598,6 +684,27 @@ function withinConnectRate(net: string): boolean {
   return true;
 }
 
+/** Wrong room codes per network: a token bucket each, like connectTokens. */
+const badCodeTokens = new Map<string, { tokens: number; at: number }>();
+const withinJoinRate = rateLimit(JOIN_RATE, JOIN_BURST);
+
+function badCodeTokensNow(b: { tokens: number; at: number }, now: number): number {
+  return Math.min(BAD_CODE_BURST, b.tokens + ((now - b.at) * BAD_CODE_RATE_PER_MIN) / 60_000);
+}
+
+function badCodesLeft(net: string): boolean {
+  const b = badCodeTokens.get(net);
+  return !b || badCodeTokensNow(b, performance.now()) >= 1;
+}
+
+function badCode(net: string): void {
+  const now = performance.now();
+  const b = badCodeTokens.get(net) ?? { tokens: BAD_CODE_BURST, at: now };
+  b.tokens = badCodeTokensNow(b, now) - 1;
+  b.at = now;
+  badCodeTokens.set(net, b);
+}
+
 // Limits are checked before the connection is accepted, so a refused one never holds a place.
 http.on('upgrade', (req, socket, head) => {
   socket.on('error', () => socket.destroy());
@@ -635,6 +742,9 @@ setInterval(() => {
   const now = performance.now();
   for (const [net, b] of connectTokens) {
     if (connectTokensNow(b, now) >= CONNECT_BURST) connectTokens.delete(net);
+  }
+  for (const [net, b] of badCodeTokens) {
+    if (badCodeTokensNow(b, now) >= BAD_CODE_BURST) badCodeTokens.delete(net);
   }
   for (const ws of wss.clients) {
     if (!alive.has(ws)) {
@@ -711,8 +821,13 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
     }
     if (msg.t === 'join') {
       if (me) return;
+      // Checked before the code, so trying codes fast gets nothing, right or wrong.
+      if (!withinJoinRate() || !badCodesLeft(net)) return refuse('Too many tries. Wait a minute and try again.');
       const room = typeof msg.code === 'string' ? rooms.get(msg.code.trim().toUpperCase()) : undefined;
-      if (!room) return refuse('No race with that code. Check the code on the host\'s screen.');
+      if (!room) {
+        badCode(net);
+        return refuse('No race with that code. Check the code on the host\'s screen.');
+      }
       if (room.players.length >= MAX_PLAYERS) return refuse(`That race is full (${MAX_PLAYERS} riders).`);
       if (HOSTED && room.players.filter((p) => p.net === net).length >= MAX_PLAYERS_PER_NET) {
         return refuse(`At most ${MAX_PLAYERS_PER_NET} riders can join from one network.`);
@@ -836,6 +951,11 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
 });
 
 http.listen(PORT, () => {
+  try {
+    warmCache();
+  } catch (e) {
+    console.error('Could not prepare the game files:', e instanceof Error ? e.message : e);
+  }
   if (HOSTED) {
     console.log(`Cross Country Riding is running online at ${PUBLIC_URL}`);
     return;
