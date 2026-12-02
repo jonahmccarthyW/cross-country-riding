@@ -37,6 +37,11 @@ interface Props {
   onFinish: (time: number, penalty: number) => void;
 }
 
+/** HUD text, written only when it changes (a write every frame makes the browser lay the page out again). */
+function setText(el: HTMLElement | null, text: string): void {
+  if (el && el.textContent !== text) el.textContent = text;
+}
+
 const _pose: GhostPose = { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0 };
 const NO_OTHERS: OtherHorse[] = [];
 
@@ -151,17 +156,18 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
     cam.lookAt(lookAt.current);
 
     // HUD
-    if (hud.time) hud.time.textContent = formatTime(race.time);
-    if (hud.distance) hud.distance.textContent = `${Math.max(0, Math.ceil(race.course.length - race.z))} m`;
-    if (hud.speed) hud.speed.textContent = `${Math.round(race.speed * 3.6)} km/h`;
-    if (hud.gait) hud.gait.textContent = race.gait.toUpperCase();
-    if (hud.penalty) hud.penalty.textContent = race.penalty === 0 ? 'Clear' : `+${race.penalty} s`;
+    setText(hud.time, formatTime(race.time));
+    setText(hud.distance, `${Math.max(0, Math.ceil(race.course.length - race.z))} m`);
+    setText(hud.speed, `${Math.round(race.speed * 3.6)} km/h`);
+    setText(hud.gait, race.gait.toUpperCase());
+    setText(hud.penalty, race.penalty === 0 ? 'Clear' : `+${race.penalty} s`);
     if (hud.stamina) {
-      hud.stamina.style.width = `${race.stamina}%`;
+      const width = `${Math.round(race.stamina * 2) / 2}%`;
+      if (hud.stamina.style.width !== width) hud.stamina.style.width = width;
       hud.stamina.classList.toggle('blown', race.blown);
       hud.stamina.classList.toggle('low', !race.blown && race.stamina < 30);
     }
-    if (hud.staminaPct) hud.staminaPct.textContent = `${Math.round(race.stamina)}%`;
+    setText(hud.staminaPct, `${Math.round(race.stamina)}%`);
     if (hud.status) {
       let status = '';
       if (race.thrown > 0) status = `${race.thrownCause}: THROWN OFF! BACK TO THE CHECKPOINT`;
@@ -182,14 +188,14 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
       else if (race.patch) status = race.patch.label;
       else if (race.scraping) status = race.course.kind === 'xc' ? 'FIELD EDGE' : 'RAIL';
       else if (race.inWater) status = 'SPLASH';
-      hud.status.textContent = status;
+      setText(hud.status, status);
     }
     if (hud.wrongWay) hud.wrongWay.classList.toggle('show', running && !race.finished && !race.circle && race.thrown <= 0 && race.spook <= 0 && isWrongWay(race));
     if (hud.gap) {
       const gap = session ? liveGap(session, race.time, race.penalty) : null;
-      if (!gap) hud.gap.textContent = '';
-      else if (gap.seconds >= 0) hud.gap.textContent = `+${gap.seconds.toFixed(1)}s behind ${gap.name}`;
-      else hud.gap.textContent = `${(-gap.seconds).toFixed(1)}s ahead of ${gap.name}`;
+      if (!gap) setText(hud.gap, '');
+      else if (gap.seconds >= 0) setText(hud.gap, `+${gap.seconds.toFixed(1)}s behind ${gap.name}`);
+      else setText(hud.gap, `${(-gap.seconds).toFixed(1)}s ahead of ${gap.name}`);
       hud.gap.classList.toggle('ahead', !!gap && gap.seconds < 0);
     }
   });
