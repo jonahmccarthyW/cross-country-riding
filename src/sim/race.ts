@@ -5,6 +5,7 @@
 import { centerX, groundHit, groundY, routeHeading, terrainY, type Course, type Obstacle } from './course';
 import { ANIMALS, type Animal, type AnimalWorld } from './content/animals';
 import { OBSTACLES, type SolidPart } from './content/obstacles';
+import { PATCHES, type PatchDef } from './content/patches';
 import { PROPS } from './content/props';
 import { propsAt } from './props';
 import { createRng, range, type Rng } from './rng';
@@ -77,6 +78,11 @@ const SPOOK_COOLDOWN = 5;
 const BITE_SLOW = 0.6; // speed kept when bitten
 const BITE_THROW_WINDOW = 4; // a second throwing bite within this many seconds throws the rider
 const REAR_TIME = 1; // s the horse stands rearing
+// Ice: weaker turning, slow to speed up or slow down
+const ICE_TURN = 0.45;
+const ICE_GRIP = 0.3;
+/** Within this of a cliff edge (m), the HUD warns you. */
+const CLIFF_WARN = 4;
 // Ground following
 const STEP_UP = 0.35; // a sudden rise bigger than this is a step you must jump
 const DROP_OFF = 0.3; // a sudden fall bigger than this sends the horse airborne
@@ -175,6 +181,10 @@ export interface RaceState {
   propCap: number;
   /** Distance (z) of the last checkpoint passed: a thrown rider starts again here (0 = the start). */
   checkpoint: number;
+  /** Ice or mud under the horse, or null. */
+  patch: PatchDef | null;
+  /** Near the cliff edge (mountain): for the HUD. */
+  nearCliff: boolean;
   /** Seconds left on the ground after being thrown (0 = riding). */
   thrown: number;
   thrownCause: string;
@@ -242,6 +252,8 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     lastPropHit: -Infinity,
     propCap: Infinity,
     checkpoint: 0,
+    patch: null,
+    nearCliff: false,
     thrown: 0,
     thrownCause: '',
     lastThrownTime: -Infinity,
@@ -457,6 +469,44 @@ function steerCircle(s: RaceState, c: Circle, dt: number): void {
   }
 }
 
+/** The ice or mud patch at (x, z), or null. */
+function patchAt(course: Course, x: number, z: number): PatchDef | null {
+  for (const p of course.patches) {
+    if (Math.abs(p.z - z) < p.r && Math.hypot(p.x - x, p.z - z) < p.r) return PATCHES[p.type] ?? null;
+  }
+  return null;
+}
+
+/** Solid animals (deer, bears): the horse can't ride through them, and bumping one may spook it. */
+function collideAnimals(s: RaceState): void {
+  if (s.y - s.ground > BUMP_HEIGHT) return;
+  const fx = Math.sin(s.heading);
+  const fz = Math.cos(s.heading);
+  for (const a of s.animals) {
+    const def = ANIMALS[a.type];
+    if (!def.solid || Math.abs(a.z - s.z) > 4 || Math.abs(a.x - s.x) > 4) continue;
+    for (const b of BODY_POINTS) {
+      let dx = s.x + fx * b - a.x;
+      let dz = s.z + fz * b - a.z;
+      const min = def.radius + BODY_RADIUS;
+      const d = Math.hypot(dx, dz);
+      if (d >= min) continue;
+      if (d < 1e-4) {
+        dx = fz;
+        dz = -fx;
+      } else {
+        dx /= d;
+        dz /= d;
+      }
+      s.x += dx * (min - d);
+      s.z += dz * (min - d);
+      const into = -(fx * dx + fz * dz);
+      if (into > 0) s.speed *= 1 - PROP_SLOW * into * into;
+      def.bumped?.(a, animalWorld(s));
+    }
+  }
+}
+
 /** Back on, standing at the last checkpoint, facing along the course. */
 function remount(s: RaceState): void {
   const course = s.course;
@@ -590,6 +640,10 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     return;
   }
 
+  s.patch = patchAt(course, s.x, s.z);
+  const ice = !!s.patch?.slippery;
+  if (ice) input.faster = input.slower = false; // no changing pace on ice
+
   // Pace: one step per input; a blown or stumbling horse is held to trot. After a refusal the horse
   // stands, then canters round by itself (the rider's pace, steering and jump wait till it's done).
   const circling = s.circle !== null;
@@ -621,14 +675,15 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   // Speed toward gait target (slower uphill, quicker downhill)
   let target: number = SPEED[gait] * mods.speed;
   if (s.circle) target = Math.min(target, CIRCLE_SPEED * mods.speed);
-  target = Math.min(target, s.propCap);
+  target = Math.min(target, s.propCap, s.patch?.maxSpeed ?? Infinity);
   if (s.grounded) target *= Math.min(1.2, Math.max(0.65, 1 - SLOPE_SPEED * s.slope));
-  if (s.speed < target) s.speed = Math.min(target, s.speed + ACCEL * mods.agility * dt);
-  else s.speed = Math.max(target, s.speed - DECEL * dt);
+  const grip = ice ? ICE_GRIP : 1;
+  if (s.speed < target) s.speed = Math.min(target, s.speed + ACCEL * mods.agility * grip * dt);
+  else s.speed = Math.max(target, s.speed - DECEL * grip * dt);
 
   // Steering: tighter at slow paces
   const prevHeading = s.heading;
-  const turn = TURN_RATE * mods.agility * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter));
+  const turn = TURN_RATE * mods.agility * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter)) * (ice ? ICE_TURN : 1);
   const steer = Math.max(-1, Math.min(1, input.steer + (input.right ? 1 : 0) - (input.left ? 1 : 0)));
   if (s.circle) steerCircle(s, s.circle, dt);
   else s.heading -= turn * steer * dt;
@@ -688,6 +743,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   }
 
   collideProps(s);
+  collideAnimals(s);
 
   // Rails (steeplechase) / field edge (xc)
   const limit = course.halfWidth - HORSE_HALF_WIDTH;
@@ -697,6 +753,12 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.scraping) {
     s.x = cx + Math.sign(offset) * limit;
     s.speed = Math.min(s.speed, RAIL_SPEED);
+  }
+  // Mountain: one edge of the field is a cliff.
+  s.nearCliff = course.cliffSide !== 0 && offset * course.cliffSide > limit - CLIFF_WARN;
+  if (s.scraping && course.cliffSide !== 0 && Math.sign(offset) === course.cliffSide) {
+    throwOff(s, 'OVER THE EDGE');
+    return;
   }
 
   // Ground: follow it, fall off drops, bump into steps. Steps and drops are measured against the

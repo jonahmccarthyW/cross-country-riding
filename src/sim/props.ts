@@ -109,6 +109,7 @@ export function generateProps(course: Course, placements: PropPlacement[] = FIEL
 
   // Flag posts at both ends of every fence.
   for (const o of course.obstacles) {
+    if (OBSTACLES[o.type].flagged === false) continue;
     for (const side of [-1, 1]) add('flagpost', o.cx + side * (o.width / 2 + 0.35), o.z, 1, 0);
   }
 

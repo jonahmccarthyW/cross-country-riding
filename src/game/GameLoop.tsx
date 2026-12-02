@@ -182,6 +182,8 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
       else if (race.blown) status = 'OUT OF STAMINA: RECOVERING';
       else if (race.stamina < 30 && race.gait === 'gallop') status = 'STAMINA LOW: SLOW DOWN';
       else if (race.time < 4 && race.pace === 0) status = 'TAP ▲ TO GO';
+      else if (race.nearCliff) status = 'CLIFF EDGE!';
+      else if (race.patch) status = race.patch.label;
       else if (race.scraping) status = race.course.kind === 'xc' ? 'FIELD EDGE' : 'RAIL';
       else if (race.inWater) status = 'SPLASH';
       hud.status.textContent = status;

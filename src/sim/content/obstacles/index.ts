@@ -9,11 +9,12 @@ import { log } from './log';
 import { oxer } from './oxer';
 import { pond } from './pond';
 import { ramp } from './ramp';
+import { river } from './river';
 import { table } from './table';
 import type { ObstacleDef } from './types';
 import { water } from './water';
 
-export const OBSTACLE_LIST: ObstacleDef[] = [log, hedge, oxer, water, table, ramp, ditch, bank, drop, pond];
+export const OBSTACLE_LIST: ObstacleDef[] = [log, hedge, oxer, water, table, ramp, ditch, bank, drop, pond, river];
 
 export const OBSTACLES: Record<string, ObstacleDef> = Object.fromEntries(OBSTACLE_LIST.map((d) => [d.type, d]));
 export type { ObstacleDef, SolidPart } from './types';

@@ -1,6 +1,7 @@
 // Fences, each drawn by its look in content/obstacles. Sizes match the sim exactly.
 import { useMemo } from 'react';
 import * as THREE from 'three';
+import { OBSTACLES } from '../sim/content/obstacles';
 import { terrainY, type Course } from '../sim/course';
 import { OBSTACLE_LOOKS } from './content/obstacles';
 import { Flags, type Look } from './content/obstacles/parts';
@@ -61,7 +62,7 @@ export function Obstacles({ course, quality }: { course: Course; quality: Qualit
         return (
           <group key={i} position={[o.cx, o.base, mid]}>
             <def.Mesh o={o} w={w} look={look} />
-            {xc && (
+            {xc && OBSTACLES[o.type]?.flagged !== false && (
               <group position={[0, 0, -o.depth / 2]}>
                 <Flags w={w} top={top} look={look} />
               </group>

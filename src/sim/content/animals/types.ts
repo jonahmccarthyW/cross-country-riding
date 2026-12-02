@@ -77,4 +77,6 @@ export interface AnimalDef {
   update(a: Animal, w: AnimalWorld, dt: number): void;
   /** My horse kicked it (if it can be kicked away). */
   kicked?(a: Animal, w: AnimalWorld): void;
+  /** My horse bumped into it (solid animals). */
+  bumped?(a: Animal, w: AnimalWorld): void;
 }

@@ -5,9 +5,10 @@
 import { clampSettings, DEFAULT_SETTINGS, type CourseKind, type CourseSettings } from '../../shared/settings';
 import { OBSTACLE_LIST, OBSTACLES } from './content/obstacles';
 import { ANIMALS, type SpawnSpot } from './content/animals';
+import type { Patch } from './content/patches';
 import type { Prop } from './content/props';
 import { smoothstep } from './math';
-import { buildPropGrid, generateProps } from './props';
+import { buildPropGrid, FIELD_PROPS, generateProps, type PropPlacement } from './props';
 import { createRng, pick, range, type Rng } from './rng';
 
 /** Fence type: an id in OBSTACLES (src/sim/content/obstacles). */
@@ -68,7 +69,57 @@ export interface Course {
   checkpoints: number[];
   /** Animals at the start (see content/animals), placed from the course number. */
   animals: AnimalSpawn[];
+  /** Ice and mud on the field (see content/patches). */
+  patches: Patch[];
+  /** Cross country: which side of the field is a cliff edge (−1 = −x, 1 = +x), or 0 for none. */
+  cliffSide: number;
 }
+
+/**
+ * What a cross-country field has in it. Biomes set these (src/sim/content/biomes); tests can pass
+ * their own.
+ */
+export interface CourseFeatures {
+  /** Half the field's width (m). */
+  halfWidth: number;
+  /** Multiplies the hills setting. */
+  hillScale: number;
+  /** One side of the field is a cliff edge: ride over it and you're thrown. */
+  cliff: boolean;
+  /** Rivers right across the field. */
+  rivers: number;
+  /** Fence types to leave out. */
+  noFences?: string[];
+  props: PropPlacement[];
+  animals: AnimalPlacement[];
+  patches: PatchPlacement[];
+}
+
+/** Ice or mud patches: `perKm` per km, radius range, distance from the lane's middle. */
+export interface PatchPlacement {
+  type: string;
+  perKm: number;
+  radius: [number, number];
+  near: number;
+  far: number;
+}
+
+/** Animals on cross country: groups (packs, herds) per km. */
+export interface AnimalPlacement {
+  type: string;
+  perKm: number;
+}
+
+/** The plain field, when nothing else is given. */
+export const DEFAULT_FEATURES: CourseFeatures = {
+  halfWidth: 45,
+  hillScale: 1,
+  cliff: false,
+  rivers: 0,
+  props: FIELD_PROPS,
+  animals: [{ type: 'wolf', perKm: 0.7 }],
+  patches: [],
+};
 
 export interface AnimalSpawn extends SpawnSpot {
   type: string;
@@ -80,7 +131,6 @@ function typesFor(kind: CourseKind): string[] {
 }
 
 const STEEPLE_HALF_WIDTH = 5;
-const XC_HALF_WIDTH = 45;
 
 export const DEFAULT_SEED = 1337;
 
@@ -98,7 +148,7 @@ const CURVE_FACTOR = [0, 0.5, 1, 1.3, 1.6, 2, 2.5];
 /** Hill size multiplier, by hills level 0–6. */
 const HILL_FACTOR = [0.25, 0.6, 1, 1.5, 2, 2.7, 3.4];
 
-export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings = DEFAULT_SETTINGS): Course {
+export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings = DEFAULT_SETTINGS, features: CourseFeatures = DEFAULT_FEATURES): Course {
   const settings = clampSettings(rawSettings);
   const { length, kind } = settings;
   const xc = kind === 'xc';
@@ -112,7 +162,7 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
 
   const terrain: TerrainWave[] = [];
   if (xc) {
-    const hill = HILL_FACTOR[settings.hills];
+    const hill = HILL_FACTOR[settings.hills] * features.hillScale;
     const add = (amp: number, wavelength: number) => {
       const dir = range(rng, 0, Math.PI * 2);
       const k = (Math.PI * 2) / wavelength;
@@ -132,19 +182,23 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     seed,
     kind,
     length,
-    halfWidth: xc ? XC_HALF_WIDTH : STEEPLE_HALF_WIDTH,
+    halfWidth: xc ? features.halfWidth : STEEPLE_HALF_WIDTH,
     waves,
     terrain,
     obstacles: [],
-    padFade: xc ? PAD_FADE * Math.max(1, HILL_FACTOR[settings.hills] * 0.75) : PAD_FADE,
+    padFade: xc ? PAD_FADE * Math.max(1, HILL_FACTOR[settings.hills] * features.hillScale * 0.75) : PAD_FADE,
     props: [],
     propGrid: new Map(),
     checkpoints: [],
     animals: [],
+    patches: [],
+    cliffSide: 0,
   };
+  // Its own random numbers, so the fences are the same with or without a cliff.
+  if (xc && features.cliff) course.cliffSide = createRng(seed ^ 0x510e527f)() < 0.5 ? -1 : 1;
 
   const [gapMin, gapMax] = OBSTACLE_SPACING[settings.obstacles - 1];
-  const types = typesFor(kind);
+  const types = typesFor(kind).filter((t) => !features.noFences?.includes(t));
   let z = 80;
   let lastEnd = 0;
   while (z < length - 60) {
@@ -165,22 +219,61 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     z = (xc ? lastEnd : z) + range(rng, gapMin, gapMax);
   }
 
-  if (xc) addRouteChoices(course, createRng(seed ^ 0x6a09e667));
-  if (xc) course.checkpoints = placeCheckpoints(course);
-  course.props = generateProps(course);
-  course.propGrid = buildPropGrid(course.props);
   if (xc) {
-    course.animals = placeAnimals(course, XC_ANIMALS, createRng(seed ^ 0x3c6ef372));
+    addRouteChoices(course, createRng(seed ^ 0x6a09e667));
+    addRivers(course, features.rivers, createRng(seed ^ 0x9b05688c));
+    course.checkpoints = placeCheckpoints(course);
+    course.patches = placePatches(course, features.patches, createRng(seed ^ 0x1f83d9ab));
   }
+  course.props = generateProps(course, features.props);
+  course.propGrid = buildPropGrid(course.props);
+  if (xc) course.animals = placeAnimals(course, features.animals, createRng(seed ^ 0x3c6ef372));
   return course;
 }
 
-/** Animals on cross country: groups (packs, herds) per km. */
-export interface AnimalPlacement {
-  type: string;
-  perKm: number;
+/** Rivers right across the field, in the biggest gaps between fences. */
+function addRivers(course: Course, count: number, rng: Rng): void {
+  for (let n = 0; n < count; n++) {
+    const fences = course.obstacles;
+    let best = -1;
+    let bestGap = 0;
+    let prevEnd = 40;
+    for (let i = 0; i <= fences.length; i++) {
+      const start = i < fences.length ? fences[i].z - (OBSTACLES[fences[i].type].runUp ?? 0) : course.length - 90;
+      const gap = start - prevEnd;
+      if (gap > bestGap && prevEnd > 120) {
+        bestGap = gap;
+        best = prevEnd;
+      }
+      if (i < fences.length) prevEnd = Math.max(prevEnd, fences[i].z + fences[i].depth);
+    }
+    const depth = range(rng, 7, 10);
+    if (best < 0 || bestGap < depth + 50) return;
+    const z = best + (bestGap - depth) / 2 + range(rng, -5, 5);
+    const mid = z + depth / 2;
+    const cx = centerX(course, mid);
+    const river: Obstacle = { type: 'river', z, depth, height: 0, cx, width: course.halfWidth * 2 + 30, base: rawTerrainY(course, cx, mid) };
+    course.obstacles = [...fences.filter((f) => f.z < z), river, ...fences.filter((f) => f.z >= z)];
+  }
 }
-const XC_ANIMALS: AnimalPlacement[] = [{ type: 'wolf', perKm: 0.7 }];
+
+/** Ice and mud patches, kept off the fences and the start. */
+function placePatches(course: Course, list: PatchPlacement[], rng: Rng): Patch[] {
+  const out: Patch[] = [];
+  for (const p of list) {
+    const count = Math.round((p.perKm * course.length) / 1000);
+    for (let n = 0; n < count; n++) {
+      const z = range(rng, 60, course.length - 60);
+      const r = range(rng, p.radius[0], p.radius[1]);
+      const side = rng() < 0.5 ? -1 : 1;
+      const off = range(rng, p.near, Math.max(p.near, Math.min(p.far, course.halfWidth - r)));
+      const x = centerX(course, z) + side * off;
+      if (course.obstacles.some((o) => z + r > o.z - (OBSTACLES[o.type].runUp ?? 0) - 15 && z - r < o.z + o.depth + 10 && Math.abs(x - o.cx) < o.width / 2 + r + 4)) continue;
+      out.push({ type: p.type, x, z, r });
+    }
+  }
+  return out;
+}
 
 function placeAnimals(course: Course, list: AnimalPlacement[], rng: Rng): AnimalSpawn[] {
   const out: AnimalSpawn[] = [];
@@ -225,17 +318,20 @@ function addRouteChoices(course: Course, rng: Rng): void {
     if (o.z < 120 || o.z > course.length - 110 || rng() >= CHOICE_SHARE) continue;
     const z0 = o.z - (OBSTACLES[o.type].runUp ?? 0);
     const crowded = fences.some((f) => f !== o && f.z + f.depth > z0 - LONG_CLEAR && f.z - (OBSTACLES[f.type].runUp ?? 0) < o.z + o.depth + LONG_CLEAR);
-    if (crowded) continue;
+    const far = Math.min(LONG_OFFSET[1], course.halfWidth - 6);
+    const near = Math.min(LONG_OFFSET[0], far - 2);
+    if (crowded || near < 9) continue; // no room (or the field's too narrow for a way round)
     // Direct: the same fence, narrow (and taller where that makes sense).
     group++;
     o.group = group;
     o.option = 'direct';
     if (TALLER[o.type] !== undefined) o.height = TALLER[o.type];
     if (o.type !== 'pond') o.width = range(rng, 3.2, 4.2);
-    // Long: a small log well off to one side.
-    const side = rng() < 0.5 ? -1 : 1;
+    // Long: a small log well off to one side (never the cliff side).
+    const pickSide = rng() < 0.5 ? -1 : 1;
+    const side = course.cliffSide === pickSide ? -pickSide : pickSide;
     const lz = o.z + o.depth / 2 - 0.25;
-    const cx = centerX(course, lz) + side * range(rng, LONG_OFFSET[0], LONG_OFFSET[1]);
+    const cx = centerX(course, lz) + side * range(rng, near, far);
     out.push({ type: 'log', z: lz, depth: 0.5, height: 0.4, cx, width: range(rng, 5, 6), base: rawTerrainY(course, cx, lz + 0.25), group, option: 'long' });
   }
   course.obstacles = out;
@@ -263,8 +359,18 @@ function rawTerrainY(course: Course, x: number, z: number): number {
     const w = t[i];
     y += w.amp * Math.sin(w.kx * x + w.kz * z + w.phase);
   }
-  return y * smoothstep((z + 20) / 60);
+  y *= smoothstep((z + 20) / 60);
+  if (course.cliffSide !== 0) {
+    // Beyond the field edge on the cliff side the ground falls away.
+    const out = (x - centerX(course, z)) * course.cliffSide - course.halfWidth;
+    if (out > 0) y -= CLIFF_DROP * smoothstep(out / CLIFF_EDGE);
+  }
+  return y;
 }
+
+/** The cliff: this far down, over this distance past the field edge (m). */
+export const CLIFF_DROP = 30;
+const CLIFF_EDGE = 5;
 
 // Levelled pad around each fence: fully flat within PAD_FULL of its footprint,
 // blending back into the hills over PAD_FADE (course.padFade, longer on big hills).

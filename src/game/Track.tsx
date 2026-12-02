@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { centerX, terrainY, type Course } from '../sim/course';
 import type { QualitySettings } from './quality';
+import { PATCH_LOOKS } from './content/patches';
 import { tex } from './textures';
 
 const SAMPLE = 2; // metres between track samples
@@ -78,6 +79,7 @@ function rail(course: Course, off: number, y0: number, y1: number): THREE.Buffer
 }
 
 const TINT_A = new THREE.Color(0.86, 0.9, 0.8);
+const ROCK = new THREE.Color(1.4, 1.1, 1.3); // on the green grass texture: grey-brown
 const TINT_B = new THREE.Color(1.12, 1.1, 0.92);
 
 // Field columns (offsets from the route): fine near the lane, coarser further out. The lane's own
@@ -105,6 +107,8 @@ function terrainGeometry(course: Course): THREE.BufferGeometry {
       uvs.push(x / GRASS_TILE, z / GRASS_TILE);
       const patch = 0.5 + 0.25 * Math.sin(x * 0.045 + z * 0.031) + 0.2 * Math.sin(x * 0.13 - z * 0.09) + y * 0.03;
       c.copy(TINT_A).lerp(TINT_B, Math.min(1, Math.max(0, patch)));
+      // Bare rock down a cliff face.
+      if (course.cliffSide !== 0 && FIELD_OFFSETS[i] * course.cliffSide > course.halfWidth + 0.5) c.copy(ROCK);
       colors.push(c.r, c.g, c.b);
     }
     if (row > 0) {
@@ -180,6 +184,52 @@ function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: 
           <meshLambertMaterial color="#d62f2f" />
         </mesh>
       </group>
+    </group>
+  );
+}
+
+/** A disc that follows the ground, for an ice or mud patch. */
+function patchGeometry(course: Course, cx: number, cz: number, r: number): THREE.BufferGeometry {
+  const RINGS = 4;
+  const SEGS = 20;
+  const positions: number[] = [cx, terrainY(course, cx, cz) + 0.05, cz];
+  const indices: number[] = [];
+  for (let ring = 1; ring <= RINGS; ring++) {
+    const rr = (r * ring) / RINGS;
+    for (let k = 0; k < SEGS; k++) {
+      const a = (k / SEGS) * Math.PI * 2;
+      // A wobbly edge, so patches don't look like perfect circles.
+      const wob = ring === RINGS ? 1 + 0.12 * Math.sin(a * 3 + cx) + 0.08 * Math.sin(a * 5 + cz) : 1;
+      const x = cx + Math.cos(a) * rr * wob;
+      const z = cz + Math.sin(a) * rr * wob;
+      positions.push(x, terrainY(course, x, z) + 0.05, z);
+    }
+  }
+  const at = (ring: number, k: number) => (ring === 0 ? 0 : 1 + (ring - 1) * SEGS + (k % SEGS));
+  for (let k = 0; k < SEGS; k++) indices.push(0, at(1, k + 1), at(1, k));
+  for (let ring = 1; ring < RINGS; ring++) {
+    for (let k = 0; k < SEGS; k++) indices.push(at(ring, k), at(ring, k + 1), at(ring + 1, k), at(ring, k + 1), at(ring + 1, k + 1), at(ring + 1, k));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function Patches({ course }: { course: Course }) {
+  const geos = useMemo(() => course.patches.map((p) => ({ p, geo: patchGeometry(course, p.x, p.z, p.r) })), [course]);
+  return (
+    <group>
+      {geos.map(({ p, geo }, i) => {
+        const look = PATCH_LOOKS[p.type];
+        if (!look) return null;
+        return (
+          <mesh key={i} geometry={geo} receiveShadow>
+            <meshPhongMaterial color={look.colour} shininess={look.shininess} transparent opacity={look.opacity} depthWrite={false} />
+          </mesh>
+        );
+      })}
     </group>
   );
 }
@@ -301,7 +351,8 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
         strip(course, [{ off: -5, color: border, alpha: 0 }, { off: -4.5, color: border, alpha: 0.9 }, { off: -4, color: dark, alpha: 1 }], 0.04, GRASS_TILE),
         strip(course, [{ off: 4, color: dark, alpha: 1 }, { off: 4.5, color: border, alpha: 0.9 }, { off: 5, color: border, alpha: 0 }], 0.04, GRASS_TILE),
       ],
-      rails: [rail(course, edge, 0.95, 1.1), rail(course, edge, 0.5, 0.62), rail(course, -edge, 0.95, 1.1), rail(course, -edge, 0.5, 0.62)],
+      // Rails along both field edges, except a cliff edge.
+      rails: [1, -1].filter((side) => side !== course.cliffSide).flatMap((side) => [rail(course, side * edge, 0.95, 1.1), rail(course, side * edge, 0.5, 0.62)]),
     };
   }, [course, edge]);
   return (
@@ -322,9 +373,10 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
           <meshLambertMaterial map={tex('planks', 1, 0.3)} side={THREE.DoubleSide} />
         </mesh>
       ))}
-      <Posts course={course} off={edge} height={1.2} color="#8a6a4a" map={tex('bark')} shadows={sh} />
+      {course.cliffSide === 0 && <Posts course={course} off={edge} height={1.2} color="#8a6a4a" map={tex('bark')} shadows={sh} />}
       <StartFinish course={course} halfSpan={5} shadows={sh} />
       <Checkpoints course={course} shadows={sh} />
+      <Patches course={course} />
     </group>
   );
 }

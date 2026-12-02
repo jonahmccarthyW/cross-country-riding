@@ -48,6 +48,7 @@ export function Animals({ raceRef, quality }: { raceRef: RefObject<RaceState>; q
           templates.set(a.type, t);
         }
         const m = t.clone(true);
+        m.rotation.order = 'YXZ'; // pitch (rearing) about its own sideways axis
         g.add(m);
         d.models.push(m);
         d.legs.push([0, 1, 2, 3].map((i) => m.getObjectByName(`leg${i}`)).filter((l): l is THREE.Object3D => !!l));
