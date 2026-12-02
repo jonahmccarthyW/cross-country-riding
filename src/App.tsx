@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol';
-import { clampHorse, modifiersFor, type HorseChoice } from '../shared/horses';
+import { clampHorse, type HorseChoice } from '../shared/horses';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import { Scene } from './game/Scene';
 import { createHorseRig } from './game/Horse';
@@ -115,7 +115,7 @@ export function App() {
 
   const beginRace = (c: Course) => {
     setCourse(c);
-    raceRef.current = createRace(c, modifiersFor(horseRef.current.breed));
+    raceRef.current = createRace(c); // every breed rides the same: the choice is looks only
     Object.assign(inputRef.current, createInput());
     setCount(3);
     setMenuOpen(false);

@@ -35,16 +35,19 @@ forwards the game connection to the server.
   it into **Course number** to ride that same course again, or share it with a friend.
 - **Online:** enter your name and press Play online. The host picks the course settings and presses
   Play, and everyone races at the same time on the same course.
-- **Paces:** the horse starts standing still. Tap **Faster** and **Slower** to move one pace at a
-  time: halt, walk, trot, canter, gallop. It keeps that pace until you change it.
-- **Controls:** pace on your left thumb; steering and **Jump** on your right, so you can hold a pace
-  and jump together. On a keyboard: Up/W (or Shift) faster, Down/S slower, Left/Right or A/D to
-  steer, Space to jump. The slower the pace, the tighter the horse turns.
-- **Stamina:** galloping uses it up; cantering, trotting and walking bring it back (the slower,
-  the quicker). At 0% the horse is out of stamina and can only trot until it recovers to 30%.
+- **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
+  its pace until you change it.
+- **Controls:** on a phone, put your left thumb anywhere on the left of the screen and a stick
+  appears under it. Push it left or right to steer (further = sharper). Push it up for one pace
+  faster, down for one slower, and hold it there to keep changing. Let go and the horse keeps its
+  pace and goes straight. **Jump** is on your right thumb. On a keyboard: Up/W (or Shift) faster,
+  Down/S slower, Left/Right or A/D to steer, Space to jump.
+- **Stamina:** only galloping uses it (more uphill), and slowly: a full gallop lasts about half a
+  minute. You can canter all the way round. Cantering, trotting and walking bring it back (the
+  slower, the quicker). At 0% the horse can only trot until it recovers to 30%.
 - **Fences are solid:** you can't run through one. Come to a fence too slowly (slower than a
-  canter), or don't jump in time, and the horse refuses: it stops, +4 s. Turn away, build up
-  speed and come again.
+  canter), or don't jump in time, and the horse refuses: it stops (+4 s), then circles back by
+  itself and brings you round to the fence again at a canter. Then it's yours: jump!
 - **Penalties:** a refusal adds 4 s and so does knocking a fence (jumping too low). Missing a
   cross-country fence (passing outside its flags) adds 20 s. The fastest total time wins.
 

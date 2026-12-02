@@ -130,17 +130,17 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
     if (hud.status) {
       let status = '';
       if (race.time - race.lastMissTime < 1.5) status = `MISSED FENCE! +${PENALTY_MISSED} s`;
-      else if (race.time - race.lastRefusalTime < 2) status = `REFUSED! +${PENALTY_REFUSAL} s: COME AGAIN FASTER`;
+      else if (race.circle) status = race.time - race.lastRefusalTime < 6 ? `REFUSED! +${PENALTY_REFUSAL} s: CIRCLING BACK` : 'TOO SLOW: CIRCLING BACK';
       else if (race.inDitch) status = `IN THE DITCH! +${PENALTY_PER_HIT} s`;
       else if (race.stumble > 0) status = `HIT! +${PENALTY_PER_HIT} s`;
       else if (race.blown) status = 'OUT OF STAMINA: RECOVERING';
       else if (race.stamina < 30 && race.gait === 'gallop') status = 'STAMINA LOW: SLOW DOWN';
-      else if (race.time < 4 && race.pace === 0) status = 'TAP FASTER TO GO';
+      else if (race.time < 4 && race.pace === 0) status = 'PUSH THE STICK UP TO GO';
       else if (race.scraping) status = race.course.kind === 'xc' ? 'FIELD EDGE' : 'RAIL';
       else if (race.inWater) status = 'SPLASH';
       hud.status.textContent = status;
     }
-    if (hud.wrongWay) hud.wrongWay.classList.toggle('show', running && !race.finished && isWrongWay(race));
+    if (hud.wrongWay) hud.wrongWay.classList.toggle('show', running && !race.finished && !race.circle && isWrongWay(race));
     if (hud.gap) {
       const gap = session ? liveGap(session, race.time, race.penalty) : null;
       if (!gap) hud.gap.textContent = '';

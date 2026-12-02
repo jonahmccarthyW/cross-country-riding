@@ -1,7 +1,7 @@
-// Lobby horse picker: breed (build + stats), coat colour and a turning 3D preview.
+// Lobby horse picker: breed (looks only, every horse rides the same), coat colour and a turning 3D preview.
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { BREEDS, breedOf, COATS, STAT_LABELS, type BreedStats, type HorseChoice } from '../../shared/horses';
+import { BREEDS, breedOf, COATS, type HorseChoice } from '../../shared/horses';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from '../game/Horse';
 
 const PREVIEW_SPEED = 9; // canter on the spot
@@ -32,8 +32,6 @@ function HorsePreview({ horse }: { horse: HorseChoice }) {
   );
 }
 
-const STAT_KEYS = Object.keys(STAT_LABELS) as (keyof BreedStats)[];
-
 export function HorsePicker({ horse, onChange }: { horse: HorseChoice; onChange: (h: HorseChoice) => void }) {
   const breed = breedOf(horse.breed);
   return (
@@ -52,18 +50,6 @@ export function HorsePicker({ horse, onChange }: { horse: HorseChoice; onChange:
         ))}
       </div>
       <p className="breed-blurb">{breed.blurb}</p>
-      <div className="stats">
-        {STAT_KEYS.map((k) => (
-          <div key={k} className="stat">
-            <span className="stat-name">{STAT_LABELS[k]}</span>
-            <span className="stat-pips">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <span key={n} className={n <= breed.stats[k] ? 'pip on' : 'pip'} />
-              ))}
-            </span>
-          </div>
-        ))}
-      </div>
       <div className="coats">
         {COATS.map((c) => (
           <button

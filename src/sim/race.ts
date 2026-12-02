@@ -17,12 +17,12 @@ import { NO_MODIFIERS, type HorseModifiers } from '../../shared/horses';
 
 export const STEP = 1 / 60;
 
-/** Paces, slowest first. The rider taps faster / slower to move one pace at a time. */
+/** Paces, slowest first. The rider moves one pace at a time (joystick up / down, or keys). */
 export const GAITS = ['halt', 'walk', 'trot', 'canter', 'gallop'] as const;
 export type Gait = (typeof GAITS)[number];
 export const SPEED: Record<Gait, number> = { halt: 0, walk: 2, trot: 4.5, canter: 11, gallop: 16 };
 /** Stamina per second at each pace (negative = drain). */
-const STAMINA_RATE: Record<Gait, number> = { halt: 20, walk: 15, trot: 10, canter: 3, gallop: -12 };
+const STAMINA_RATE: Record<Gait, number> = { halt: 20, walk: 15, trot: 10, canter: 3, gallop: -3 };
 /** Fastest pace a blown or stumbling horse can go. */
 const TIRED_PACE = GAITS.indexOf('trot');
 
@@ -42,10 +42,16 @@ const STUMBLE_TIME = 0.8; // s: no jumping, pace held to trot
 export const PENALTY_REFUSAL = 4; // seconds per refusal
 /** Slower than this at a fence and the horse refuses it (m/s; trot is 4.5, canter 11). */
 export const REFUSE_SPEED = 7;
-const REFUSE_TIME = 1; // s the horse stands after a refusal
+const REFUSE_TIME = 0.6; // s the horse stands after a refusal, before circling back
+// After a refusal the horse circles back by itself: turns away, goes back CIRCLE_BACK metres from the
+// fence, turns again and comes back at it straight, at a canter. Then the rider has it again.
+const CIRCLE_TURN = 3; // rad/s
+const CIRCLE_SPEED = 8; // m/s: a steady canter, so the loop fits between steeplechase rails
+const CIRCLE_BACK = 14;
+const CANTER = GAITS.indexOf('canter');
 /** A jump asked for this close in front of a fence (m) counts as jumping that fence. */
 const TAKEOFF_REACH = 4;
-/** Slower than this (m/s) the horse just stops at a fence, without a refusal: it was never really trying. */
+/** Slower than this (m/s) at a fence the horse stops and circles back without a penalty: it was never really trying. */
 const NUDGE_SPEED = 2.5;
 const WATER_SPEED = 7;
 const POND_SPEED = 6;
@@ -59,7 +65,7 @@ const STEP_UP = 0.35; // a sudden rise bigger than this is a step you must jump
 const DROP_OFF = 0.3; // a sudden fall bigger than this sends the horse airborne
 // Hills: uphill slows the horse and costs stamina
 const SLOPE_SPEED = 1.5; // target speed × (1 − SLOPE_SPEED × slope)
-const SLOPE_DRAIN = 40; // extra stamina/s per unit of uphill slope at full gallop
+const SLOPE_DRAIN = 20; // extra stamina/s per unit of uphill slope, galloping only (you can canter all day)
 
 // Hit parts per obstacle (bitmask), so a pond can be hit going in and coming out.
 const PART_FENCE = 1;
@@ -68,6 +74,8 @@ const PART_GROUND = 2;
 export interface RaceInput {
   left: boolean;
   right: boolean;
+  /** Joystick steering, −1 (full left) to 1 (full right); added to left / right. */
+  steer: number;
   /** Set true on a FASTER tap (one pace up); the sim clears it. */
   faster: boolean;
   /** Set true on a SLOWER tap (one pace down); the sim clears it. */
@@ -77,7 +85,18 @@ export interface RaceInput {
 }
 
 export function createInput(): RaceInput {
-  return { left: false, right: false, faster: false, slower: false, jump: false };
+  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false };
+}
+
+export interface Circle {
+  /** 1 = turning left, −1 = right. */
+  dir: number;
+  /** 0: turn away, 1: go back, 2: turn back toward the fence. */
+  phase: 0 | 1 | 2;
+  /** Turn back once the horse is this far along the course (z). */
+  turnAt: number;
+  /** x of the line the horse comes back to the fence on. */
+  lineX: number;
 }
 
 export interface RaceState {
@@ -121,7 +140,10 @@ export interface RaceState {
   stumble: number;
   /** Seconds left standing after a refusal. */
   refusal: number;
+  /** Time of the last refusal that cost a penalty. */
   lastRefusalTime: number;
+  /** Circling back after a refusal (the horse steers itself), or null. */
+  circle: Circle | null;
   finished: boolean;
   finishTime: number | null;
 }
@@ -158,6 +180,7 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     stumble: 0,
     refusal: 0,
     lastRefusalTime: -Infinity,
+    circle: null,
     finished: false,
     finishTime: null,
   };
@@ -226,13 +249,59 @@ function fenceAhead(s: RaceState, reach: number): number {
   return -1;
 }
 
-/** The horse stops dead in front of a fence: a penalty, and it stands for a moment. */
-function refuse(s: RaceState): void {
+/**
+ * The horse stops in front of fence i, stands a moment, then circles back to come at it again.
+ * It loops toward the middle of the course, so it has room to turn.
+ */
+function refuse(s: RaceState, i: number, penalty: boolean): void {
   s.speed = 0;
-  s.pace = 0;
   s.refusal = REFUSE_TIME;
-  s.lastRefusalTime = s.time;
-  s.penalty += PENALTY_REFUSAL;
+  s.jumpBuffer = 0;
+  if (penalty) {
+    s.lastRefusalTime = s.time;
+    s.penalty += PENALTY_REFUSAL;
+  }
+  const course = s.course;
+  const o = course.obstacles[i];
+  // Facing +z, turning left (heading up) swings the horse toward +x. Loop toward the middle.
+  const mid = centerX(course, o.z);
+  const dir = s.x > mid ? -1 : 1;
+  // Come back on the same line, moved in if needed so the whole loop fits inside the rails / field.
+  const half = course.halfWidth - HORSE_HALF_WIDTH - 0.2;
+  const loop = (2 * CIRCLE_SPEED) / CIRCLE_TURN;
+  const lo = mid - half + (dir < 0 ? loop : 0);
+  const hi = mid + half - (dir > 0 ? loop : 0);
+  const lineX = Math.min(Math.max(s.x, Math.min(lo, hi)), Math.max(lo, hi));
+  s.circle = { dir, phase: 0, turnAt: o.z - CIRCLE_BACK, lineX };
+}
+
+/** Turn the horse toward `target` in direction `dir` (never the short way back). True once it's there. */
+function turnTo(s: RaceState, target: number, dir: number, dt: number): boolean {
+  let left = wrapAngle(target - s.heading) * dir; // how far to go in direction dir, −π..π
+  if (left < -0.01) left += Math.PI * 2;
+  const stepAngle = CIRCLE_TURN * dt;
+  if (left <= stepAngle) {
+    s.heading = target;
+    return true;
+  }
+  s.heading = wrapAngle(s.heading + dir * stepAngle);
+  return false;
+}
+
+/** Circling back after a refusal: steer the horse round; hand it back at a canter, straight at the fence. */
+function steerCircle(s: RaceState, c: Circle, dt: number): void {
+  if (s.refusal > 0) return; // still standing
+  if (c.phase === 0) {
+    if (turnTo(s, Math.PI, c.dir, dt)) c.phase = 1;
+  } else if (c.phase === 1) {
+    // Going back: line up so the turn back (radius speed / turn rate) ends on lineX.
+    const target = c.lineX + (c.dir * 2 * s.speed) / CIRCLE_TURN;
+    s.heading = Math.PI - Math.max(-0.5, Math.min(0.5, 0.5 * (target - s.x)));
+    if (s.z <= c.turnAt) c.phase = 2;
+  } else if (turnTo(s, 0, c.dir, dt)) {
+    s.circle = null;
+    s.pace = Math.max(s.pace, CANTER);
+  }
 }
 
 export function step(s: RaceState, input: RaceInput, dt = STEP): void {
@@ -241,11 +310,15 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   const course = s.course;
   const mods = s.mods;
 
-  // Pace: one step per tap; a blown or stumbling horse is held to trot, and stands after a refusal.
-  if (input.faster) s.pace = Math.min(GAITS.length - 1, s.pace + 1);
-  if (input.slower) s.pace = Math.max(0, s.pace - 1);
+  // Pace: one step per input; a blown or stumbling horse is held to trot. After a refusal the horse
+  // stands, then canters round by itself (the rider's pace, steering and jump wait till it's done).
+  const circling = s.circle !== null;
+  if (!circling) {
+    if (input.faster) s.pace = Math.min(GAITS.length - 1, s.pace + 1);
+    if (input.slower) s.pace = Math.max(0, s.pace - 1);
+  }
   input.faster = input.slower = false;
-  let paceNow = s.pace;
+  let paceNow = circling ? CANTER : s.pace;
   if (s.blown || s.stumble > 0) paceNow = Math.min(paceNow, TIRED_PACE);
   if (s.refusal > 0) paceNow = 0;
   const gait = GAITS[paceNow];
@@ -256,7 +329,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   // Stamina (uphill costs extra)
   const rate = STAMINA_RATE[gait];
   s.stamina += (rate < 0 ? rate * mods.drain : rate) * dt;
-  if (s.grounded && s.slope > 0) s.stamina -= SLOPE_DRAIN * mods.drain * s.slope * (s.speed / (SPEED.gallop * mods.speed)) * dt;
+  if (gait === 'gallop' && s.grounded && s.slope > 0) s.stamina -= SLOPE_DRAIN * mods.drain * s.slope * (s.speed / (SPEED.gallop * mods.speed)) * dt;
   if (s.stamina <= 0) {
     s.stamina = 0;
     s.blown = true;
@@ -266,19 +339,21 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
 
   // Speed toward gait target (slower uphill, quicker downhill)
   let target: number = SPEED[gait] * mods.speed;
+  if (s.circle) target = Math.min(target, CIRCLE_SPEED * mods.speed);
   if (s.grounded) target *= Math.min(1.2, Math.max(0.65, 1 - SLOPE_SPEED * s.slope));
   if (s.speed < target) s.speed = Math.min(target, s.speed + ACCEL * mods.agility * dt);
   else s.speed = Math.max(target, s.speed - DECEL * dt);
 
   // Steering: tighter at slow paces
   const turn = TURN_RATE * mods.agility * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter));
-  if (input.left) s.heading += turn * dt;
-  if (input.right) s.heading -= turn * dt;
+  const steer = Math.max(-1, Math.min(1, input.steer + (input.right ? 1 : 0) - (input.left ? 1 : 0)));
+  if (s.circle) steerCircle(s, s.circle, dt);
+  else s.heading -= turn * steer * dt;
   s.heading = wrapAngle(s.heading);
 
   // Jump
   if (input.jump) {
-    s.jumpBuffer = JUMP_BUFFER;
+    if (!s.circle) s.jumpBuffer = JUMP_BUFFER;
     input.jump = false;
   }
   if (s.jumpBuffer > 0) {
@@ -286,8 +361,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
       // Asked to jump a fence too slowly: the horse refuses (it stops in front of the fence).
       const ahead = s.speed < REFUSE_SPEED ? fenceAhead(s, TAKEOFF_REACH) : -1;
       if (ahead >= 0) {
-        s.jumpBuffer = 0;
-        if (s.speed > NUDGE_SPEED) refuse(s); // standing or walking: it just doesn't jump
+        refuse(s, ahead, s.speed > NUDGE_SPEED);
       } else {
         s.vy = JUMP_VY * mods.jump;
         s.grounded = false;
@@ -314,8 +388,8 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
       s.x = prevX;
       s.z = prevZ;
       const o = course.obstacles[blocked];
-      if (prevZ + fz < o.z && Math.cos(s.heading) > 0 && s.speed > NUDGE_SPEED) refuse(s);
-      else s.speed = 0; // walked up to it, or into its side or end
+      if (prevZ + fz < o.z && Math.cos(s.heading) > 0 && !s.circle) refuse(s, blocked, s.speed > NUDGE_SPEED);
+      else s.speed = 0; // into its side or end
     }
   }
 
