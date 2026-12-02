@@ -2,7 +2,8 @@ import type { PointerEvent } from 'react';
 import type { RaceInput } from '../sim/race';
 import { useKeyboard } from './useKeyboard';
 
-type HoldKey = 'left' | 'right' | 'gallop' | 'ease';
+type HoldKey = 'left' | 'right';
+type TapKey = 'faster' | 'slower' | 'jump';
 
 function HoldButton({ input, k, label, className }: { input: RaceInput; k: HoldKey; label: string; className: string }) {
   const down = (e: PointerEvent<HTMLButtonElement>) => {
@@ -21,26 +22,34 @@ function HoldButton({ input, k, label, className }: { input: RaceInput; k: HoldK
   );
 }
 
-export function Controls({ input }: { input: RaceInput }) {
-  useKeyboard(input);
-  const jump = (e: PointerEvent<HTMLButtonElement>) => {
+/** One action per press (the sim clears the flag). */
+function TapButton({ input, k, label, className }: { input: RaceInput; k: TapKey; label: string; className: string }) {
+  const down = (e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
-    input.jump = true;
+    input[k] = true;
   };
   return (
+    <button className={`ctl ${className}`} onPointerDown={down}>
+      {label}
+    </button>
+  );
+}
+
+/** Left thumb: pace (faster / slower). Right thumb: steering and jump, so you can keep a pace and jump at once. */
+export function Controls({ input }: { input: RaceInput }) {
+  useKeyboard(input);
+  return (
     <div className="controls" onContextMenu={(e) => e.preventDefault()}>
-      <div className="controls-left">
-        <HoldButton input={input} k="left" label="◀" className="ctl-steer" />
-        <HoldButton input={input} k="right" label="▶" className="ctl-steer" />
+      <div className="controls-pace">
+        <TapButton input={input} k="faster" label="▲ FASTER" className="ctl-pace" />
+        <TapButton input={input} k="slower" label="▼ SLOWER" className="ctl-pace" />
       </div>
       <div className="controls-right">
-        <div className="controls-pace">
-          <HoldButton input={input} k="gallop" label="GALLOP" className="ctl-gallop" />
-          <HoldButton input={input} k="ease" label="EASE" className="ctl-ease" />
+        <TapButton input={input} k="jump" label="JUMP" className="ctl-jump" />
+        <div className="controls-steer">
+          <HoldButton input={input} k="left" label="◀" className="ctl-steer" />
+          <HoldButton input={input} k="right" label="▶" className="ctl-steer" />
         </div>
-        <button className="ctl ctl-jump" onPointerDown={jump}>
-          JUMP
-        </button>
       </div>
     </div>
   );

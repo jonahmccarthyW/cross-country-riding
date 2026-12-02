@@ -31,15 +31,22 @@ forwards the game connection to the server.
 ## How to play
 
 - **Solo:** press Solo, pick your horse and the course (type, length, obstacles, curves, hills),
-  then Start.
+  then Start. Each Start makes a new random course. Its course number shows on the results: type
+  it into **Course number** to ride that same course again, or share it with a friend.
 - **Online:** enter your name and press Play online. The host picks the course settings and presses
   Play, and everyone races at the same time on the same course.
-- **Controls:** steer with the arrows, Gallop and Ease set the pace, Jump jumps. On a keyboard, use
-  the arrow keys or WASD, Shift to gallop and Space to jump.
-- **Stamina:** galloping uses it up and cantering or easing off brings it back. At 0% the horse is
-  out of stamina and can only go slowly until it recovers to 30%.
-- **Penalties:** hitting a fence adds 4 s. Missing a cross-country fence (passing outside its
-  flags) adds 20 s. The fastest total time wins.
+- **Paces:** the horse starts standing still. Tap **Faster** and **Slower** to move one pace at a
+  time: halt, walk, trot, canter, gallop. It keeps that pace until you change it.
+- **Controls:** pace on your left thumb; steering and **Jump** on your right, so you can hold a pace
+  and jump together. On a keyboard: Up/W (or Shift) faster, Down/S slower, Left/Right or A/D to
+  steer, Space to jump. The slower the pace, the tighter the horse turns.
+- **Stamina:** galloping uses it up; cantering, trotting and walking bring it back (the slower,
+  the quicker). At 0% the horse is out of stamina and can only trot until it recovers to 30%.
+- **Fences are solid:** you can't run through one. Come to a fence too slowly (slower than a
+  canter), or don't jump in time, and the horse refuses: it stops, +4 s. Turn away, build up
+  speed and come again.
+- **Penalties:** a refusal adds 4 s and so does knocking a fence (jumping too low). Missing a
+  cross-country fence (passing outside its flags) adds 20 s. The fastest total time wins.
 
 ## Play online (Cloudflare Tunnel)
 

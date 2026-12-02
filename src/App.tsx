@@ -16,6 +16,20 @@ import { Countdown, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, 
 type Phase = 'menu' | 'soloSetup' | 'lobby' | 'countdown' | 'racing' | 'finished';
 
 const HORSE_KEY = 'steeplechase.horse';
+/** Solo course numbers are kept short so they're easy to share and type. */
+const MAX_SOLO_SEED = 999_999;
+
+function randomSeed(): number {
+  return 1 + Math.floor(Math.random() * MAX_SOLO_SEED);
+}
+
+/** A typed course number, or null if blank or not a whole number. */
+function parseSeed(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{1,10}$/.test(t)) return null;
+  const n = Number(t);
+  return n <= 2 ** 31 ? n : null;
+}
 // The server ignores changes sent faster than it allows, so quick taps and slider drags are sent at
 // most this often, always ending on the final value.
 const SETTINGS_SEND_MS = 100;
@@ -96,6 +110,8 @@ export function App() {
   // Solo
   const [solo, setSolo] = useState<{ time: number; penalty: number } | null>(null);
   const [soloSettings, setSoloSettings] = useState<CourseSettings>(DEFAULT_SETTINGS);
+  /** Course number typed in the solo setup; blank = a new random course each Start. */
+  const [soloSeedText, setSoloSeedText] = useState('');
 
   const beginRace = (c: Course) => {
     setCourse(c);
@@ -211,10 +227,17 @@ export function App() {
     setPhase('menu');
   };
 
-  const playSolo = () => {
+  /** Solo race on course `seed`. */
+  const playSolo = (seed: number) => {
     clearSession();
     setSolo(null);
-    beginRace(generateCourse(DEFAULT_SEED, soloSettings));
+    beginRace(generateCourse(seed, soloSettings));
+  };
+  const startSolo = () => playSolo(parseSeed(soloSeedText) ?? randomSeed());
+  const replaySolo = () => playSolo(course.seed);
+  const newSoloCourse = () => {
+    setSoloSeedText('');
+    playSolo(randomSeed());
   };
 
   const onFinish = (time: number, penalty: number) => {
@@ -296,7 +319,7 @@ export function App() {
           // The server refuses a cancel during the 3-2-1, so the button appears at GO.
           isHost={isHost && phase === 'racing'}
           onResume={() => setMenuOpen(false)}
-          onRestart={playSolo}
+          onRestart={replaySolo}
           onQuit={session ? withdraw : () => setPhase('menu')}
           onCancelAll={() => connRef.current?.send({ t: 'cancel' })}
           vote={lobby.vote}
@@ -322,7 +345,9 @@ export function App() {
           onSettings={setSoloSettings}
           horse={horse}
           onHorse={changeHorse}
-          onStart={playSolo}
+          seedText={soloSeedText}
+          onSeedText={setSoloSeedText}
+          onStart={startSolo}
           onBack={() => setPhase('menu')}
         />
       )}
@@ -343,9 +368,16 @@ export function App() {
           onLeave={leaveLobby}
         />
       )}
-      {phase === 'finished' && session && <Results rows={results} myId={myIdRef.current} onLobby={backToLobby} />}
+      {phase === 'finished' && session && <Results rows={results} myId={myIdRef.current} seed={course.seed} onLobby={backToLobby} />}
       {phase === 'finished' && !session && solo && (
-        <SoloResult time={solo.time} penalty={solo.penalty} onAgain={playSolo} onMenu={() => setPhase('menu')} />
+        <SoloResult
+          time={solo.time}
+          penalty={solo.penalty}
+          seed={course.seed}
+          onAgain={replaySolo}
+          onNewCourse={newSoloCourse}
+          onMenu={() => setPhase('menu')}
+        />
       )}
     </div>
   );

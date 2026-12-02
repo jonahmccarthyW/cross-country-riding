@@ -2,7 +2,7 @@
 // server (runtime code, no imports, erasable TypeScript only).
 
 export type BreedId = 'tbx' | 'ish' | 'warmblood' | 'angloarab' | 'connemara' | 'welshd' | 'welshmtn';
-export type CoatId = 'bay' | 'darkbay' | 'chestnut' | 'grey' | 'black' | 'palomino';
+export type CoatId = 'bay' | 'darkbay' | 'chestnut' | 'grey' | 'black' | 'palomino' | 'pink';
 
 export interface HorseChoice {
   breed: BreedId;
@@ -122,6 +122,7 @@ export const COATS: Coat[] = [
   { id: 'grey', name: 'Grey', body: '#c9c7c2', points: '#eeede9', legs: '#8f8c86' },
   { id: 'black', name: 'Black', body: '#1f1b19', points: '#0d0b0a', legs: '#0d0b0a' },
   { id: 'palomino', name: 'Palomino', body: '#d6a85a', points: '#f4ead0', legs: '#c9994c' },
+  { id: 'pink', name: 'Pink', body: '#e88bb4', points: '#f7d3e4', legs: '#d9779f' },
 ];
 
 export const DEFAULT_HORSE: HorseChoice = { breed: 'tbx', coat: 'bay' };

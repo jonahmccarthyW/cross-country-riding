@@ -1,32 +1,38 @@
 import { useEffect } from 'react';
 import type { RaceInput } from '../sim/race';
 
-type HoldKey = 'left' | 'right' | 'gallop' | 'ease';
+type HoldKey = 'left' | 'right';
+type TapKey = 'faster' | 'slower' | 'jump';
 
 const HOLD_KEYS: Record<string, HoldKey> = {
   ArrowLeft: 'left',
   KeyA: 'left',
   ArrowRight: 'right',
   KeyD: 'right',
-  ArrowUp: 'gallop',
-  KeyW: 'gallop',
-  ShiftLeft: 'gallop',
-  ShiftRight: 'gallop',
-  ArrowDown: 'ease',
-  KeyS: 'ease',
 };
 
-/** Keyboard controls: arrows/WASD to steer and set pace, Shift to gallop, Space to jump. */
+const TAP_KEYS: Record<string, TapKey> = {
+  ArrowUp: 'faster',
+  KeyW: 'faster',
+  ShiftLeft: 'faster',
+  ShiftRight: 'faster',
+  ArrowDown: 'slower',
+  KeyS: 'slower',
+  Space: 'jump',
+};
+
+/** Keyboard controls: left/right (or A/D) steer, up/down (or W/S) change pace one step per press, Space jumps. */
 export function useKeyboard(input: RaceInput): void {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const k = HOLD_KEYS[e.code];
-      if (k) {
+      const hold = HOLD_KEYS[e.code];
+      const tap = TAP_KEYS[e.code];
+      if (hold) {
         e.preventDefault();
-        input[k] = true;
-      } else if (e.code === 'Space') {
+        input[hold] = true;
+      } else if (tap) {
         e.preventDefault();
-        if (!e.repeat) input.jump = true;
+        if (!e.repeat) input[tap] = true;
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -34,7 +40,7 @@ export function useKeyboard(input: RaceInput): void {
       if (k) input[k] = false;
     };
     const release = () => {
-      input.left = input.right = input.gallop = input.ease = false;
+      input.left = input.right = false;
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);

@@ -115,6 +115,9 @@ export function SoloSetup(props: {
   onSettings: (s: CourseSettings) => void;
   horse: HorseChoice;
   onHorse: (h: HorseChoice) => void;
+  /** Course number: blank for a random course. */
+  seedText: string;
+  onSeedText: (text: string) => void;
   onStart: () => void;
   onBack: () => void;
 }) {
@@ -123,7 +126,20 @@ export function SoloSetup(props: {
       <h1>Solo</h1>
       <div className="lobby-body">
         <HorsePicker horse={props.horse} onChange={props.onHorse} />
-        <SettingsPanel settings={props.settings} editable onChange={props.onSettings} />
+        <div className="settings-column">
+          <SettingsPanel settings={props.settings} editable onChange={props.onSettings} />
+          <label className="setting seed-setting">
+            <span className="setting-name">Course number</span>
+            <input
+              className="seed-input"
+              inputMode="numeric"
+              placeholder="Random"
+              maxLength={10}
+              value={props.seedText}
+              onChange={(e) => props.onSeedText(e.target.value.replace(/\D/g, ''))}
+            />
+          </label>
+        </div>
       </div>
       <button className="big" onClick={props.onStart}>
         Start
@@ -267,11 +283,12 @@ export function rankResults(rows: ResultRow[]): ResultRow[] {
   });
 }
 
-export function Results(props: { rows: ResultRow[]; myId: number | null; onLobby: () => void }) {
+export function Results(props: { rows: ResultRow[]; myId: number | null; seed: number; onLobby: () => void }) {
   const rows = rankResults(props.rows);
   return (
     <div className="overlay">
       <h1>Results</h1>
+      <p className="course-number">Course #{props.seed}</p>
       <table className="results">
         <thead>
           <tr>
@@ -301,14 +318,25 @@ export function Results(props: { rows: ResultRow[]; myId: number | null; onLobby
   );
 }
 
-export function SoloResult(props: { time: number; penalty: number; onAgain: () => void; onMenu: () => void }) {
+export function SoloResult(props: {
+  time: number;
+  penalty: number;
+  seed: number;
+  onAgain: () => void;
+  onNewCourse: () => void;
+  onMenu: () => void;
+}) {
   return (
     <div className="overlay">
       <h1>Finished</h1>
       <p className="result-time">{formatTime(props.time + props.penalty)}</p>
       <p>{props.penalty === 0 ? 'Clear round!' : `${formatTime(props.time)} + ${props.penalty} s penalty`}</p>
+      <p className="course-number">Course #{props.seed}</p>
       <button className="big" onClick={props.onAgain}>
-        Race again
+        Same course again
+      </button>
+      <button className="secondary" onClick={props.onNewCourse}>
+        New course
       </button>
       <button className="secondary" onClick={props.onMenu}>
         Menu

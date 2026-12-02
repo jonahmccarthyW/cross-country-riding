@@ -132,16 +132,18 @@ body,
   pointer-events: none;
 }
 
-.controls-left,
 .controls-right,
-.controls-pace {
+.controls-pace,
+.controls-steer {
   display: flex;
   gap: 10px;
-  align-items: flex-end;
 }
 
-.controls-pace {
+/* Pace on the left thumb; jump above the steering arrows on the right thumb */
+.controls-pace,
+.controls-right {
   flex-direction: column;
+  align-items: center;
 }
 
 .ctl {
@@ -166,15 +168,14 @@ body,
   font-size: 28px;
 }
 
-.ctl-gallop,
-.ctl-ease {
-  width: 96px;
-  height: 48px;
+.ctl-pace {
+  width: 112px;
+  height: 64px;
 }
 
 .ctl-jump {
   width: 96px;
-  height: 106px;
+  height: 96px;
   border-radius: 50%;
   background: rgba(214, 47, 47, 0.55);
 }
@@ -654,4 +655,34 @@ button:disabled {
   height: 10px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* Solo: course number under the settings; shown on results so a course can be replayed or shared */
+.settings-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.seed-setting {
+  align-items: center;
+}
+
+.seed-input {
+  width: 120px;
+  justify-self: end;
+  padding: 6px 10px;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 16px;
+  text-align: right;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.course-number {
+  margin: 0;
+  font-size: 14px;
+  opacity: 0.8;
 }

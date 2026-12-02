@@ -17,16 +17,20 @@ import { NO_MODIFIERS, type HorseModifiers } from '../../shared/horses';
 
 export const STEP = 1 / 60;
 
-export const SPEED = { collected: 7, canter: 11, gallop: 16 } as const;
-export type Gait = keyof typeof SPEED;
+/** Paces, slowest first. The rider taps faster / slower to move one pace at a time. */
+export const GAITS = ['halt', 'walk', 'trot', 'canter', 'gallop'] as const;
+export type Gait = (typeof GAITS)[number];
+export const SPEED: Record<Gait, number> = { halt: 0, walk: 2, trot: 4.5, canter: 11, gallop: 16 };
+/** Stamina per second at each pace (negative = drain). */
+const STAMINA_RATE: Record<Gait, number> = { halt: 20, walk: 15, trot: 10, canter: 3, gallop: -12 };
+/** Fastest pace a blown or stumbling horse can go. */
+const TIRED_PACE = GAITS.indexOf('trot');
 
 const ACCEL = 6;
 const DECEL = 10;
-const TURN_RATE = 1.4; // rad/s; no limit, the horse can turn right round
+const TURN_RATE = 1.4; // rad/s at canter and gallop; no limit, the horse can turn right round
+const SLOW_TURN_BONUS = 1; // up to +100% turn rate when standing still, so slow paces turn tighter
 const STAMINA_MAX = 100;
-const GALLOP_DRAIN = 12;
-const CANTER_REGEN = 3;
-const COLLECTED_REGEN = 15;
 const BLOWN_RECOVER = 30;
 const JUMP_VY = 5.5;
 const GRAVITY = 15;
@@ -34,12 +38,22 @@ const JUMP_BUFFER = 0.12; // s a jump tap is remembered while airborne
 const HIT_SPEED_FACTOR = 0.45;
 export const PENALTY_PER_HIT = 4; // seconds added to the final time per fence hit
 export const PENALTY_MISSED = 20; // seconds for running past a fence outside its flags
-const STUMBLE_TIME = 0.8; // s: no jumping, pace held to collected
+const STUMBLE_TIME = 0.8; // s: no jumping, pace held to trot
+export const PENALTY_REFUSAL = 4; // seconds per refusal
+/** Slower than this at a fence and the horse refuses it (m/s; trot is 4.5, canter 11). */
+export const REFUSE_SPEED = 7;
+const REFUSE_TIME = 1; // s the horse stands after a refusal
+/** A jump asked for this close in front of a fence (m) counts as jumping that fence. */
+const TAKEOFF_REACH = 4;
+/** Slower than this (m/s) the horse just stops at a fence, without a refusal: it was never really trying. */
+const NUDGE_SPEED = 2.5;
 const WATER_SPEED = 7;
 const POND_SPEED = 6;
 const DITCH_SPEED = 4;
 const RAIL_SPEED = 6;
 const HORSE_HALF_WIDTH = 0.4;
+/** Chest distance in front of the horse's middle (m): where it meets a fence it doesn't jump. */
+const CHEST = 1;
 // Ground following
 const STEP_UP = 0.35; // a sudden rise bigger than this is a step you must jump
 const DROP_OFF = 0.3; // a sudden fall bigger than this sends the horse airborne
@@ -54,14 +68,16 @@ const PART_GROUND = 2;
 export interface RaceInput {
   left: boolean;
   right: boolean;
-  gallop: boolean;
-  ease: boolean;
+  /** Set true on a FASTER tap (one pace up); the sim clears it. */
+  faster: boolean;
+  /** Set true on a SLOWER tap (one pace down); the sim clears it. */
+  slower: boolean;
   /** Set true on a JUMP tap; the sim clears it. */
   jump: boolean;
 }
 
 export function createInput(): RaceInput {
-  return { left: false, right: false, gallop: false, ease: false, jump: false };
+  return { left: false, right: false, faster: false, slower: false, jump: false };
 }
 
 export interface RaceState {
@@ -82,6 +98,9 @@ export interface RaceState {
   speed: number;
   stamina: number;
   blown: boolean;
+  /** Pace the rider has asked for (index into GAITS). */
+  pace: number;
+  /** Pace the horse is actually going (lower than asked when blown or stumbling). */
   gait: Gait;
   grounded: boolean;
   scraping: boolean;
@@ -100,6 +119,9 @@ export interface RaceState {
   penalty: number;
   /** Seconds of stumble left after hitting a fence. */
   stumble: number;
+  /** Seconds left standing after a refusal. */
+  refusal: number;
+  lastRefusalTime: number;
   finished: boolean;
   finishTime: number | null;
 }
@@ -120,7 +142,8 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     speed: 0,
     stamina: STAMINA_MAX,
     blown: false,
-    gait: 'canter',
+    pace: 0,
+    gait: 'halt',
     grounded: true,
     scraping: false,
     inWater: false,
@@ -133,6 +156,8 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     feature: -1,
     penalty: 0,
     stumble: 0,
+    refusal: 0,
+    lastRefusalTime: -Infinity,
     finished: false,
     finishTime: null,
   };
@@ -175,24 +200,62 @@ function solidPart(o: Obstacle): { z0: number; z1: number; top: number } | null 
   }
 }
 
+/** Index of the fence whose solid part contains (x, z) below its top, or -1. */
+function solidAt(course: Course, x: number, z: number, y: number): number {
+  const obstacles = course.obstacles;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    if (Math.abs(x - o.cx) > o.width / 2) continue;
+    const solid = solidPart(o);
+    if (solid && z >= solid.z0 && z <= solid.z1 && y < solid.top) return i;
+  }
+  return -1;
+}
+
+/** Index of a fence whose solid part starts within `reach` metres in front of the horse, or -1. */
+function fenceAhead(s: RaceState, reach: number): number {
+  if (Math.cos(s.heading) <= 0) return -1;
+  const obstacles = s.course.obstacles;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    const solid = solidPart(o);
+    if (!solid || Math.abs(s.x - o.cx) > o.width / 2) continue;
+    const d = solid.z0 - s.z - CHEST;
+    if (d >= 0 && d <= reach) return i;
+  }
+  return -1;
+}
+
+/** The horse stops dead in front of a fence: a penalty, and it stands for a moment. */
+function refuse(s: RaceState): void {
+  s.speed = 0;
+  s.pace = 0;
+  s.refusal = REFUSE_TIME;
+  s.lastRefusalTime = s.time;
+  s.penalty += PENALTY_REFUSAL;
+}
+
 export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.finished) return;
   s.time += dt;
   const course = s.course;
   const mods = s.mods;
 
-  // Gait from input; a blown or stumbling horse is held to collected.
-  let gait: Gait = 'canter';
-  if (input.ease) gait = 'collected';
-  else if (input.gallop) gait = 'gallop';
-  if (s.blown || s.stumble > 0) gait = 'collected';
+  // Pace: one step per tap; a blown or stumbling horse is held to trot, and stands after a refusal.
+  if (input.faster) s.pace = Math.min(GAITS.length - 1, s.pace + 1);
+  if (input.slower) s.pace = Math.max(0, s.pace - 1);
+  input.faster = input.slower = false;
+  let paceNow = s.pace;
+  if (s.blown || s.stumble > 0) paceNow = Math.min(paceNow, TIRED_PACE);
+  if (s.refusal > 0) paceNow = 0;
+  const gait = GAITS[paceNow];
   s.gait = gait;
   if (s.stumble > 0) s.stumble = Math.max(0, s.stumble - dt);
+  if (s.refusal > 0) s.refusal = Math.max(0, s.refusal - dt);
 
   // Stamina (uphill costs extra)
-  if (gait === 'gallop') s.stamina -= GALLOP_DRAIN * mods.drain * dt;
-  else if (gait === 'canter') s.stamina += CANTER_REGEN * dt;
-  else s.stamina += COLLECTED_REGEN * dt;
+  const rate = STAMINA_RATE[gait];
+  s.stamina += (rate < 0 ? rate * mods.drain : rate) * dt;
   if (s.grounded && s.slope > 0) s.stamina -= SLOPE_DRAIN * mods.drain * s.slope * (s.speed / (SPEED.gallop * mods.speed)) * dt;
   if (s.stamina <= 0) {
     s.stamina = 0;
@@ -207,9 +270,10 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.speed < target) s.speed = Math.min(target, s.speed + ACCEL * mods.agility * dt);
   else s.speed = Math.max(target, s.speed - DECEL * dt);
 
-  // Steering
-  if (input.left) s.heading += TURN_RATE * mods.agility * dt;
-  if (input.right) s.heading -= TURN_RATE * mods.agility * dt;
+  // Steering: tighter at slow paces
+  const turn = TURN_RATE * mods.agility * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter));
+  if (input.left) s.heading += turn * dt;
+  if (input.right) s.heading -= turn * dt;
   s.heading = wrapAngle(s.heading);
 
   // Jump
@@ -218,20 +282,42 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     input.jump = false;
   }
   if (s.jumpBuffer > 0) {
-    if (s.grounded && s.stumble === 0) {
-      s.vy = JUMP_VY * mods.jump;
-      s.grounded = false;
-      s.jumpBuffer = 0;
+    if (s.grounded && s.stumble === 0 && s.refusal === 0) {
+      // Asked to jump a fence too slowly: the horse refuses (it stops in front of the fence).
+      const ahead = s.speed < REFUSE_SPEED ? fenceAhead(s, TAKEOFF_REACH) : -1;
+      if (ahead >= 0) {
+        s.jumpBuffer = 0;
+        if (s.speed > NUDGE_SPEED) refuse(s); // standing or walking: it just doesn't jump
+      } else {
+        s.vy = JUMP_VY * mods.jump;
+        s.grounded = false;
+        s.jumpBuffer = 0;
+      }
     } else {
       s.jumpBuffer -= dt;
     }
   }
 
   // Move
+  const prevX = s.x;
   const prevZ = s.z;
   const prevTerrain = terrainY(course, s.x, s.z);
   s.x += s.speed * Math.sin(s.heading) * dt;
   s.z += s.speed * Math.cos(s.heading) * dt;
+
+  // Fences are solid: a horse on the ground can't walk into one. Met head-on, that's a refusal.
+  if (s.grounded) {
+    const fx = Math.sin(s.heading) * CHEST;
+    const fz = Math.cos(s.heading) * CHEST;
+    const blocked = solidAt(course, s.x + fx, s.z + fz, s.y);
+    if (blocked >= 0 && solidAt(course, prevX + fx, prevZ + fz, s.y) !== blocked) {
+      s.x = prevX;
+      s.z = prevZ;
+      const o = course.obstacles[blocked];
+      if (prevZ + fz < o.z && Math.cos(s.heading) > 0 && s.speed > NUDGE_SPEED) refuse(s);
+      else s.speed = 0; // walked up to it, or into its side or end
+    }
+  }
 
   // Rails (steeplechase) / field edge (xc)
   const limit = course.halfWidth - HORSE_HALF_WIDTH;

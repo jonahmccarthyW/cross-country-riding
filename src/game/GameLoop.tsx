@@ -9,6 +9,7 @@ import {
   isWrongWay,
   PENALTY_MISSED,
   PENALTY_PER_HIT,
+  PENALTY_REFUSAL,
   step,
   STEP,
   wrapAngle,
@@ -92,8 +93,8 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
         vy: race.vy,
         air: race.y - race.ground,
         slope: race.slope,
-        sinceHit: race.time - race.lastHitTime,
-        stumble: race.stumble,
+        sinceHit: race.time - Math.max(race.lastHitTime, race.lastRefusalTime),
+        stumble: Math.max(race.stumble, race.refusal),
       },
       dt,
     );
@@ -129,10 +130,12 @@ export function GameLoop({ raceRef, inputRef, session, rig, hud, running, onFini
     if (hud.status) {
       let status = '';
       if (race.time - race.lastMissTime < 1.5) status = `MISSED FENCE! +${PENALTY_MISSED} s`;
+      else if (race.time - race.lastRefusalTime < 2) status = `REFUSED! +${PENALTY_REFUSAL} s: COME AGAIN FASTER`;
       else if (race.inDitch) status = `IN THE DITCH! +${PENALTY_PER_HIT} s`;
       else if (race.stumble > 0) status = `HIT! +${PENALTY_PER_HIT} s`;
       else if (race.blown) status = 'OUT OF STAMINA: RECOVERING';
-      else if (race.stamina < 30 && race.gait === 'gallop') status = 'STAMINA LOW: EASE OFF';
+      else if (race.stamina < 30 && race.gait === 'gallop') status = 'STAMINA LOW: SLOW DOWN';
+      else if (race.time < 4 && race.pace === 0) status = 'TAP FASTER TO GO';
       else if (race.scraping) status = race.course.kind === 'xc' ? 'FIELD EDGE' : 'RAIL';
       else if (race.inWater) status = 'SPLASH';
       hud.status.textContent = status;
