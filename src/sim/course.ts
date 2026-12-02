@@ -3,6 +3,8 @@
 // Steeplechase: flat railed track. Cross country (xc): open hilly field,
 // flagged fences on a mown lane, ground features (banks, drops, ditches, ponds).
 import { clampSettings, DEFAULT_SETTINGS, type CourseKind, type CourseSettings } from '../../shared/settings';
+import type { Prop } from './content/props';
+import { buildPropGrid, generateProps } from './props';
 import { createRng, pick, range } from './rng';
 
 export type ObstacleType =
@@ -60,6 +62,9 @@ export interface Course {
   obstacles: Obstacle[];
   /** Distance the levelled ground round each fence takes to blend back into the hills (longer on big hills). */
   padFade: number;
+  /** Trees, rocks, people... the horse can reach (see props.ts), and a grid to find them quickly. */
+  props: Prop[];
+  propGrid: Map<number, number[]>;
 }
 
 export const OBSTACLE_SPECS: Record<ObstacleType, { depth: number; height: number }> = {
@@ -144,6 +149,8 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     terrain,
     obstacles: [],
     padFade: xc ? PAD_FADE * Math.max(1, HILL_FACTOR[settings.hills] * 0.75) : PAD_FADE,
+    props: [],
+    propGrid: new Map(),
   };
 
   const [gapMin, gapMax] = OBSTACLE_SPACING[settings.obstacles - 1];
@@ -167,6 +174,8 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     z = (xc ? lastEnd : z) + range(rng, gapMin, gapMax);
   }
 
+  course.props = generateProps(course);
+  course.propGrid = buildPropGrid(course.props);
   return course;
 }
 

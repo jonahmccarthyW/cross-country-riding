@@ -52,8 +52,11 @@ forwards the game connection to the server.
 - **Fences are solid:** you can't run through one. Come to a fence too slowly (slower than a
   canter), or don't jump in time, and the horse refuses: it stops (+4 s), then circles back by
   itself and brings you round to the fence again at a canter. Then it's yours: jump!
+- **Cross-country field:** trees, rocks, flag posts and the crowd at the finish are solid: you
+  slide round them, and running into one at speed makes the horse stumble. Bushes are soft but
+  slow you to a trot. A big jump clears a low rock.
 - **Penalties:** a refusal adds 4 s. Knocking a fence (jumping too low) or landing in a ditch costs
-  no time, just a stumble. Missing a cross-country fence (passing outside its flags) adds 20 s.
+  no time, just a stumble. Missing a cross-country fence (passing outside its flags) adds 10 s.
   The fastest total time wins.
 
 ## Play online (Cloudflare Tunnel)

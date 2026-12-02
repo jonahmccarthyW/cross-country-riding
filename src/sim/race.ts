@@ -13,6 +13,8 @@ import {
   type Course,
   type Obstacle,
 } from './course';
+import { PROPS } from './content/props';
+import { propsAt } from './props';
 import { NO_MODIFIERS, type HorseModifiers } from '../../shared/horses';
 
 export const STEP = 1 / 60;
@@ -36,7 +38,7 @@ const JUMP_VY = 5.5;
 const GRAVITY = 15;
 const JUMP_BUFFER = 0.12; // s a jump tap is remembered while airborne
 const HIT_SPEED_FACTOR = 0.45;
-export const PENALTY_MISSED = 20; // seconds for running past a fence outside its flags
+export const PENALTY_MISSED = 10; // seconds for running past a fence outside its flags
 const STUMBLE_TIME = 0.8; // s: no jumping, pace held to trot
 export const PENALTY_REFUSAL = 4; // seconds per refusal
 /** Slower than this at a fence and the horse refuses it (m/s; trot is 4.5, canter 11). */
@@ -59,11 +61,18 @@ const RAIL_SPEED = 6;
 const HORSE_HALF_WIDTH = 0.4;
 /** Chest distance in front of the horse's middle (m): where it meets a fence it doesn't jump. */
 const CHEST = 1;
+/** The body reaches this far sideways (and along, less than the chest) when checking fence ends (m). */
+const SIDE_REACH = 0.4;
+const END_REACH = 0.15;
 // Other horses (online): each horse is three circles along its body, so they can't ride through each other.
 const BODY_POINTS = [-0.8, 0, 0.8]; // m along the heading
 const BODY_RADIUS = 0.5;
 const BUMP_HEIGHT = 1; // m: a horse this far above another (jumping) passes over it
 const BUMP_SLOW = 0.92; // speed kept per frame while pushing into another horse
+// Props (trees, rocks, people...): the horse slides round them; hitting one head-on at speed is a stumble.
+const PROP_KNOCK_SPEED = 9; // m/s
+const PROP_HEAD_ON = 0.6; // how square on (0..1) counts as running into it
+const PROP_SLOW = 0.25; // share of speed lost per step pushing straight into one
 // Kicks (online)
 export const KICK_REACH = 3.2; // m between horses' middles
 export const KICK_COOLDOWN = 1.2; // s between kicks
@@ -162,6 +171,10 @@ export interface RaceState {
   /** When this horse last kicked out, and when it was last kicked. */
   lastKickTime: number;
   lastKickedTime: number;
+  /** When it last ran into a tree, rock or the like. */
+  lastPropHit: number;
+  /** Speed cap from a soft prop it's in (a bush), or Infinity. */
+  propCap: number;
   finished: boolean;
   finishTime: number | null;
 }
@@ -203,6 +216,8 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     shoveZ: 0,
     lastKickTime: -Infinity,
     lastKickedTime: -Infinity,
+    lastPropHit: -Infinity,
+    propCap: Infinity,
     finished: false,
     finishTime: null,
   };
@@ -244,16 +259,99 @@ function solidPart(o: Obstacle): { z0: number; z1: number; top: number } | null 
   }
 }
 
-/** Index of the fence whose solid part contains (x, z) below its top, or -1. */
-function solidAt(course: Course, x: number, z: number, y: number): number {
+/**
+ * Index of the fence whose solid part a body part at (x, z) touches below its top, or -1. The part
+ * reaches `rx` sideways and `rz` along the course.
+ */
+function solidAt(course: Course, x: number, z: number, y: number, rx = 0, rz = 0): number {
   const obstacles = course.obstacles;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
-    if (Math.abs(x - o.cx) > o.width / 2) continue;
+    if (Math.abs(x - o.cx) > o.width / 2 + rx) continue;
     const solid = solidPart(o);
-    if (solid && z >= solid.z0 && z <= solid.z1 && y < solid.top) return i;
+    if (solid && z >= solid.z0 - rz && z <= solid.z1 + rz && y < solid.top) return i;
   }
   return -1;
+}
+
+/** Fences touched by the horse at (x, z) facing h: by its chest, or by its body circles. */
+function fencesTouched(s: RaceState, x: number, z: number, h: number): { chest: number; body: number[] } {
+  const course = s.course;
+  const fx = Math.sin(h);
+  const fz = Math.cos(h);
+  const body: number[] = [];
+  for (const b of BODY_POINTS) {
+    const i = solidAt(course, x + fx * b, z + fz * b, s.y, SIDE_REACH, END_REACH);
+    if (i >= 0 && !body.includes(i)) body.push(i);
+  }
+  return { chest: solidAt(course, x + fx * CHEST, z + fz * CHEST, s.y), body };
+}
+
+/**
+ * Has the horse moved into a fence it wasn't touching before? Checks its chest (the point that meets
+ * a fence head-on) and its body circles, so its sides and quarters can't go into a fence end either.
+ * A fence it's already in (say after knocking it) doesn't stop it. Returns that fence and whether it
+ * was the chest, or null.
+ */
+function fenceContact(s: RaceState, x: number, z: number, h: number, px: number, pz: number, ph: number): { i: number; chest: boolean } | null {
+  const now = fencesTouched(s, x, z, h);
+  if (now.chest < 0 && now.body.length === 0) return null;
+  const before = fencesTouched(s, px, pz, ph);
+  const was = (i: number) => before.chest === i || before.body.includes(i);
+  if (now.chest >= 0 && !was(now.chest)) return { i: now.chest, chest: true };
+  for (const i of now.body) if (!was(i)) return { i, chest: false };
+  return null;
+}
+
+/**
+ * Trees, rocks, people and other props: push the horse out of solid ones (it slides round them; head
+ * on at speed it stumbles), and note any soft one it's in (a bush slows it).
+ */
+function collideProps(s: RaceState): void {
+  const course = s.course;
+  s.propCap = Infinity;
+  if (course.props.length === 0) return;
+  const air = s.y - s.ground;
+  const fx = Math.sin(s.heading);
+  const fz = Math.cos(s.heading);
+  for (const b of BODY_POINTS) {
+    const bx = s.x + fx * b;
+    const bz = s.z + fz * b;
+    for (const i of propsAt(course, bx, bz)) {
+      const p = course.props[i];
+      const def = PROPS[p.type];
+      if (air > def.height * p.s) continue; // jumped over it
+      let dx = s.x + fx * b - p.x;
+      let dz = s.z + fz * b - p.z;
+      const min = p.r + BODY_RADIUS;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= min * min) continue;
+      if (!def.solid) {
+        if (def.maxSpeed !== undefined) s.propCap = Math.min(s.propCap, def.maxSpeed);
+        continue;
+      }
+      const d = Math.sqrt(d2);
+      if (d < 1e-4) {
+        dx = fz;
+        dz = -fx;
+      } else {
+        dx /= d;
+        dz /= d;
+      }
+      s.x += dx * (min - d);
+      s.z += dz * (min - d);
+      const into = -(fx * dx + fz * dz); // 1 = straight into it
+      if (into <= 0) continue;
+      if (into > PROP_HEAD_ON && s.speed > PROP_KNOCK_SPEED && s.time - s.lastPropHit > 1) {
+        s.lastPropHit = s.time;
+        s.lastHitTime = s.time;
+        s.speed *= HIT_SPEED_FACTOR;
+        s.stumble = STUMBLE_TIME;
+      } else {
+        s.speed *= 1 - PROP_SLOW * into * into;
+      }
+    }
+  }
 }
 
 /** Index of a fence whose solid part starts within `reach` metres in front of the horse, or -1. */
@@ -361,11 +459,13 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   // Speed toward gait target (slower uphill, quicker downhill)
   let target: number = SPEED[gait] * mods.speed;
   if (s.circle) target = Math.min(target, CIRCLE_SPEED * mods.speed);
+  target = Math.min(target, s.propCap);
   if (s.grounded) target *= Math.min(1.2, Math.max(0.65, 1 - SLOPE_SPEED * s.slope));
   if (s.speed < target) s.speed = Math.min(target, s.speed + ACCEL * mods.agility * dt);
   else s.speed = Math.max(target, s.speed - DECEL * dt);
 
   // Steering: tighter at slow paces
+  const prevHeading = s.heading;
   const turn = TURN_RATE * mods.agility * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter));
   const steer = Math.max(-1, Math.min(1, input.steer + (input.right ? 1 : 0) - (input.left ? 1 : 0)));
   if (s.circle) steerCircle(s, s.circle, dt);
@@ -403,19 +503,23 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   s.shoveX *= decay;
   s.shoveZ *= decay;
 
-  // Fences are solid: a horse on the ground can't walk into one. Met head-on, that's a refusal.
+  // Fences are solid: a horse on the ground can't walk (or turn) into one. Met head-on, that's a refusal.
   if (s.grounded) {
-    const fx = Math.sin(s.heading) * CHEST;
-    const fz = Math.cos(s.heading) * CHEST;
-    const blocked = solidAt(course, s.x + fx, s.z + fz, s.y);
-    if (blocked >= 0 && solidAt(course, prevX + fx, prevZ + fz, s.y) !== blocked) {
+    const contact = fenceContact(s, s.x, s.z, s.heading, prevX, prevZ, prevHeading);
+    if (contact) {
       s.x = prevX;
       s.z = prevZ;
-      const o = course.obstacles[blocked];
-      if (prevZ + fz < o.z && Math.cos(s.heading) > 0 && !s.circle) refuse(s, blocked, s.speed > NUDGE_SPEED);
-      else s.speed = 0; // into its side or end
+      const o = course.obstacles[contact.i];
+      if (contact.chest && prevZ + Math.cos(prevHeading) * CHEST < o.z && Math.cos(s.heading) > 0 && !s.circle) {
+        refuse(s, contact.i, s.speed > NUDGE_SPEED);
+      } else {
+        s.heading = prevHeading; // into its side or end: can't turn into it either
+        s.speed = 0;
+      }
     }
   }
+
+  collideProps(s);
 
   // Rails (steeplechase) / field edge (xc)
   const limit = course.halfWidth - HORSE_HALF_WIDTH;

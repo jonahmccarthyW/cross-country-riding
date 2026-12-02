@@ -1,107 +1,23 @@
 // Scenery built from low-poly shapes (no model files): trees, bushes, rocks, grass and flowers,
 // a grandstand with spectators at the finish, flags along the run-in and marquees by the start.
-// Everything is placed from the course seed and drawn with instancing (one draw call per kind).
+// Props the horse can reach come from the course (course.props, solid in the race); this file adds
+// the ones out of reach beyond the field edge or rails. Drawn with instancing (one draw call per kind).
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { centerX, DROP_RAMP, routeHeading, terrainY, type Course } from '../sim/course';
-import { createRng, range } from '../sim/rng';
+import type { Prop } from '../sim/content/props';
+import { PROPS } from '../sim/content/props';
+import { centerX, terrainY, type Course } from '../sim/course';
+import { inFinishArea, marqueeSpots, nearFence, standSpot } from '../sim/props';
+import { createRng, range, type Rng } from '../sim/rng';
+import { PROP_LOOKS } from './content/props';
+import { personGeometry, SHIRT_COLOURS, shirtGeometry, SKIN } from './content/props/people';
+import { box, build, cyl, type Part } from './lowpoly';
 import type { QualitySettings } from './quality';
 
 const Z_BEFORE = 40;
 const Z_AFTER = 80;
 
 // ---------- Geometry ----------
-
-interface Part {
-  geo: THREE.BufferGeometry;
-  color: string;
-  at: [number, number, number];
-  scale?: [number, number, number];
-  rotY?: number;
-  rotZ?: number;
-}
-
-/** Merge shapes into one flat-shaded mesh with a slightly different shade on every face. */
-function build(parts: Part[], jitter = 0.07): THREE.BufferGeometry {
-  let s = 11;
-  const rnd = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const e = new THREE.Euler();
-  const geos = parts.map((p) => {
-    const g = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone();
-    p.geo.dispose();
-    for (const name of Object.keys(g.attributes)) if (name !== 'position') g.deleteAttribute(name);
-    const [sx, sy, sz] = p.scale ?? [1, 1, 1];
-    m.compose(new THREE.Vector3(...p.at), q.setFromEuler(e.set(0, p.rotY ?? 0, p.rotZ ?? 0)), new THREE.Vector3(sx, sy, sz));
-    g.applyMatrix4(m);
-    const c = new THREE.Color(p.color);
-    const n = g.getAttribute('position').count;
-    const cols = new Float32Array(n * 3);
-    for (let f = 0; f < n; f += 3) {
-      const k = 1 + (rnd() * 2 - 1) * jitter;
-      for (let v = f; v < f + 3 && v < n; v++) cols.set([c.r * k, c.g * k, c.b * k], v * 3);
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    return g;
-  });
-  const merged = mergeGeometries(geos)!;
-  merged.computeVertexNormals();
-  return merged;
-}
-
-const ico = (r: number, detail = 0) => new THREE.IcosahedronGeometry(r, detail);
-const cyl = (r0: number, r1: number, h: number, seg = 6) => new THREE.CylinderGeometry(r1, r0, h, seg);
-const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
-
-const TRUNK = '#5b4028';
-
-function oak(): THREE.BufferGeometry {
-  return build([
-    { geo: cyl(0.3, 0.2, 2.6), color: TRUNK, at: [0, 1.3, 0] },
-    { geo: ico(1.7), color: '#3f7030', at: [0, 3.6, 0] },
-    { geo: ico(1.25), color: '#467a33', at: [1.0, 3.2, 0.3] },
-    { geo: ico(1.15), color: '#3a682c', at: [-0.9, 3.3, -0.4] },
-    { geo: ico(1.05), color: '#4d8338', at: [0.2, 4.6, 0.2] },
-    { geo: ico(0.9), color: '#416f31', at: [-0.2, 3.0, 1.0] },
-  ]);
-}
-
-function pine(): THREE.BufferGeometry {
-  return build([
-    { geo: cyl(0.22, 0.16, 1.6), color: TRUNK, at: [0, 0.8, 0] },
-    { geo: new THREE.ConeGeometry(1.7, 2.6, 7), color: '#2c5a30', at: [0, 2.4, 0] },
-    { geo: new THREE.ConeGeometry(1.35, 2.2, 7), color: '#2f6034', at: [0, 3.6, 0], rotY: 0.4 },
-    { geo: new THREE.ConeGeometry(0.95, 1.8, 7), color: '#336838', at: [0, 4.8, 0], rotY: 0.8 },
-  ]);
-}
-
-function birch(): THREE.BufferGeometry {
-  return build([
-    { geo: cyl(0.14, 0.1, 3.8), color: '#e9e5da', at: [0, 1.9, 0] },
-    { geo: cyl(0.145, 0.145, 0.12), color: '#2b2b2b', at: [0, 1.1, 0] },
-    { geo: cyl(0.135, 0.135, 0.1), color: '#2b2b2b', at: [0, 2.2, 0] },
-    { geo: ico(1.0), color: '#7aa443', at: [0, 4.1, 0], scale: [1, 1.3, 1] },
-    { geo: ico(0.75), color: '#86b04a', at: [0.45, 4.8, 0.2] },
-    { geo: ico(0.7), color: '#6f9a3c', at: [-0.4, 3.5, 0.3] },
-  ]);
-}
-
-function bush(): THREE.BufferGeometry {
-  return build([
-    { geo: ico(0.75), color: '#3f6f2e', at: [0, 0.5, 0] },
-    { geo: ico(0.6), color: '#477a33', at: [0.6, 0.38, 0.2] },
-    { geo: ico(0.55), color: '#3a6629', at: [-0.55, 0.35, -0.1] },
-  ]);
-}
-
-function rock(): THREE.BufferGeometry {
-  return build([
-    { geo: new THREE.DodecahedronGeometry(0.7), color: '#8b8a82', at: [0, 0.2, 0], scale: [1.2, 0.65, 0.9] },
-    { geo: new THREE.DodecahedronGeometry(0.35), color: '#7d7c75', at: [0.7, 0.1, 0.3] },
-  ], 0.12);
-}
 
 /** Three blades of grass, dark at the root and light at the tip. Normals point up so both sides light the same. */
 function tuft(): THREE.BufferGeometry {
@@ -157,21 +73,6 @@ function marquee(): THREE.BufferGeometry {
   ], 0.04);
 }
 
-/** Spectator, facing +z: legs and head (shirt is separate so it can take its own colour). */
-function person(): THREE.BufferGeometry {
-  return build([
-    { geo: box(0.32, 0.8, 0.22), color: '#2d3440', at: [0, 0.4, 0] },
-    { geo: ico(0.14), color: '#e0b08a', at: [0, 1.56, 0] },
-  ], 0.04);
-}
-function shirt(): THREE.BufferGeometry {
-  return build([
-    { geo: box(0.44, 0.62, 0.26), color: '#ffffff', at: [0, 1.12, 0] },
-    { geo: box(0.12, 0.5, 0.12), color: '#ffffff', at: [0.28, 1.12, 0] },
-    { geo: box(0.12, 0.5, 0.12), color: '#ffffff', at: [-0.28, 1.12, 0] },
-  ], 0.03);
-}
-
 function pole(): THREE.BufferGeometry {
   return build([{ geo: cyl(0.04, 0.03, 3.2, 5), color: '#eeeeee', at: [0, 1.6, 0] }], 0);
 }
@@ -195,36 +96,11 @@ interface Item {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
-const tint = (rng: () => number, amount: number) => new THREE.Color(1, 1, 1).multiplyScalar(1 + (rng() * 2 - 1) * amount);
-
-/** Keeps scenery off the fences (and drop run-ups). */
-function nearFence(course: Course, x: number, z: number, margin: number): boolean {
-  return course.obstacles.some((o) => {
-    const z0 = o.z - (o.type === 'drop' ? DROP_RAMP : 0) - margin;
-    const z1 = o.z + o.depth + margin;
-    return z > z0 && z < z1 && Math.abs(x - o.cx) < o.width / 2 + margin;
-  });
-}
-
-/** Grandstand placement: right-hand side (−x) of the run-in, just before the finish line. */
-function standSpot(course: Course) {
-  const z = course.length - 12;
-  const off = course.kind === 'xc' ? 18 : course.halfWidth + 13;
-  const cx = centerX(course, z);
-  return { x: cx - off, z, y: terrainY(course, cx - off, z) - 0.2, rot: routeHeading(course, z) };
-}
-
-function inFinishArea(course: Course, x: number, z: number): boolean {
-  const s = standSpot(course);
-  return Math.abs(z - s.z) < 22 && Math.abs(x - s.x) < 14;
-}
+const tint = (rng: Rng, amount: number) => new THREE.Color(1, 1, 1).multiplyScalar(1 + (rng() * 2 - 1) * amount);
 
 interface Layout {
-  oak: Item[];
-  pine: Item[];
-  birch: Item[];
-  bush: Item[];
-  rock: Item[];
+  /** Out-of-reach trees, bushes and rocks (same shape as course.props, but only for looks). */
+  decor: Prop[];
   grass: Item[];
   flowers: Item[];
   people: Item[];
@@ -235,59 +111,58 @@ interface Layout {
 }
 
 const FLOWER_COLOURS = ['#ffffff', '#f7d94c', '#b48be0', '#f29ab8', '#ffffff', '#f7d94c'].map((c) => new THREE.Color(c));
-const SHIRT_COLOURS = ['#d33b3b', '#2f6fd1', '#f2c230', '#2e9e5b', '#ffffff', '#ef7d2d', '#7b4fc9', '#1f2a44', '#e85d9a', '#9bd3e8'].map((c) => new THREE.Color(c));
-const SKIN = ['#f1c9a5', '#e0ac85', '#c68b62', '#8d5a3b', '#f5d6bd'].map((c) => new THREE.Color(c));
 
 function layout(course: Course, q: QualitySettings): Layout {
   const rng = createRng(course.seed ^ 0x5bd1e995);
   const xc = course.kind === 'xc';
   const hw = course.halfWidth;
-  const out: Layout = { oak: [], pine: [], birch: [], bush: [], rock: [], grass: [], flowers: [], people: [], shirts: [], poles: [], pennants: [], marquees: [] };
+  const out: Layout = { decor: [], grass: [], flowers: [], people: [], shirts: [], poles: [], pennants: [], marquees: [] };
   const z0 = -Z_BEFORE;
   const z1 = course.length + Z_AFTER;
   const at = (x: number, z: number, s: number, color = WHITE): Item => ({ x, y: terrainY(course, x, z), z, rot: rng() * Math.PI * 2, s, color });
   const blocked = (x: number, z: number, margin: number) => nearFence(course, x, z, margin) || inFinishArea(course, x, z);
+  const decor = (type: string, x: number, z: number, s: number) => {
+    const def = PROPS[type];
+    out.decor.push({ type, x, y: terrainY(course, x, z), z, s, rot: rng() * Math.PI * 2, r: def ? def.radius * s : 0, shade: rng() * 2 - 1 });
+  };
+  // Out of reach: beyond the cross-country field edge, or outside the steeplechase rails.
+  const reach = xc ? hw + 3 : 12;
 
   // Trees: single trees and small copses.
-  const near = xc ? 14 : 12;
   const far = xc ? 150 : 95;
-  const nTrees = Math.floor((course.length / (xc ? 4 : 6)) * q.scenery);
+  const nTrees = Math.floor((course.length / (xc ? 5 : 6)) * q.scenery);
   for (let n = 0; n < nTrees; ) {
     const z = range(rng, z0, z1);
     const side = rng() < 0.5 ? -1 : 1;
-    const x = centerX(course, z) + side * range(rng, near, far);
+    const x = centerX(course, z) + side * range(rng, reach, far);
     const copse = rng() < 0.25 ? 3 + Math.floor(rng() * 4) : 1;
     for (let k = 0; k < copse && n < nTrees; k++, n++) {
       const tx = x + (copse > 1 ? range(rng, -7, 7) : 0);
       const tz = z + (copse > 1 ? range(rng, -7, 7) : 0);
-      if (Math.abs(tx - centerX(course, tz)) < near || blocked(tx, tz, 8)) continue;
+      if (Math.abs(tx - centerX(course, tz)) < reach || blocked(tx, tz, 8)) continue;
       const r = rng();
-      const list = r < 0.4 ? out.oak : r < 0.75 ? out.pine : out.birch;
-      list.push(at(tx, tz, range(rng, 0.8, 1.5), tint(rng, 0.12)));
+      decor(r < 0.4 ? 'oak' : r < 0.75 ? 'pine' : 'birch', tx, tz, range(rng, 0.8, 1.5));
     }
   }
 
-  // Bushes: along the rails (steeplechase) or field edges, plus some in the open.
-  const nBush = Math.floor((course.length / (xc ? 8 : 7)) * q.scenery);
+  // Bushes along the rails (steeplechase) or just outside the field edge.
+  const nBush = Math.floor((course.length / (xc ? 12 : 7)) * q.scenery);
   for (let n = 0; n < nBush; n++) {
     const z = range(rng, z0, z1);
     const side = rng() < 0.5 ? -1 : 1;
-    const off = xc ? (rng() < 0.6 ? range(rng, hw + 1.5, hw + 6) : range(rng, 10, hw - 3)) : range(rng, hw + 1.2, hw + 10);
+    const off = xc ? range(rng, hw + 1.5, hw + 6) : range(rng, hw + 1.2, hw + 10);
     const x = centerX(course, z) + side * off;
     if (blocked(x, z, 4)) continue;
-    out.bush.push(at(x, z, range(rng, 0.7, 1.5), tint(rng, 0.12)));
+    decor('bush', x, z, range(rng, 0.7, 1.5));
   }
 
-  // Rocks (cross country only).
+  // Rocks beyond the cross-country field.
   if (xc) {
-    const nRock = Math.floor((course.length / 22) * q.scenery);
+    const nRock = Math.floor((course.length / 40) * q.scenery);
     for (let n = 0; n < nRock; n++) {
       const z = range(rng, z0, z1);
-      const x = centerX(course, z) + (rng() < 0.5 ? -1 : 1) * range(rng, 8, 70);
-      if (blocked(x, z, 4)) continue;
-      const it = at(x, z, range(rng, 0.5, 1.6), tint(rng, 0.1));
-      it.y -= 0.1;
-      out.rock.push(it);
+      const x = centerX(course, z) + (rng() < 0.5 ? -1 : 1) * range(rng, hw + 2, 80);
+      decor('rock', x, z, range(rng, 0.5, 1.6));
     }
   }
 
@@ -307,7 +182,8 @@ function layout(course: Course, q: QualitySettings): Layout {
     }
   }
 
-  // Spectators: in the grandstand, then along the run-in.
+  // Spectators: in the grandstand, then (steeplechase) behind the rails along the run-in. The
+  // cross-country run-in crowd is in course.props (they're solid).
   const stand = standSpot(course);
   const cos = Math.cos(stand.rot);
   const sin = Math.sin(stand.rot);
@@ -332,15 +208,15 @@ function layout(course: Course, q: QualitySettings): Layout {
     const z = stand.z - lx * sin + lz * cos;
     person(x, stand.y + 0.5 * (row + 1), z, cos, -sin);
   }
-  const railCount = q.spectators - out.people.length;
-  for (let i = 0; i < railCount; i++) {
-    const z = course.length - range(rng, 2, 75);
-    const side = rng() < 0.5 ? -1 : 1;
-    const off = xc ? range(rng, 6.5, 10) : range(rng, hw + 0.9, hw + 3.2);
-    const cx = centerX(course, z);
-    const x = cx + side * off;
-    if (inFinishArea(course, x, z) || nearFence(course, x, z, 2)) continue;
-    person(x, terrainY(course, x, z), z, -side, 0);
+  if (!xc) {
+    const railCount = q.spectators - out.people.length;
+    for (let i = 0; i < railCount; i++) {
+      const z = course.length - range(rng, 2, 75);
+      const side = rng() < 0.5 ? -1 : 1;
+      const x = centerX(course, z) + side * range(rng, hw + 0.9, hw + 3.2);
+      if (inFinishArea(course, x, z) || nearFence(course, x, z, 2)) continue;
+      person(x, terrainY(course, x, z), z, -side, 0);
+    }
   }
 
   // Flags along the run-in, both sides.
@@ -356,11 +232,38 @@ function layout(course: Course, q: QualitySettings): Layout {
     }
   }
 
-  // Marquees by the start, on the left.
-  for (const z of [-14, -3]) {
-    const off = xc ? 18 : hw + 14;
-    const x = centerX(course, z) + off;
-    out.marquees.push({ x, y: terrainY(course, x, z) - 0.05, z, rot: 0, s: 1, color: WHITE });
+  // Marquees by the start.
+  for (const m of marqueeSpots(course)) out.marquees.push({ ...m, rot: 0, s: 1, color: WHITE });
+  return out;
+}
+
+/** Props grouped by type, as instances to draw (each look part gets its own list, for its colours). */
+function propInstances(props: Prop[]): { key: string; geometry: THREE.BufferGeometry; items: Item[]; cast: boolean; doubleSide: boolean }[] {
+  const byType = new Map<string, Prop[]>();
+  for (const p of props) {
+    if (!PROP_LOOKS[p.type]) continue;
+    const list = byType.get(p.type);
+    if (list) list.push(p);
+    else byType.set(p.type, [p]);
+  }
+  const out: { key: string; geometry: THREE.BufferGeometry; items: Item[]; cast: boolean; doubleSide: boolean }[] = [];
+  for (const [type, list] of byType) {
+    PROP_LOOKS[type].parts.forEach((part, k) => {
+      out.push({
+        key: `${type}:${k}`,
+        geometry: part.geometry,
+        cast: part.castShadow ?? true,
+        doubleSide: part.doubleSide ?? false,
+        items: list.map((p, i) => ({
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          rot: p.rot,
+          s: p.s,
+          color: part.colour ? part.colour(p, i) : new THREE.Color(1, 1, 1).multiplyScalar(1 + p.shade * 0.12),
+        })),
+      });
+    });
   }
   return out;
 }
@@ -395,15 +298,10 @@ function Instances({ geometry, items, shadows, cast = true, doubleSide = false }
 }
 
 const GEOMETRY = {
-  oak: oak(),
-  pine: pine(),
-  birch: birch(),
-  bush: bush(),
-  rock: rock(),
   grass: tuft(),
   flowers: flower(),
-  people: person(),
-  shirts: shirt(),
+  people: personGeometry(),
+  shirts: shirtGeometry(),
   poles: pole(),
   pennants: pennant(),
   marquees: marquee(),
@@ -411,16 +309,15 @@ const GEOMETRY = {
 
 export function Scenery({ course, quality }: { course: Course; quality: QualitySettings }) {
   const items = useMemo(() => layout(course, quality), [course, quality]);
+  const props = useMemo(() => propInstances([...course.props, ...items.decor]), [course, items]);
   const standGeo = useMemo(grandstand, []);
   const stand = standSpot(course);
   const sh = quality.shadows;
   return (
     <group>
-      <Instances geometry={GEOMETRY.oak} items={items.oak} shadows={sh} />
-      <Instances geometry={GEOMETRY.pine} items={items.pine} shadows={sh} />
-      <Instances geometry={GEOMETRY.birch} items={items.birch} shadows={sh} />
-      <Instances geometry={GEOMETRY.bush} items={items.bush} shadows={sh} />
-      <Instances geometry={GEOMETRY.rock} items={items.rock} shadows={sh} />
+      {props.map((p) => (
+        <Instances key={p.key} geometry={p.geometry} items={p.items} shadows={sh} cast={p.cast} doubleSide={p.doubleSide} />
+      ))}
       <Instances geometry={GEOMETRY.grass} items={items.grass} shadows={sh} cast={false} doubleSide />
       <Instances geometry={GEOMETRY.flowers} items={items.flowers} shadows={sh} cast={false} />
       <Instances geometry={GEOMETRY.people} items={items.people} shadows={sh} />
