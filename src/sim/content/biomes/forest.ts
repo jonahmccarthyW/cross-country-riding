@@ -1,6 +1,6 @@
 import type { BiomeDef } from './types';
 
-/** Thick woods on both sides of the lane: wolves, deer and the odd bear. */
+/** Thick woods on both sides of the lane: deer and foxes, wolves and the odd bear. */
 export const forest: BiomeDef = {
   id: 'forest',
   features: {
@@ -9,14 +9,17 @@ export const forest: BiomeDef = {
     cliff: false,
     rivers: 0,
     props: [
-      { types: ['oak', 'pine', 'pine', 'birch'], perKm: 230, near: 9, far: 37, scale: [0.9, 1.6], copse: 0.5 },
-      { types: ['rock'], perKm: 20, near: 8, far: 37, scale: [0.5, 1.4] },
-      { types: ['bush'], perKm: 60, near: 8, far: 37, scale: [0.7, 1.5] },
+      { types: ['oak', 'pine', 'pine', 'birch'], perKm: 380, near: 8, far: 37, scale: [0.9, 1.6], copse: 0.5 },
+      { types: ['rock'], perKm: 30, near: 8, far: 37, scale: [0.5, 1.4] },
+      { types: ['bush'], perKm: 90, near: 8, far: 37, scale: [0.7, 1.5] },
     ],
     animals: [
       { type: 'wolf', perKm: 0.8 },
-      { type: 'deer', perKm: 0.6 },
+      { type: 'deer', perKm: 1.4 },
+      { type: 'stag', perKm: 0.8 },
+      { type: 'fox', perKm: 1 },
       { type: 'bear', perKm: 0.4 },
+      { type: 'duck', perKm: 1.5 },
     ],
     patches: [],
   },

@@ -1,9 +1,9 @@
-// Bears stand near the lane (often by a route choice's direct fence). Come within 15 m and one rears
+// Bears forage near the lane (often by a route choice's direct fence). Come within 15 m and one rears
 // up, then charges: if it reaches you, you're thrown. It's solid and can't be kicked away: go round.
 import { OBSTACLES } from '../obstacles';
 import { centerX } from '../../course';
 import { range } from '../../rng';
-import { distTo, distToBody, headingTo, move, speedToward, spotsBesideLane, turnToward } from './behaviour';
+import { distTo, distToBody, headingTo, move, roam, settle, speedToward, spotsBesideLane, turnToward } from './behaviour';
 import type { AnimalDef, SpawnSpot } from './types';
 
 const SENSE = 15;
@@ -11,11 +11,13 @@ const REAR_TIME = 0.8;
 const CHARGE_SPEED = 14;
 const CHARGE_TIME = 3;
 const REST_TIME = 15;
+const FORAGE = { walk: 1, spread: 5, gap: 2 };
 
 export const bear: AnimalDef = {
   id: 'bear',
   radius: 0.8,
   solid: true,
+  hunts: true,
   spawn(course, rng, perKm) {
     const out: SpawnSpot[] = [];
     // Half of them guard a direct fence at a route choice: the quick way past a bear, or the long way round.
@@ -31,17 +33,8 @@ export const bear: AnimalDef = {
   update(a, w, dt) {
     a.cooldown = Math.max(0, a.cooldown - dt);
     const me = w.horses[0];
-    if (a.mode === 'idle') {
+    if (a.mode === 'rear') {
       speedToward(a, 0, 6, dt);
-      if (a.cooldown <= 0 && !me.down && distTo(a, me) < SENSE) {
-        a.mode = 'rear';
-        a.timer = REAR_TIME;
-        a.target = 0;
-        turnToward(a, headingTo(a, me.x, me.z), 10, dt);
-        w.alert('BEAR!');
-        w.spook(a);
-      }
-    } else if (a.mode === 'rear') {
       turnToward(a, headingTo(a, me.x, me.z), 4, dt);
       a.timer -= dt;
       if (a.timer <= 0) {
@@ -58,15 +51,15 @@ export const bear: AnimalDef = {
       }
       a.timer -= dt;
       if (a.timer <= 0) {
-        a.mode = 'rest';
+        settle(a, 'look', 3);
         a.cooldown = REST_TIME;
       }
-    } else {
-      // rest: amble home
-      turnToward(a, headingTo(a, a.homeX, a.homeZ), 2, dt);
-      speedToward(a, distTo(a, { x: a.homeX, z: a.homeZ }) > 1 ? 2 : 0, 4, dt);
-      move(a, w, dt);
-      if (distTo(a, { x: a.homeX, z: a.homeZ }) < 1.2) a.mode = 'idle';
-    }
+    } else if (a.cooldown <= 0 && !me.down && distTo(a, me) < SENSE) {
+      a.mode = 'rear';
+      a.timer = REAR_TIME;
+      a.target = 0;
+      w.alert('BEAR!');
+      w.spook(a);
+    } else roam(a, w, FORAGE, dt);
   },
 };

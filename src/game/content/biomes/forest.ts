@@ -4,6 +4,7 @@ export const forest: BiomeLook = {
   ground: 'grass',
   shadeA: [0.68, 0.76, 0.62],
   shadeB: [0.9, 0.95, 0.8],
+  shadeC: [1.1, 0.8, 0.6],
   laneLight: [2.2, 2.3, 0.8],
   laneDark: [1.9, 2.1, 0.7],
   laneBorder: [0.5, 0.6, 0.4],
@@ -21,5 +22,8 @@ export const forest: BiomeLook = {
   decorBush: 'bush',
   decorRock: 'rock',
   decorAmount: 2,
-  grass: { root: '#2e5220', tip: '#86b450', amount: 0.8, flowers: true },
+  grass: { root: '#2e5220', tip: '#86b450', amount: 0.8 },
+  undergrowth: [{ type: 'fern', perMetre: 2.6 }, { type: 'mushroom', perMetre: 0.5 }, { type: 'flower', perMetre: 0.7 }, { type: 'longgrass', perMetre: 1.2 }],
+  landmarks: { groups: [['stable'], ['tent', 'tent']], perKm: 2 },
+  snow: false,
 };

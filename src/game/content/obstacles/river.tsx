@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { RIVER_DEPTH } from '../../../sim/content/obstacles/river';
+import { RIVER_DEPTH, RIVER_SURFACE } from '../../../sim/content/obstacles/river';
 import { createRng, range } from '../../../sim/rng';
 import { tex } from '../../textures';
 import { Water } from './parts';
@@ -41,7 +41,7 @@ export const river: ObstacleLook = {
           <planeGeometry args={[w, d + 1]} />
           <meshLambertMaterial map={tex('earth', Math.round(w / 3), 3)} color="#6b5a40" />
         </mesh>
-        <Water w={w} d={d + 0.6} y={-0.06} opacity={0.82} />
+        <Water w={w} d={d + 0.6} y={RIVER_SURFACE} opacity={0.82} />
         <mesh geometry={reedMesh}>
           <meshLambertMaterial color="#6f8f3a" flatShading />
         </mesh>

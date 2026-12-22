@@ -1,11 +1,13 @@
 // Graphics quality: High (shadows, dense grass, crowds) or Low (for older phones). Saved on the device.
 
-export type Quality = 'high' | 'low';
+import { stored } from '../stored';
 
-const KEY = 'steeplechase.quality';
+export type Quality = 'high' | 'low';
 
 export interface QualitySettings {
   shadows: boolean;
+  /** Full models up close (otherwise the light ones everywhere). */
+  detail: boolean;
   shadowMapSize: number;
   /** Max device pixel ratio. */
   dpr: number;
@@ -18,22 +20,8 @@ export interface QualitySettings {
 }
 
 export const QUALITY: Record<Quality, QualitySettings> = {
-  high: { shadows: true, shadowMapSize: 2048, dpr: 2, grassPerMetre: 7, scenery: 1, spectators: 260, particles: 320 },
-  low: { shadows: false, shadowMapSize: 1024, dpr: 1.25, grassPerMetre: 2, scenery: 0.5, spectators: 90, particles: 120 },
+  high: { shadows: true, detail: true, shadowMapSize: 2048, dpr: 2, grassPerMetre: 7, scenery: 1, spectators: 260, particles: 320 },
+  low: { shadows: false, detail: false, shadowMapSize: 1024, dpr: 1.25, grassPerMetre: 2, scenery: 0.5, spectators: 90, particles: 120 },
 };
 
-export function loadQuality(): Quality {
-  try {
-    return localStorage.getItem(KEY) === 'low' ? 'low' : 'high';
-  } catch {
-    return 'high';
-  }
-}
-
-export function saveQuality(q: Quality): void {
-  try {
-    localStorage.setItem(KEY, q);
-  } catch {
-    // storage unavailable: choice lasts this visit only
-  }
-}
+export const qualitySetting = stored<Quality>('steeplechase.quality', ['high', 'low']);

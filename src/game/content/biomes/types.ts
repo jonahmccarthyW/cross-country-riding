@@ -8,6 +8,8 @@ export interface BiomeLook {
   ground: TextureName;
   shadeA: RGB;
   shadeB: RGB;
+  /** Bare or worn ground showing through here and there. */
+  shadeC: RGB;
   /** Mown lane stripes and its border (multiplying the ground texture). */
   laneLight: RGB;
   laneDark: RGB;
@@ -31,6 +33,14 @@ export interface BiomeLook {
   decorBush: string | null;
   decorRock: string;
   decorAmount: number;
-  /** Grass tufts on the field: colours, how many (× quality), and whether flowers grow. */
-  grass: { root: string; tip: string; amount: number; flowers: boolean };
+  /** Grass tufts on the field: colours, how many (× quality). */
+  grass: { root: string; tip: string; amount: number };
+  /** Other plants on the ground (looks in content/props), and how many per metre of course (× quality). */
+  undergrowth: { type: string; perMetre: number }[];
+  /** Buildings and camps beyond the field: groups of scenery models (a rock is a whole crag), and how many groups per km. */
+  landmarks: { groups: string[][]; perKm: number };
+  /** Farm fences along stretches of the field's edge. */
+  edgeFence?: boolean;
+  /** Snow lies on everything. */
+  snow: boolean;
 }

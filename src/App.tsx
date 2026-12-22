@@ -6,7 +6,8 @@ import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import { Scene } from './game/Scene';
 import { createHorseRig } from './game/Horse';
 import type { RiderHolder } from './game/Rider';
-import { loadQuality, saveQuality, type Quality } from './game/quality';
+import { qualitySetting, type Quality } from './game/quality';
+import { setSound, soundSetting, type SoundSetting } from './game/sound/player';
 import { connect, type Connection } from './net/connection';
 import { addSnapshot, clock, createSession, type OnlineSession } from './net/session';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
@@ -105,10 +106,16 @@ export function App() {
   riderRef.current = rider;
   const riderHolder = useMemo<RiderHolder>(() => ({ rig: null }), []);
 
-  const [quality, setQuality] = useState<Quality>(loadQuality);
+  const [quality, setQuality] = useState<Quality>(qualitySetting.load);
   const changeQuality = (q: Quality) => {
     setQuality(q);
-    saveQuality(q);
+    qualitySetting.save(q);
+  };
+  const [sound, setSoundState] = useState<SoundSetting>(soundSetting.load);
+  const changeSound = (s: SoundSetting) => {
+    setSoundState(s);
+    soundSetting.save(s);
+    setSound(s);
   };
 
   const [phase, setPhase] = useState<Phase>('menu');
@@ -414,6 +421,8 @@ export function App() {
           onSolo={() => setPhase('soloSetup')}
           quality={quality}
           onQuality={changeQuality}
+          sound={sound}
+          onSound={changeSound}
           connecting={connecting}
           error={error}
         />

@@ -74,31 +74,38 @@ forwards the game connection to the server.
 
   | Biome | What's there |
   |---|---|
-  | Meadow | open green fields, a few trees, deer |
-  | Forest | thick woods each side of the lane; wolves, deer and the odd bear |
-  | Swamp | flat and wet: rivers right across the course, mud, reeds, dead trees; crocodiles |
-  | Mountain | a narrow track along a cliff edge, steep hills, big boulders; bears |
-  | Snow | snowy pines, icy patches; wolves |
-  | Desert | sand, cacti and red rocks; rattlesnakes and coyotes |
+  | Meadow | open farmland, a few trees, barns and windmills; sheep, cows, deer, foxes, ducks |
+  | Forest | thick woods each side of the lane; deer, stags and foxes, wolves and the odd bear |
+  | Swamp | flat and wet: rivers right across the course, mud, reeds, dead trees; ducks, frogs, deer and crocodiles |
+  | Mountain | a narrow track along a cliff edge, steep hills, big boulders; sheep, stags, foxes and bears |
+  | Snow | snowy pines, icy patches; stags, foxes and wolves |
+  | Desert | sand, cacti and red rocks; stags, foxes, rattlesnakes and coyotes |
 
 - **Getting thrown:** some animals can throw you off. You lie on the ground a moment and start
   again, standing, from the last checkpoint (yellow posts each side of the lane, every 250 m).
   There's no penalty: the time you lose is the penalty. Afterwards the animals near there leave you
   alone long enough to get past them.
-- **Animals (cross country):**
-  - **Wolves** lie in packs beside the lane. Come near and they chase you: faster than a canter,
-    slower than a gallop. A bite slows you and makes the horse stumble; two bites close together
-    throw you off. **Coyotes** (desert) are the same but smaller and slower, and never throw you.
-  - **Bears** stand near the lane, often by the quick route of a route choice. Get within 15 m and
+- **Animals (cross country):** they graze, stroll, rest and look about, each in its own time, until
+  something frightens them or you look like dinner.
+  - **Deer, stags, sheep, cows and foxes** are harmless. They look up as you come near, then run, and
+    the fright spreads through the herd. Now and then one bolts across the lane. All but foxes are
+    solid: bump one and the horse spooks. They run from wolves, coyotes and bears too.
+  - **Ducks** take off from the water as you come; **frogs** hop out of the way.
+  - **Wolves** roam in packs beside the lane. Come near and they run alongside, then go in one after
+    another: faster than a canter, slower than a gallop. A bite slows you and makes the horse stumble;
+    two bites close together throw you off. **Coyotes** (desert) are the same but smaller and slower,
+    and never throw you.
+  - **Bears** forage near the lane, often by the quick route of a route choice. Get within 15 m and
     one rears up, then charges: if it reaches you, you're thrown. Bears are solid and can't be
     kicked away: give them room.
-  - **Crocodiles** hide in ponds, water jumps and rivers. Splash in near one and it lunges a moment
-    later and throws you. Get through the water quickly.
-  - **Rattlesnakes** lie coiled on the lane. Ride over one and the horse rears and stops for a
-    second.
-  - **Deer** bolt across the lane when you come near. They're solid; bump one and the horse spooks.
+  - **Crocodiles** swim in ponds, water jumps and rivers with their backs showing and a wake behind
+    them. One turns to watch you from 24 m off. Go in the water near it and it hisses for a moment,
+    then lunges in a straight line: get out of its way, or jump it. The first bite slows you; a
+    second one straight after throws you.
+  - **Rattlesnakes** lie on the lane and rattle as you come near. Ride too close to one and the horse
+    rears and stops for a second.
   - A **spooked** horse shies to one side and bolts at a canter for a moment, and won't jump.
-  - **Kick** (shown whenever there's something to kick) drives off a wolf, coyote or deer that's
+  - **Kick** (shown whenever there's something to kick) drives off a wolf, coyote or herd animal that's
     close.
 - **Ground (cross country):** on **ice** the horse turns badly, is slow to speed up or slow down,
   and can't change pace. **Mud** holds you below a gallop. **Rivers** are shallow but slow you
@@ -192,5 +199,15 @@ going to sleep also ends it.
 
 ## Credits
 
-Horse model: CC0, the sample rig from [afk.ai](https://afk.ai/auto-rig/quadruped). Everything else
-(scenery, textures, fences) is made in code.
+- Horse: CC0, the sample rig from [afk.ai](https://afk.ai/auto-rig/quadruped).
+- Deer, stag, wolf, fox, cow, sheep, snake, frog, trees, plants, rocks, buildings and people:
+  [Quaternius](https://poly.pizza/u/Quaternius) and other artists on [Poly Pizza](https://poly.pizza), CC0.
+- [Alligator](https://poly.pizza/m/152velOiyX) by Google Data Arts Team,
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); recoloured and made smaller.
+- [Bear](https://poly.pizza/m/kLLBpmcw0w) and [duck](https://poly.pizza/m/4plJcFXhim) by madtrollstudio,
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); the bear was given moving legs, the duck
+  recoloured.
+- Sounds: recordings from [Freesound](https://freesound.org) and
+  [OpenGameArt](https://opengameart.org), all CC0.
+
+Everything else (ground, fences, riders, the grandstand) is made in code.

@@ -37,6 +37,8 @@ export interface ObstacleDef {
     maxSpeed: number;
     /** Wet: splashes, and crocodiles may live in it. */
     water?: boolean;
+    /** Water: its surface, above the take-off ground (m). */
+    surface?: number;
     /** A ditch: landing in it is a knock. */
     ditch?: boolean;
   };

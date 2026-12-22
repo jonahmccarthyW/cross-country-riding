@@ -4,6 +4,7 @@ export const desert: BiomeLook = {
   ground: 'sand',
   shadeA: [0.93, 0.9, 0.86],
   shadeB: [1.06, 1.02, 0.96],
+  shadeC: [0.98, 0.78, 0.62],
   laneLight: [0.9, 0.84, 0.76],
   laneDark: [0.84, 0.77, 0.69],
   laneBorder: [0.8, 0.72, 0.62],
@@ -21,5 +22,8 @@ export const desert: BiomeLook = {
   decorBush: 'drybush',
   decorRock: 'redrock',
   decorAmount: 0.8,
-  grass: { root: '#8a7a48', tip: '#d8c48a', amount: 0.2, flowers: false },
+  grass: { root: '#8a7a48', tip: '#d8c48a', amount: 0.2 },
+  undergrowth: [{ type: 'drygrass', perMetre: 0.7 }],
+  landmarks: { groups: [['redrock', 'redrock'], ['redrock'], ['tent', 'tent'], ['windmill'], ['redrock']], perKm: 5 },
+  snow: false,
 };

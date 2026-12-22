@@ -11,24 +11,34 @@ import type { QualitySettings } from './quality';
 /** From the target towards the sun: behind the camera and to the right, high up. */
 const SUN_DIR = new THREE.Vector3(0.45, 0.8, -0.4).normalize();
 
+/** The glow round the sun: how far it reaches (higher = tighter) and how strong it is, wide and close in. */
+const GLOW = [
+  { tight: 6, strength: 0.35 },
+  { tight: 180, strength: 0.6 },
+];
+
 /** Sky from the haze at the horizon (the fog and background use it too, so far things fade into the sky) to the zenith. */
 function skyDome(look: BiomeLook): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(360, 32, 16);
+  const geo = new THREE.SphereGeometry(360, 64, 40);
   const pos = geo.getAttribute('position');
   const colors: number[] = [];
   const haze = new THREE.Color(look.haze);
   const zenith = new THREE.Color(look.zenith);
+  const sun = new THREE.Color(look.sun);
   const c = new THREE.Color();
+  const dir = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     const h = Math.max(0, pos.getY(i) / 360);
     c.copy(haze).lerp(zenith, Math.pow(h, 0.55));
+    const toward = Math.max(0, dir.fromBufferAttribute(pos, i).normalize().dot(SUN_DIR));
+    for (const g of GLOW) c.lerp(sun, toward ** g.tight * g.strength);
     colors.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return geo;
 }
 
-/** Puffy low-poly clouds scattered round the sky. */
+/** Soft, puffy clouds scattered round the sky. */
 function clouds(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const m = new THREE.Matrix4();
@@ -41,7 +51,7 @@ function clouds(): THREE.BufferGeometry {
     const puffs = 4 + Math.floor(rnd() * 4);
     for (let k = 0; k < puffs; k++) {
       const size = 9 + rnd() * 10;
-      const g = new THREE.IcosahedronGeometry(1, 1);
+      const g = new THREE.IcosahedronGeometry(1, 3);
       m.compose(
         new THREE.Vector3(Math.cos(a) * r + (k - puffs / 2) * 9 + rnd() * 4, y + rnd() * 5, Math.sin(a) * r + rnd() * 10),
         new THREE.Quaternion(),
@@ -52,9 +62,7 @@ function clouds(): THREE.BufferGeometry {
       parts.push(g);
     }
   }
-  const geo = mergeGeometries(parts)!;
-  geo.computeVertexNormals();
-  return geo;
+  return mergeGeometries(parts)!; // each puff keeps its own smooth roundness
 }
 
 /** A band of hills on a circle round the camera. */
@@ -124,12 +132,12 @@ export function Sun({ raceRef, quality, look }: { raceRef: RefObject<RaceState>;
   const S = 30;
   return (
     <>
-      <hemisphereLight args={[look.skyLight, look.groundLight, 1.05]} />
+      <hemisphereLight args={[look.skyLight, look.groundLight, 0.95]} />
       <directionalLight
         ref={light}
         target={target}
         color={look.sun}
-        intensity={2.3}
+        intensity={2.7}
         castShadow={quality.shadows}
         shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}
         shadow-camera-left={-S}

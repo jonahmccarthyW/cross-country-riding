@@ -1,80 +1,200 @@
-// Draws the race's animals (race.animals), moving with the sim. Each kind's model is built once and
-// cloned; legs swing with speed.
+// Draws the race's animals (race.animals), moving with the sim: animated models, one file per kind,
+// loaded when a course has that kind.
+import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef, type RefObject } from 'react';
+import { Suspense, useMemo, type RefObject } from 'react';
 import * as THREE from 'three';
-import { groundY } from '../sim/course';
-import type { RaceState } from '../sim/race';
-import { ANIMAL_LOOKS } from './content/animals';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { Animal } from '../sim/content/animals';
+import { groundY, type Course } from '../sim/course';
+import { ANIMAL_RANGE, type RaceState } from '../sim/race';
+import { ANIMAL_LOOKS, type AnimalLook, type Clip } from './content/animals';
 import type { QualitySettings } from './quality';
 
-interface Drawn {
-  race: RaceState;
-  models: (THREE.Group | null)[];
-  legs: THREE.Object3D[][];
-  phase: number[];
+/** Beyond this from the camera (m), animals stand level and are animated less often. */
+const CLOSE = 60;
+const FADE = 0.2; // s to change from one clip to another
+
+/** One kind's model, sized and coloured, to copy for each animal. */
+interface Template {
+  /** Holds the model, scaled so its feet are at y = 0 and it's centred. */
+  scene: THREE.Object3D;
+  clips: Map<Clip, THREE.AnimationClip>;
 }
 
-/** Only animals this close to the camera are drawn. */
-const DRAW_RANGE = 160;
+function makeTemplate(gltf: GLTF, look: AnimalLook, shadows: boolean): Template {
+  const model = cloneSkinned(gltf.scene);
+  const clips = new Map(gltf.animations.map((c) => [c.name as Clip, c]));
+  // Measure it standing.
+  const standing = clips.get('idle') ?? gltf.animations[0];
+  const mixer = new THREE.AnimationMixer(model);
+  if (standing) mixer.clipAction(standing).play();
+  mixer.setTime(0);
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model, true);
+  const size = box.getSize(new THREE.Vector3());
+  const scale = look.size / (look.long ? size.z : size.y);
 
-export function Animals({ raceRef, quality }: { raceRef: RefObject<RaceState>; quality: QualitySettings }) {
-  const group = useRef<THREE.Group>(null);
-  const drawn = useRef<Drawn | null>(null);
-  const templates = useMemo(() => new Map<string, THREE.Group>(), []);
+  const v = new THREE.Vector3();
+  const c = new THREE.Color();
+  model.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const from = o.material as THREE.MeshStandardMaterial;
+    o.castShadow = shadows;
+    o.frustumCulled = false; // hidden by distance instead: its outline moves with its bones
+    const colours = o.geometry.getAttribute('color');
+    if (look.recolour && colours) {
+      const out = new Float32Array(colours.count * 3);
+      for (let i = 0; i < colours.count; i++) {
+        c.fromBufferAttribute(colours, i);
+        o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
+        look.recolour(c, v.x * scale, (v.y - box.min.y) * scale, v.z * scale);
+        c.toArray(out, i * 3);
+      }
+      o.geometry = o.geometry.clone();
+      o.geometry.setAttribute('color', new THREE.BufferAttribute(out, 3));
+    }
+    o.material = new THREE.MeshLambertMaterial({ color: from.color, map: from.map, vertexColors: !!colours, flatShading: !o.geometry.getAttribute('normal') });
+  });
+  mixer.stopAllAction();
+  mixer.uncacheRoot(model);
+
+  const sized = new THREE.Group();
+  sized.scale.setScalar(scale);
+  sized.position.set(-((box.min.x + box.max.x) / 2) * scale, -box.min.y * scale, -((box.min.z + box.max.z) / 2) * scale);
+  sized.add(model);
+  const scene = new THREE.Group();
+  scene.add(sized);
+  if (look.extras) scene.add(...look.extras());
+  return { scene, clips };
+}
+
+/** Kept between races, so each kind is only made once. */
+const templates = new Map<string, Template>();
+function templateFor(type: string, gltf: GLTF, look: AnimalLook, shadows: boolean): Template {
+  const key = `${type}:${shadows}`;
+  let t = templates.get(key);
+  if (!t) {
+    t = makeTemplate(gltf, look, shadows);
+    templates.set(key, t);
+  }
+  return t;
+}
+
+/** One animal's copy of the model. */
+interface Actor {
+  animal: Animal;
+  model: THREE.Object3D;
+  mixer: THREE.AnimationMixer;
+  actions: Map<Clip, THREE.AnimationAction>;
+  playing: Clip | null;
+  /** Time not yet shown (animals further off are animated every few frames). */
+  waiting: number;
+  pitch: number;
+}
+
+function makeActor(animal: Animal, t: Template): Actor {
+  const model = cloneSkinned(t.scene);
+  model.rotation.order = 'YXZ'; // pitch (rearing) about its own sideways axis
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = new Map([...t.clips].map(([name, clip]) => [name, mixer.clipAction(clip)]));
+  return { animal, model, mixer, actions, playing: null, waiting: 0, pitch: 0 };
+}
+
+/** The clip for what it's doing, and how fast to play it. */
+function choose(a: Animal, look: AnimalLook): { clip: Clip; rate: number } {
+  const walkAt = look.walkAt ?? 1;
+  const runAt = look.runAt ?? 8;
+  const own = look.clip?.(a);
+  if (own) return { clip: own, rate: own === 'run' ? Math.min(2.5, Math.max(0.25, a.speed / runAt)) : 1 };
+  if (a.speed < 0.2) return { clip: a.mode === 'graze' ? 'eat' : 'idle', rate: 1 };
+  if (a.speed < walkAt * 2.2) return { clip: 'walk', rate: Math.max(0.5, a.speed / walkAt) };
+  return { clip: 'run', rate: Math.min(1.7, Math.max(0.6, a.speed / runAt)) };
+}
+
+function play(actor: Actor, look: AnimalLook): void {
+  const want = choose(actor.animal, look);
+  const clip = actor.actions.has(want.clip) ? want.clip : actor.actions.has('idle') ? 'idle' : null;
+  if (!clip) return;
+  const next = actor.actions.get(clip)!;
+  if (clip !== actor.playing) {
+    const prev = actor.playing ? actor.actions.get(actor.playing) : null;
+    next.reset().play();
+    // A herd doesn't move as one.
+    next.time = ((actor.animal.id * 0.37) % 1) * next.getClip().duration;
+    if (prev) next.crossFadeFrom(prev, FADE, false);
+    actor.playing = clip;
+  }
+  next.timeScale = want.rate;
+}
+
+const _forward = new THREE.Vector3();
+
+function place(actor: Actor, look: AnimalLook, course: Course, close: boolean, time: number, dt: number): void {
+  const { animal: a, model } = actor;
+  const ground = a.water ? a.water.y : groundY(course, a.x, a.z);
+  let pitch = 0;
+  if (close && !a.water) {
+    // Along the slope it's on.
+    const fx = Math.sin(a.heading) * 0.5;
+    const fz = Math.cos(a.heading) * 0.5;
+    pitch = -Math.atan(groundY(course, a.x + fx, a.z + fz) - groundY(course, a.x - fx, a.z - fz));
+    pitch = Math.max(-0.6, Math.min(0.6, pitch));
+  }
+  actor.pitch += (pitch - actor.pitch) * (1 - Math.exp(-8 * dt));
+  model.position.set(a.x, ground + a.alt, a.z);
+  model.rotation.set(actor.pitch, a.heading, 0);
+  look.pose?.(model, a, time);
+}
+
+/** All the animals of one kind (suspends while their model loads). */
+function Kind({ type, race, raceRef, quality }: { type: string; race: RaceState; raceRef: RefObject<RaceState>; quality: QualitySettings }) {
+  const look = ANIMAL_LOOKS[type];
+  const gltf = useGLTF(`/models/animals/${look.model}.glb`) as unknown as GLTF;
+  const { group, actors } = useMemo(() => {
+    const template = templateFor(type, gltf, look, quality.shadows);
+    const list = race.animals.filter((a) => a.type === type).map((a) => makeActor(a, template));
+    const g = new THREE.Group();
+    g.add(...list.map((a) => a.model));
+    return { group: g, actors: list };
+  }, [gltf, look, race, type, quality]);
 
   useFrame(({ camera }, delta) => {
-    const race = raceRef.current;
-    const g = group.current;
-    if (!g) return;
-    let d = drawn.current;
-    if (!d || d.race !== race) {
-      g.clear();
-      d = { race, models: [], legs: [], phase: [] };
-      for (const a of race.animals) {
-        const look = ANIMAL_LOOKS[a.type];
-        if (!look) {
-          d.models.push(null);
-          d.legs.push([]);
-          d.phase.push(0);
-          continue;
-        }
-        let t = templates.get(a.type);
-        if (!t) {
-          t = look.build();
-          t.traverse((o) => {
-            if (o instanceof THREE.Mesh) o.castShadow = quality.shadows;
-          });
-          templates.set(a.type, t);
-        }
-        const m = t.clone(true);
-        m.rotation.order = 'YXZ'; // pitch (rearing) about its own sideways axis
-        g.add(m);
-        d.models.push(m);
-        d.legs.push([0, 1, 2, 3].map((i) => m.getObjectByName(`leg${i}`)).filter((l): l is THREE.Object3D => !!l));
-        d.phase.push(a.id * 1.7);
-      }
-      drawn.current = d;
-    }
+    if (raceRef.current !== race) return;
     const dt = Math.min(delta, 0.1);
-    race.animals.forEach((a, i) => {
-      const m = d.models[i];
-      if (!m) return;
-      const far = Math.abs(a.z - camera.position.z) > DRAW_RANGE;
-      m.visible = !far;
-      if (far) return;
-      const look = ANIMAL_LOOKS[a.type];
-      m.position.set(a.x, groundY(race.course, a.x, a.z) + (look.lift ?? 0), a.z);
-      m.rotation.set(0, a.heading, 0);
-      d.phase[i] += ((a.speed * dt) / look.stride) * Math.PI * 2;
-      const swing = Math.min(1, a.speed / 3) * 0.7;
-      d.legs[i].forEach((leg, k) => {
-        // Front and back pairs out of step, like a gallop.
-        leg.rotation.x = Math.sin(d.phase[i] + (k % 2) * Math.PI + (k >= 2 ? 0.8 : 0)) * swing;
-      });
-      look.pose?.(m, a, race.time);
-    });
+    camera.getWorldDirection(_forward);
+    for (const actor of actors) {
+      const dx = actor.animal.x - camera.position.x;
+      const dz = actor.animal.z - camera.position.z;
+      const d = Math.hypot(dx, dz);
+      const shown = d < ANIMAL_RANGE && dx * _forward.x + dz * _forward.z > -8;
+      actor.model.visible = shown;
+      if (!shown) continue;
+      const close = d < CLOSE;
+      place(actor, look, race.course, close, race.time, dt);
+      play(actor, look);
+      actor.waiting += dt;
+      if (close || actor.waiting > 0.066) {
+        actor.mixer.update(actor.waiting);
+        actor.waiting = 0;
+      }
+    }
   });
+  return <primitive object={group} />;
+}
 
-  return <group ref={group} />;
+/** `course`: changes with each new course; the race itself is read from `raceRef`. */
+export function Animals({ course, raceRef, quality }: { course: Course; raceRef: RefObject<RaceState>; quality: QualitySettings }) {
+  const race = raceRef.current;
+  const types = useMemo(() => [...new Set(course.animals.map((a) => a.type))].filter((t) => ANIMAL_LOOKS[t]), [course]);
+  return (
+    <>
+      {types.map((t) => (
+        <Suspense key={t} fallback={null}>
+          <Kind type={t} race={race} raceRef={raceRef} quality={quality} />
+        </Suspense>
+      ))}
+    </>
+  );
 }

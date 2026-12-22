@@ -83,16 +83,23 @@ interface HorseModel {
   clothMat: THREE.MeshStandardMaterial;
 }
 
-/** Clips by speed. ref = the speed (m/s) the clip looks right at. */
+/** Clips by speed. ref = the speed (m/s) the clip looks right at; falls = when each hoof comes down (0..1 through the clip). */
 const GAITS = [
-  { clip: 'Walk', ref: 1.7 },
-  { clip: 'Trot', ref: 4 },
-  { clip: 'Canter', ref: 9 },
-  { clip: 'Run', ref: 15 },
+  { clip: 'Walk', ref: 1.7, falls: [0.96, 0.52, 0.73, 0.15] },
+  { clip: 'Trot', ref: 4, falls: [0.58, 0, 0.48, 0.08] },
+  { clip: 'Canter', ref: 9, falls: [0.15, 0.27, 0.98, 0.1] },
+  { clip: 'Run', ref: 15, falls: [0.92, 0.75, 0.54, 0.38] },
 ];
 /** Speeds where idle → walk → trot → canter → gallop hand over, and how wide each blend is. */
 const GAIT_EDGES = [0.4, 3, 5.5, 12.5];
 const GAIT_BLEND = [0.3, 0.7, 0.7, 1];
+
+/** When the hooves come down in its stride (rig.cycle) at this speed. */
+export function hoofFalls(speed: number): readonly number[] {
+  let k = 0;
+  while (k < GAITS.length - 1 && speed > GAIT_EDGES[k + 1]) k++;
+  return GAITS[k].falls;
+}
 
 // Fence_Jump clip: the sim's flight maps onto take-off → front feet down, then the landing stride plays on.
 const JUMP_UP = 0.8;

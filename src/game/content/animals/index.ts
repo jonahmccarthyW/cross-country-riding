@@ -1,11 +1,127 @@
-// How each animal looks. To add one: make a file with its AnimalLook, then add it here.
-import { bear } from './bear';
-import { coyote } from './coyote';
-import { crocodile } from './crocodile';
-import { deer } from './deer';
-import { rattlesnake } from './rattlesnake';
+// How each animal looks. To add one: put its model in public/models/animals and add it to a list here.
+import * as THREE from 'three';
+import type { Animal } from '../../../sim/content/animals';
 import type { AnimalLook } from './types';
-import { wolf } from './wolf';
 
-export const ANIMAL_LOOKS: Record<string, AnimalLook> = { wolf, coyote, bear, crocodile, rattlesnake, deer };
-export type { AnimalLook } from './types';
+/** Repaint in one colour, keeping the light and dark of the original. */
+const repaint = (colour: string, brightness: number) => {
+  const to = new THREE.Color(colour);
+  return (c: THREE.Color) => {
+    const l = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * brightness;
+    c.setRGB(to.r * l, to.g * l, to.b * l);
+  };
+};
+
+const flat = (points: number[], colour: string, opacity = 1) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: colour, side: THREE.DoubleSide, transparent: opacity < 1, opacity, depthWrite: opacity === 1 }));
+};
+
+const named = <T extends THREE.Object3D>(o: T, name: string): T => {
+  o.name = name;
+  return o;
+};
+
+const biting = (a: Animal) => a.mode === 'chase' && a.cooldown > 3.4;
+
+const hunterClip: AnimalLook['clip'] = (a) => (biting(a) ? 'attack' : null);
+
+/** A V of ripples trailing behind something swimming. */
+const wake = (length: number, width: number) =>
+  named(flat([0.12, 0, 0.3, width, 0, -length, width * 0.72, 0, -length, -0.12, 0, 0.3, -width * 0.72, 0, -length, -width, 0, -length], '#eaf6ff', 0.45), 'wake');
+
+const showWake = (model: THREE.Object3D, a: Animal, y: number) => {
+  const w = model.getObjectByName('wake');
+  if (!w) return;
+  w.visible = a.speed > 0.15 && a.alt === 0 && a.mode !== 'lunge';
+  w.position.y = y;
+  w.scale.setScalar(Math.min(1.6, 0.5 + a.speed * 0.4));
+};
+
+const CROC_LOW = -0.3;
+
+const ducks: AnimalLook = {
+  model: 'duck',
+  size: 0.42,
+  // The model is all black with an orange beak and feet: a brown body, and a green head like a drake's.
+  recolour: (c, _x, y) => {
+    if (c.r + c.g + c.b < 0.12) c.set(y > 0.29 ? '#1f6b45' : y > 0.26 ? '#f2f2ea' : '#8d7458');
+  },
+  extras: () =>
+    [1, -1].map((s) => {
+      const wing = named(flat([0, 0, 0.1, 0, 0, -0.12, s * 0.42, 0, -0.1], '#6d5a45'), s > 0 ? 'wingL' : 'wingR');
+      wing.position.set(s * 0.06, 0.2, 0);
+      return wing;
+    }).concat(wake(1, 0.3)),
+  pose(model, a, t) {
+    const flying = a.mode === 'fly';
+    if (!flying) model.position.y -= 0.12; // afloat, feet under water
+    else model.rotation.x = -0.25;
+    for (const s of [1, -1]) {
+      const wing = model.getObjectByName(s > 0 ? 'wingL' : 'wingR');
+      if (!wing) continue;
+      wing.visible = flying;
+      wing.rotation.z = s * Math.sin(t * 22 + a.id) * 0.9;
+    }
+    showWake(model, a, 0.125);
+  },
+};
+
+export const ANIMAL_LOOKS: Record<string, AnimalLook> = {
+  wolf: { model: 'wolf', size: 1.0, walkAt: 1.3, runAt: 9, clip: hunterClip },
+  coyote: { model: 'wolf', size: 0.8, walkAt: 1.2, runAt: 8, clip: hunterClip, recolour: repaint('#f0b878', 1.25) },
+  deer: { model: 'deer', size: 1.5, walkAt: 1.2, runAt: 8 },
+  stag: { model: 'stag', size: 2.15, walkAt: 1.3, runAt: 8 },
+  fox: { model: 'fox', size: 0.7, walkAt: 1.2, runAt: 7 },
+  cow: { model: 'cow', size: 1.65, walkAt: 0.8, runAt: 5 },
+  sheep: { model: 'sheep', size: 1.05, walkAt: 0.8, runAt: 5 },
+  bear: {
+    model: 'bear',
+    size: 1.45,
+    walkAt: 1.1,
+    runAt: 9,
+    pose(model, a) {
+      // Up on its hind legs before it charges.
+      const up = a.mode === 'rear' ? Math.min(1, (0.8 - a.timer) / 0.3) : 0;
+      model.rotation.x -= up * 0.95;
+      model.position.y += up * 0.6;
+    },
+  },
+  crocodile: {
+    model: 'crocodile',
+    size: 3.4,
+    long: true,
+    runAt: 2.5,
+    clip: () => 'run', // swimming: its only clip
+    extras: () => [wake(3.2, 1.1)],
+    pose(model, a, t) {
+      // Eyes and back showing; it comes up out of the water when it goes for you.
+      const up = a.mode === 'windup' ? 0.12 : a.mode === 'lunge' ? 0.34 : 0;
+      model.position.y += CROC_LOW + up + Math.sin(t * 1.4 + a.id) * 0.02;
+      if (a.mode === 'lunge') model.rotation.x -= 0.2;
+      showWake(model, a, -CROC_LOW - up + 0.02);
+    },
+  },
+  rattlesnake: { model: 'snake', size: 0.55, clip: (a) => (a.mode === 'idle' ? 'idle' : 'attack'), recolour: (c) => c.g > c.r * 1.25 && repaint('#c89a5c', 2.4)(c) },
+  duck: ducks,
+  frog: {
+    model: 'frog',
+    size: 0.17,
+    clip: (a) => (a.mode === 'hop' ? 'jump' : 'idle'),
+    // Sitting on a lily pad.
+    extras: () => {
+      const pad = named(new THREE.Mesh(new THREE.CircleGeometry(0.34, 14, 0.25, Math.PI * 2 - 0.5), new THREE.MeshLambertMaterial({ color: '#4c8f3c', side: THREE.DoubleSide })), 'pad');
+      pad.rotation.x = -Math.PI / 2;
+      return [pad];
+    },
+    pose(model, a) {
+      const pad = model.getObjectByName('pad');
+      if (pad) pad.visible = a.mode !== 'hop';
+      if (a.mode === 'hop') model.position.y += Math.sin(Math.min(1, a.timer / 0.6) * Math.PI) * 0.45;
+      else model.position.y += 0.02;
+    },
+  },
+};
+export type { AnimalLook, Clip } from './types';

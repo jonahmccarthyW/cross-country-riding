@@ -91,6 +91,7 @@ const FIELD_OFFSETS = (() => {
 function terrainGeometry(course: Course, look: BiomeLook): THREE.BufferGeometry {
   const shadeA = new THREE.Color(...look.shadeA);
   const shadeB = new THREE.Color(...look.shadeB);
+  const shadeC = new THREE.Color(...look.shadeC);
   const rock = new THREE.Color(...look.rock);
   const cols = FIELD_OFFSETS.length;
   const positions: number[] = [];
@@ -108,6 +109,9 @@ function terrainGeometry(course: Course, look: BiomeLook): THREE.BufferGeometry 
       uvs.push(x / GRASS_TILE, z / GRASS_TILE);
       const patch = 0.5 + 0.25 * Math.sin(x * 0.045 + z * 0.031) + 0.2 * Math.sin(x * 0.13 - z * 0.09) + y * 0.03;
       c.copy(shadeA).lerp(shadeB, Math.min(1, Math.max(0, patch)));
+      // Worn patches: irregular islands, more of them on the high ground.
+      const worn = Math.sin(x * 0.11 + 1.7 * Math.sin(z * 0.053)) * Math.sin(z * 0.087 + 1.3 * Math.sin(x * 0.071)) + 0.25 * Math.sin(x * 0.43 + z * 0.37) + y * 0.02;
+      c.lerp(shadeC, THREE.MathUtils.smoothstep(worn, 0.45, 0.95) * 0.75);
       // Bare rock down a cliff face.
       if (course.cliffSide !== 0 && FIELD_OFFSETS[i] * course.cliffSide > course.halfWidth + 0.5) c.copy(rock);
       colors.push(c.r, c.g, c.b);

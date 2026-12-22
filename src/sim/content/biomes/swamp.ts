@@ -10,11 +10,16 @@ export const swamp: BiomeDef = {
     rivers: 2,
     noFences: ['drop', 'bank'],
     props: [
-      { types: ['deadtree', 'deadtree', 'oak'], perKm: 60, near: 10, far: 39, scale: [0.8, 1.4], copse: 0.3 },
-      { types: ['reeds'], perKm: 60, near: 7, far: 39, scale: [0.7, 1.3] },
-      { types: ['bush'], perKm: 25, near: 9, far: 39, scale: [0.7, 1.4] },
+      { types: ['deadtree', 'deadtree', 'oak'], perKm: 100, near: 9, far: 39, scale: [0.8, 1.4], copse: 0.3 },
+      { types: ['reeds'], perKm: 85, near: 7, far: 39, scale: [0.7, 1.3] },
+      { types: ['bush'], perKm: 45, near: 9, far: 39, scale: [0.7, 1.4] },
     ],
-    animals: [{ type: 'crocodile', perKm: 0.7 }],
+    animals: [
+      { type: 'crocodile', perKm: 0.7 },
+      { type: 'duck', perKm: 1.5 },
+      { type: 'frog', perKm: 2.5 },
+      { type: 'deer', perKm: 0.8 },
+    ],
     patches: [{ type: 'mud', perKm: 7, radius: [5, 9], near: 0, far: 30 }],
   },
 };

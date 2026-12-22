@@ -4,6 +4,7 @@ export const swamp: BiomeLook = {
   ground: 'grass',
   shadeA: [0.72, 0.74, 0.5],
   shadeB: [0.92, 0.86, 0.6],
+  shadeC: [0.85, 0.62, 0.42],
   laneLight: [1.75, 1.7, 0.8],
   laneDark: [1.5, 1.5, 0.7],
   laneBorder: [0.55, 0.55, 0.4],
@@ -21,5 +22,8 @@ export const swamp: BiomeLook = {
   decorBush: 'reeds',
   decorRock: 'rock',
   decorAmount: 1,
-  grass: { root: '#3d4a22', tip: '#8fa55a', amount: 1, flowers: false },
+  grass: { root: '#3d4a22', tip: '#8fa55a', amount: 1 },
+  undergrowth: [{ type: 'fern', perMetre: 1.3 }, { type: 'longgrass', perMetre: 2.4 }, { type: 'mushroom', perMetre: 0.4 }, { type: 'reeds', perMetre: 0.25 }],
+  landmarks: { groups: [['tent'], ['stable']], perKm: 1.2 },
+  snow: false,
 };

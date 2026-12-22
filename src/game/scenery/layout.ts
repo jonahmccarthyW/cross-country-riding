@@ -1,0 +1,189 @@
+// Works out where all the scenery goes: the props the horse can reach (course.props), and everything that's
+// only for looks: trees beyond the field, undergrowth, farm buildings, the crowd, flags and marquees.
+import * as THREE from 'three';
+import { PROPS } from '../../sim/content/props';
+import { centerX, routeHeading, terrainY, type Course } from '../../sim/course';
+import { inFinishArea, marqueeSpots, nearFence, standSpot } from '../../sim/props';
+import { createRng, range, type Rng } from '../../sim/rng';
+import type { BiomeLook } from '../content/biomes';
+import { placeProp, SHIRT_COLOURS } from '../content/props';
+import type { QualitySettings } from '../quality';
+import type { Placed } from './Scatter';
+
+const Z_BEFORE = 40;
+const Z_AFTER = 80;
+
+export interface Spot {
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+}
+
+/** A building or other landmark beyond the field. */
+export interface Landmark extends Spot {
+  model: string;
+  scale: number;
+}
+
+export interface Layout {
+  placed: Placed[];
+  landmarks: Landmark[];
+  flags: (Spot & { color: THREE.Color })[];
+  marquees: Spot[];
+}
+
+const sideOf = (rng: Rng) => (rng() < 0.5 ? -1 : 1);
+
+/** Rocks this many times their size stand as crags. */
+const CRAGS: Record<string, number> = { rock1: 7, rock3: 8, redrock: 8 };
+
+/** Trees and buildings beyond the field keep this far apart (m). */
+const LANDMARK_CLEAR = 12;
+
+export function layout(course: Course, q: QualitySettings, look: BiomeLook): Layout {
+  const rng = createRng(course.seed ^ 0x5bd1e995);
+  const xc = course.kind === 'xc';
+  const hw = course.halfWidth;
+  const z0 = -Z_BEFORE;
+  const z1 = course.length + Z_AFTER;
+  const out: Layout = { placed: [], landmarks: [], flags: [], marquees: [] };
+  const blocked = (x: number, z: number, margin: number) => nearFence(course, x, z, margin) || inFinishArea(course, x, z);
+  const add = (type: string, x: number, z: number, s: number, rot = rng() * Math.PI * 2, y = terrainY(course, x, z)) => {
+    const def = PROPS[type];
+    const p = placeProp({ type, x, y, z, s, rot, r: def ? def.radius * s : 0, shade: rng() * 2 - 1 });
+    if (p) out.placed.push(p);
+  };
+  const pickFrom = <T>(list: T[]): T => list[Math.floor(rng() * list.length)];
+
+  for (const p of course.props) {
+    const at = placeProp(p);
+    if (at) out.placed.push(at);
+  }
+
+  // Out of reach: beyond the cross-country field edge, or outside the steeplechase rails.
+  const reach = xc ? hw + 3 : 12;
+  /** The side to put scenery: never over the cliff. */
+  const side = () => (course.cliffSide !== 0 ? -course.cliffSide : sideOf(rng));
+
+  // Landmarks, spaced out along the course: each entry is one building or a small group.
+  const nLandmarks = Math.round((look.landmarks.perKm * course.length) / 1000);
+  for (let n = 0; n < nLandmarks; n++) {
+    const s = side();
+    const group = pickFrom(look.landmarks.groups);
+    const z = 40 + ((n + range(rng, 0.2, 0.8)) / nLandmarks) * (course.length - 60);
+    const off = reach + range(rng, 9, 24);
+    group.forEach((model, k) => {
+      const lz = z + k * 13;
+      const x = centerX(course, lz) + s * (off + (k % 2) * 4);
+      if (inFinishArea(course, x, lz) || marqueeSpots(course).some((m) => Math.hypot(m.x - x, m.z - lz) < 16)) return;
+      // Stand it on the lowest ground under it.
+      const y = Math.min(...[-4, 0, 4].flatMap((dx) => [-4, 0, 4].map((dz) => terrainY(course, x + dx, lz + dz))));
+      out.landmarks.push({ model, scale: (CRAGS[model] ?? 1) * range(rng, 0.9, 1.2), x, y, z: lz, rot: routeHeading(course, lz) - (s * Math.PI) / 2 + range(rng, -0.35, 0.35) });
+    });
+  }
+  const nearLandmark = (x: number, z: number) => out.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < LANDMARK_CLEAR);
+
+  // Trees: single trees and small copses.
+  const nTrees = Math.floor((course.length / (xc ? 5 : 6)) * q.scenery * look.decorAmount);
+  for (let n = 0; n < nTrees; ) {
+    const z = range(rng, z0, z1);
+    const x = centerX(course, z) + side() * range(rng, reach, xc ? 130 : 95);
+    const copse = rng() < 0.25 ? 3 + Math.floor(rng() * 4) : 1;
+    for (let k = 0; k < copse && n < nTrees; k++, n++) {
+      const tx = x + (copse > 1 ? range(rng, -7, 7) : 0);
+      const tz = z + (copse > 1 ? range(rng, -7, 7) : 0);
+      if (Math.abs(tx - centerX(course, tz)) < reach || blocked(tx, tz, 8) || nearLandmark(tx, tz)) continue;
+      add(pickFrom(look.decorTrees), tx, tz, range(rng, 0.8, 1.5));
+    }
+  }
+
+  // Bushes along the rails (steeplechase) or just outside the field edge.
+  const nBush = look.decorBush ? Math.floor((course.length / (xc ? 12 : 7)) * q.scenery) : 0;
+  for (let n = 0; n < nBush; n++) {
+    const z = range(rng, z0, z1);
+    const x = centerX(course, z) + sideOf(rng) * (xc ? range(rng, hw + 1.5, hw + 6) : range(rng, hw + 1.2, hw + 10));
+    if (!blocked(x, z, 4)) add(look.decorBush!, x, z, range(rng, 0.7, 1.5));
+  }
+
+  if (xc) {
+    // Rocks beyond the field.
+    for (let n = Math.floor((course.length / 40) * q.scenery); n > 0; n--) {
+      const z = range(rng, z0, z1);
+      const x = centerX(course, z) + sideOf(rng) * range(rng, hw + 2, 80);
+      if (!nearLandmark(x, z)) add(look.decorRock, x, z, range(rng, 0.5, 1.6));
+    }
+    // Farm fences along stretches of the field's edge.
+    if (look.edgeFence) {
+      for (const s of [-1, 1]) {
+        let up = rng() < 0.5;
+        for (let z = 30, left = range(rng, 40, 120); z < course.length - 100; z += 4) {
+          if ((left -= 4) < 0) {
+            up = !up;
+            left = range(rng, 40, 120);
+          }
+          const x = centerX(course, z) + s * (hw + 0.8);
+          if (up && !blocked(x, z, 2)) add('fence', x, z, 1, routeHeading(course, z) + Math.PI / 2, terrainY(course, x, z) - 0.05);
+        }
+      }
+    }
+  }
+
+  // Undergrowth: grass, ferns, flowers..., in clumps with bare ground between them.
+  const plant = (perMetre: number, put: (x: number, z: number) => void) => {
+    const want = Math.floor(course.length * perMetre);
+    for (let n = 0; n < want; ) {
+      const cz = range(rng, z0, course.length + Z_AFTER * 0.5);
+      const cx = centerX(course, cz) + sideOf(rng) * (xc ? 5.5 + 45 * rng() ** 2 : range(rng, hw + 0.45, hw + 24));
+      for (let k = 4 + Math.floor(rng() * 9); k > 0 && n < want; k--, n++) {
+        const x = cx + range(rng, -2.6, 2.6);
+        const z = cz + range(rng, -2.6, 2.6);
+        if (Math.abs(x - centerX(course, z)) > (xc ? 4.6 : hw + 0.45) && !nearFence(course, x, z, 1.5)) put(x, z);
+      }
+    }
+  };
+  const tuft = `tuft:${look.grass.root}:${look.grass.tip}`;
+  plant(q.grassPerMetre * look.grass.amount, (x, z) => {
+    const s = range(rng, 0.6, 1.35);
+    out.placed.push({ model: tuft, x, y: terrainY(course, x, z), z, rot: rng() * Math.PI * 2, scale: [s, s, s], color: new THREE.Color().setScalar(range(rng, 0.85, 1.15)) });
+  });
+  for (const u of look.undergrowth) plant(u.perMetre * q.scenery, (x, z) => add(u.type, x, z, range(rng, 0.7, 1.3)));
+
+  // Spectators: in the grandstand, then (steeplechase) behind the rails along the run-in. The
+  // cross-country run-in crowd is in course.props (they're solid).
+  const stand = standSpot(course);
+  const cos = Math.cos(stand.rot);
+  const sin = Math.sin(stand.rot);
+  const person = (x: number, z: number, faceX: number, faceZ: number, y?: number) => add('spectator', x, z, range(rng, 0.92, 1.08), Math.atan2(faceX, faceZ) + range(rng, -0.4, 0.4), y);
+  const seated = Math.min(Math.floor(q.spectators * 0.5), 4 * 32);
+  for (let i = 0; i < seated; i++) {
+    const row = i % 4;
+    if (rng() < 0.15) continue;
+    // Local (stand faces +x): row back along −x, seats spread along z.
+    const lx = -row * 1.4 - 0.7;
+    const lz = -11 + (Math.floor(i / 4) + 0.5) * (22 / Math.ceil(seated / 4)) + range(rng, -0.1, 0.1);
+    person(stand.x + lx * cos + lz * sin, stand.z - lx * sin + lz * cos, cos, -sin, stand.y + 0.5 * (row + 1));
+  }
+  if (!xc) {
+    for (let i = seated; i < q.spectators; i++) {
+      const z = course.length - range(rng, 2, 75);
+      const s = sideOf(rng);
+      const x = centerX(course, z) + s * range(rng, hw + 0.9, hw + 3.2);
+      if (!inFinishArea(course, x, z) && !nearFence(course, x, z, 2)) person(x, z, -s, 0);
+    }
+  }
+
+  // Flags along the run-in, both sides.
+  for (let i = 0; i < 9; i++) {
+    for (const s of [-1, 1]) {
+      const z = course.length - 6 - i * 8;
+      const x = centerX(course, z) + s * (xc ? 5.5 : hw + 0.6);
+      if (inFinishArea(course, x, z)) continue;
+      out.flags.push({ x, y: terrainY(course, x, z), z, rot: Math.PI / 2 + s * 0.3, color: SHIRT_COLOURS[(i * 3 + (s > 0 ? 1 : 0)) % SHIRT_COLOURS.length] });
+    }
+  }
+
+  // Marquees by the start.
+  out.marquees = marqueeSpots(course).map((m) => ({ ...m, rot: 0 }));
+  return out;
+}

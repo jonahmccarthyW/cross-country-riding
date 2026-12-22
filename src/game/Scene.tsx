@@ -47,7 +47,7 @@ export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, r
       <Track course={course} quality={q} />
       <Scenery course={course} quality={q} />
       <Obstacles course={course} quality={q} />
-      <Animals raceRef={raceRef} quality={q} />
+      <Animals course={course} raceRef={raceRef} quality={q} />
       <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.cloth]} />
       <Rider holder={riderHolder} rider={rider} shadows={q.shadows} />
       {session && <Ghosts session={session} course={course} />}

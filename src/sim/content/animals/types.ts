@@ -19,20 +19,45 @@ export interface Animal {
   mode: string;
   /** Seconds left in this mode (meaning depends on the mode). */
   timer: number;
-  /** Index into AnimalWorld.horses of the horse it's after, or -1. */
+  /** The id of the horse it's after (see SeenHorse), or -1. */
   target: number;
   /** Seconds before it can do its thing (bite, charge...) again. */
   cooldown: number;
   /** Animals that start together (a pack, a herd) share a group. */
   group: number;
+  /** How frightened it is: 0 calm, 1 runs. Rises near a horse, and spreads through a herd. */
+  alarm: number;
+  /** Its own character, 0.75 (bold) to 1.25 (nervous): no two react at the same moment. */
+  nerve: number;
+  /** Where it's walking to. */
+  goalX: number;
+  goalZ: number;
+  /** Height above the ground or water (birds in flight). */
+  alt: number;
+  /** The water it lives in, if it does. */
+  water?: Water;
+}
+
+/** A stretch of water an animal stays in. */
+export interface Water {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  /** Height of its surface. */
+  y: number;
 }
 
 /** A horse the animals can see. horses[0] is always this player's own horse. */
 export interface SeenHorse {
+  /** 0 for this player's own horse; the others keep the same number all race. */
+  id: number;
   x: number;
   z: number;
   heading: number;
   speed: number;
+  /** Height of its hooves above the ground. */
+  air: number;
   /** Rider thrown off (animals leave it alone). */
   down: boolean;
 }
@@ -46,6 +71,8 @@ export interface AnimalWorld {
   time: number;
   /** Is my horse in water right now? */
   inWater: boolean;
+  /** Is this a kind that hunts? */
+  hunts(a: Animal): boolean;
   /** Bitten: a stumble and lost speed; `throws`: a second bite soon after throws the rider. */
   bite(a: Animal, throws: boolean): void;
   /** The rider is thrown off (back to the last checkpoint). */
@@ -63,6 +90,7 @@ export interface SpawnSpot {
   z: number;
   heading: number;
   group: number;
+  water?: Water;
 }
 
 export interface AnimalDef {
@@ -73,6 +101,8 @@ export interface AnimalDef {
   solid: boolean;
   /** Where they start on this course; `perKm` is how many groups per km (set by the biome). */
   spawn(course: Course, rng: Rng, perKm: number): SpawnSpot[];
+  /** Hunts: other animals run from it when it's on the move. */
+  hunts?: boolean;
   /** One sim step. */
   update(a: Animal, w: AnimalWorld, dt: number): void;
   /** You're back on after being thrown: settle down (default: back to its spot, idle). */

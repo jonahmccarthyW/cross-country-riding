@@ -1,4 +1,4 @@
-// Rattlesnakes lie coiled on or by the lane in the desert. Pass too close and the horse rears up and
+// Rattlesnakes lie coiled on or by the lane in the desert. It rattles when you're near; pass too close and the horse rears up and
 // stops for a moment. They never throw you.
 import { centerX } from '../../course';
 import { nearFence } from '../../props';
@@ -7,6 +7,8 @@ import { distToBody } from './behaviour';
 import type { AnimalDef, SpawnSpot } from './types';
 
 const STRIKE = 2.5;
+/** It rattles a warning from this far (m). */
+const RATTLE = 13;
 
 export const rattlesnake: AnimalDef = {
   id: 'rattlesnake',
@@ -26,7 +28,11 @@ export const rattlesnake: AnimalDef = {
   calm() {}, // stays where it is; one that has struck stays done
   update(a, w) {
     const me = w.horses[0];
-    if (a.mode === 'idle' && !me.down && distToBody(a, me) < STRIKE) {
+    if (a.mode === 'idle' && !me.down && distToBody(a, me) < RATTLE) {
+      a.mode = 'rattle';
+      w.alert('RATTLESNAKE AHEAD!');
+    }
+    if (a.mode === 'rattle' && !me.down && distToBody(a, me) < STRIKE) {
       a.mode = 'struck'; // once each
       w.rear('SNAKE');
       w.alert('SNAKE!');

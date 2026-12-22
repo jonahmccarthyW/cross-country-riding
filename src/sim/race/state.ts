@@ -1,0 +1,316 @@
+// The state of one race, and what every part of the sim shares. Plain TypeScript, no React or Three.
+// Coordinates: z = distance along course, x = lateral, y = absolute height.
+// Heading 0 points along +z; positive heading turns toward +x.
+// With the chase camera looking down +z, +x is on screen-left, so "right" lowers heading.
+import { type HorseModifiers, NO_MODIFIERS } from '../../../shared/horses';
+import { type Animal, type AnimalWorld } from '../content/animals';
+import { type PatchDef } from '../content/patches';
+import { type Course, groundY, routeHeading } from '../course';
+import { wrapAngle } from '../math';
+import { createRng, type Rng } from '../rng';
+
+export const STEP = 1 / 60;
+/** Paces, slowest first. The rider moves one pace at a time (joystick up / down, or keys). */
+export const GAITS = ['halt', 'walk', 'trot', 'canter', 'gallop'] as const;
+
+export type Gait = (typeof GAITS)[number];
+
+export const SPEED: Record<Gait, number> = { halt: 0, walk: 2, trot: 4.5, canter: 11, gallop: 16 };
+/** Stamina per second at each pace (negative = drain). */
+export const STAMINA_RATE: Record<Gait, number> = { halt: 20, walk: 15, trot: 10, canter: 3, gallop: -3 };
+export const STAMINA_MAX = 100;
+export const BLOWN_RECOVER = 30;
+export const GRAVITY = 15;
+export const HIT_SPEED_FACTOR = 0.45;
+export const STUMBLE_TIME = 0.8; // s: no jumping, pace held to trot
+export const HORSE_HALF_WIDTH = 0.4;
+// Other horses (online): each horse is three circles along its body, so they can't ride through each other.
+export const BODY_RADIUS = 0.5;
+export const BUMP_HEIGHT = 1; // m: a horse this far above another (jumping) passes over it
+export const PROP_SLOW = 0.25; // share of speed lost per step pushing straight into one
+export const SHOVE_DECAY = 6; // per second
+/** Within this of a cliff edge (m), the HUD warns you. */
+export const CLIFF_WARN = 4;
+// On foot (got off the horse): slow, but can hop logs and other small fences.
+/** Stand, walk, run (m/s): index = pace. */
+export const FOOT_SPEED = [0, 1.6, 5];
+export const FOOT_RADIUS = 0.3;
+export const DROP_OFF = 0.3; // a sudden fall bigger than this sends the horse airborne
+
+export interface RaceInput {
+  left: boolean;
+  right: boolean;
+  /** Joystick steering, −1 (full left) to 1 (full right); added to left / right. */
+  steer: number;
+  /** Set true on a FASTER tap (one pace up); the sim clears it. */
+  faster: boolean;
+  /** Set true on a SLOWER tap (one pace down); the sim clears it. */
+  slower: boolean;
+  /** Set true on a JUMP tap; the sim clears it. */
+  jump: boolean;
+  /** Set true on a KICK tap (online); the game loop clears it. */
+  kick: boolean;
+  /** Set true on a GET OFF / GET ON tap; the game loop clears it. */
+  mount: boolean;
+}
+
+export function createInput(): RaceInput {
+  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, kick: false, mount: false };
+}
+
+export interface Circle {
+  /** 1 = turning left, −1 = right. */
+  dir: number;
+  /** 0: turn away, 1: go back, 2: turn back toward the fence. */
+  phase: 0 | 1 | 2;
+  /** Turn back once the horse is this far along the course (z). */
+  turnAt: number;
+  /** x of the line the horse comes back to the fence on. */
+  lineX: number;
+}
+
+/** Riding your own horse, on foot, or riding double behind another player. */
+export type RiderMode = 'ride' | 'foot' | 'double';
+
+export interface RaceState {
+  course: Course;
+  /**
+   * Riding: x, y, z, heading and speed are the horse's. On foot or riding double they're the
+   * rider's, and the horse waits where you got off (horseX...).
+   */
+  mode: RiderMode;
+  horseX: number;
+  horseY: number;
+  horseZ: number;
+  horseHeading: number;
+  /** Riding double: the id of the player whose horse you're on (−1 otherwise). */
+  carrier: number;
+  /** Carrying a passenger (online): slower, and tires faster. Set by the game loop. */
+  loaded: boolean;
+  /** What GET OFF / GET ON would do now, for the button ('' = nothing). Set by the game loop. */
+  mountAction: '' | 'off' | 'on' | 'with';
+  /** Name of the rider you'd ride with ('with'). */
+  mountName: string;
+  /** The chosen breed's effect on speed, stamina, jump and agility. */
+  mods: HorseModifiers;
+  time: number;
+  x: number;
+  /** Absolute height of the hooves. */
+  y: number;
+  z: number;
+  vy: number;
+  /** Ground height under the horse. */
+  ground: number;
+  /** Uphill (+) / downhill (−) gradient along the heading. */
+  slope: number;
+  heading: number;
+  speed: number;
+  stamina: number;
+  blown: boolean;
+  /** Pace the rider has asked for (index into GAITS). */
+  pace: number;
+  /** Pace the horse is actually going (lower than asked when blown or stumbling). */
+  gait: Gait;
+  grounded: boolean;
+  scraping: boolean;
+  inWater: boolean;
+  inDitch: boolean;
+  jumpBuffer: number;
+  /** Per obstacle: bitmask of parts already hit. */
+  hits: number[];
+  /** Per obstacle (xc): ran past outside the flags. */
+  missed: boolean[];
+  lastHitTime: number;
+  lastMissTime: number;
+  /** Ground feature under the horse last step (-1 = plain terrain). */
+  feature: number;
+  /** Penalty seconds so far. Final time = finishTime + penalty. */
+  penalty: number;
+  /** Seconds of stumble left after hitting a fence. */
+  stumble: number;
+  /** Seconds left standing after a refusal. */
+  refusal: number;
+  /** Time of the last refusal that cost a penalty. */
+  lastRefusalTime: number;
+  /** Circling back after a refusal (the horse steers itself), or null. */
+  circle: Circle | null;
+  /** Push from a kick (m/s), dying away. */
+  shoveX: number;
+  shoveZ: number;
+  /** When this horse last kicked out, and when it was last kicked. */
+  lastKickTime: number;
+  lastKickedTime: number;
+  /** When it last ran into a tree, rock or the like. */
+  lastPropHit: number;
+  /** Speed cap from a soft prop it's in (a bush), or Infinity. */
+  propCap: number;
+  /** Distance (z) of the last checkpoint passed: a thrown rider starts again here (0 = the start). */
+  checkpoint: number;
+  /** Ice or mud under the horse, or null. */
+  patch: PatchDef | null;
+  /** Near the cliff edge (mountain): for the HUD. */
+  nearCliff: boolean;
+  /** Seconds left on the ground after being thrown (0 = riding). */
+  thrown: number;
+  thrownCause: string;
+  lastThrownTime: number;
+  /** Seconds left of a spook (the horse shies), which way it veers, and when it last spooked. */
+  spook: number;
+  spookDir: number;
+  spookRate: number;
+  lastSpookTime: number;
+  lastBiteTime: number;
+  lastRearTime: number;
+  rearCause: string;
+  /** Latest warning for the HUD (WOLVES!...), and when. */
+  alert: string;
+  alertTime: number;
+  /** Animals on this course, as this player's game sees them. */
+  animals: Animal[];
+  /** Other riders' horses (online), set by the game loop each frame, for animals and collisions. */
+  others: OtherHorse[];
+  /** Riding double: z at the last step, for checkpoints and the finish. */
+  prevDoubleZ: number;
+  /** Seeded randomness for spooks, so a race replays the same. */
+  rng: Rng;
+  /** What animals see and can do (built once per race). */
+  world: AnimalWorld | null;
+  finished: boolean;
+  finishTime: number | null;
+}
+
+export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS): RaceState {
+  const ground = groundY(course, 0, 0);
+  return {
+    course,
+    mode: 'ride',
+    horseX: 0,
+    horseY: ground,
+    horseZ: 0,
+    horseHeading: 0,
+    carrier: -1,
+    loaded: false,
+    mountAction: '',
+    mountName: '',
+    mods,
+    time: 0,
+    x: 0,
+    y: ground,
+    z: 0,
+    vy: 0,
+    ground,
+    slope: 0,
+    heading: 0,
+    speed: 0,
+    stamina: STAMINA_MAX,
+    blown: false,
+    pace: 0,
+    gait: 'halt',
+    grounded: true,
+    scraping: false,
+    inWater: false,
+    inDitch: false,
+    jumpBuffer: 0,
+    hits: course.obstacles.map(() => 0),
+    missed: course.obstacles.map(() => false),
+    lastHitTime: -Infinity,
+    lastMissTime: -Infinity,
+    feature: -1,
+    penalty: 0,
+    stumble: 0,
+    refusal: 0,
+    lastRefusalTime: -Infinity,
+    circle: null,
+    shoveX: 0,
+    shoveZ: 0,
+    lastKickTime: -Infinity,
+    lastKickedTime: -Infinity,
+    lastPropHit: -Infinity,
+    propCap: Infinity,
+    checkpoint: 0,
+    patch: null,
+    nearCliff: false,
+    thrown: 0,
+    thrownCause: '',
+    lastThrownTime: -Infinity,
+    spook: 0,
+    spookDir: 1,
+    spookRate: 1,
+    lastSpookTime: -Infinity,
+    lastBiteTime: -Infinity,
+    lastRearTime: -Infinity,
+    rearCause: '',
+    alert: '',
+    alertTime: -Infinity,
+    animals: course.animals.map((a, id) => ({
+      type: a.type,
+      id,
+      x: a.x,
+      z: a.z,
+      heading: a.heading,
+      speed: 0,
+      homeX: a.x,
+      homeZ: a.z,
+      mode: 'idle',
+      timer: 0,
+      target: -1,
+      cooldown: 0,
+      group: a.group,
+      alarm: 0,
+      nerve: 0.75 + ((id * 0.618) % 1) * 0.5,
+      goalX: a.x,
+      goalZ: a.z,
+      alt: 0,
+      water: a.water,
+    })),
+    others: [],
+    prevDoubleZ: 0,
+    rng: createRng(course.seed ^ 0x9e3779b9),
+    world: null,
+    finished: false,
+    finishTime: null,
+  };
+}
+
+/** Facing more than ~100° away from the route direction: going the wrong way. */
+export function isWrongWay(s: RaceState): boolean {
+  return Math.cos(wrapAngle(s.heading - routeHeading(s.course, s.z))) < -0.17;
+}
+
+/** Checkpoints passed, and the finish line. */
+export function passMarkers(s: RaceState, prevZ: number): void {
+  for (const cz of s.course.checkpoints) if (prevZ < cz && s.z >= cz && cz > s.checkpoint) s.checkpoint = cz;
+  if (s.z >= s.course.length) {
+    s.finished = true;
+    s.finishTime = s.time;
+  }
+}
+
+/** The horse rests while you're off it. */
+export function restHorse(s: RaceState, dt: number): void {
+  s.stamina = Math.min(STAMINA_MAX, s.stamina + STAMINA_RATE.halt * dt);
+  if (s.blown && s.stamina >= BLOWN_RECOVER) s.blown = false;
+}
+
+/** Another rider's horse, where it's drawn right now. */
+export interface OtherHorse {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  speed: number;
+  /** What that player is doing (see MODE_RIDE...): only a ridden horse bumps and kicks. */
+  mode: number;
+}
+
+/** A player's state on the wire: riding, on foot, riding double, thrown off. */
+export const MODE_RIDE = 0;
+export const MODE_FOOT = 1;
+export const MODE_DOUBLE = 2;
+export const MODE_THROWN = 3;
+
+export function modeCode(s: RaceState): number {
+  if (s.thrown > 0) return MODE_THROWN;
+  return s.mode === 'foot' ? MODE_FOOT : s.mode === 'double' ? MODE_DOUBLE : MODE_RIDE;
+}

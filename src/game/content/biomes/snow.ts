@@ -4,6 +4,7 @@ export const snow: BiomeLook = {
   ground: 'snow',
   shadeA: [0.9, 0.93, 0.99],
   shadeB: [1.03, 1.03, 1.03],
+  shadeC: [0.8, 0.85, 0.93],
   laneLight: [0.9, 0.92, 0.97],
   laneDark: [0.82, 0.86, 0.92],
   laneBorder: [0.76, 0.8, 0.88],
@@ -21,5 +22,9 @@ export const snow: BiomeLook = {
   decorBush: null,
   decorRock: 'rock',
   decorAmount: 1.3,
-  grass: { root: '#7a8a6a', tip: '#c8d2b8', amount: 0, flowers: false },
+  grass: { root: '#7a8a6a', tip: '#c8d2b8', amount: 0 },
+  undergrowth: [{ type: 'longgrass', perMetre: 0.25 }],
+  landmarks: { groups: [['stable'], ['barn'], ['tent'], ['rock3', 'rock1']], perKm: 3 },
+  edgeFence: true,
+  snow: true,
 };

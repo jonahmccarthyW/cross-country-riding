@@ -4,6 +4,7 @@ export const meadow: BiomeLook = {
   ground: 'grass',
   shadeA: [0.86, 0.9, 0.8],
   shadeB: [1.12, 1.1, 0.92],
+  shadeC: [1.5, 1.15, 0.7],
   laneLight: [2.7, 2.7, 0.85],
   laneDark: [2.2, 2.45, 0.75],
   laneBorder: [0.55, 0.7, 0.45],
@@ -21,5 +22,9 @@ export const meadow: BiomeLook = {
   decorBush: 'bush',
   decorRock: 'rock',
   decorAmount: 1,
-  grass: { root: '#355f24', tip: '#9cc95c', amount: 1, flowers: true },
+  grass: { root: '#355f24', tip: '#9cc95c', amount: 1 },
+  undergrowth: [{ type: 'flower', perMetre: 2.2 }, { type: 'longgrass', perMetre: 2 }, { type: 'fern', perMetre: 0.2 }],
+  landmarks: { groups: [['barn', 'silo'], ['stable'], ['windmill'], ['barn'], ['windmill']], perKm: 3.5 },
+  edgeFence: true,
+  snow: false,
 };

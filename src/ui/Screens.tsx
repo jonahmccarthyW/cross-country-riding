@@ -13,6 +13,7 @@ import {
   type CourseSettings,
 } from '../../shared/settings';
 import type { Quality } from '../game/quality';
+import type { SoundSetting } from '../game/sound/player';
 import { HorsePicker } from './HorsePicker';
 import { RiderPicker } from './RiderPicker';
 import { formatTime } from './Hud';
@@ -105,6 +106,8 @@ export function Menu(props: {
   onSolo: () => void;
   quality: Quality;
   onQuality: (q: Quality) => void;
+  sound: SoundSetting;
+  onSound: (s: SoundSetting) => void;
   connecting: boolean;
   error: string;
 }) {
@@ -139,6 +142,9 @@ export function Menu(props: {
       </button>
       <button className="secondary" onClick={() => props.onQuality(props.quality === 'high' ? 'low' : 'high')}>
         Graphics: {props.quality === 'high' ? 'High' : 'Low'}
+      </button>
+      <button className="secondary" onClick={() => props.onSound(props.sound === 'on' ? 'off' : 'on')}>
+        Sound: {props.sound === 'on' ? 'On' : 'Off'}
       </button>
       {props.error && <p className="error">{props.error}</p>}
     </div>
