@@ -1,4 +1,4 @@
-// Props the horse can reach (trees, rocks, bushes, spectators, flag posts...), placed from the course
+// Props the horse can reach (trees, rocks, bushes, flag posts...), placed from the course
 // number so every player gets the same ones. The race uses them for collisions and the scenery draws
 // them. Things outside the field (which the horse can't reach) are only scenery, see Scenery.tsx.
 import { PROPS, type Prop } from './content/props';
@@ -20,9 +20,8 @@ export interface PropPlacement {
   copse?: number;
 }
 
-/** Spectators along the cross-country run-in. */
-const RUN_IN = 75;
-const SPECTATORS = 110;
+/** The last stretch before the finish (m), where the cross-country crowd stands (see content/animals/people). */
+export const RUN_IN = 75;
 
 // ---------- Places to keep clear ----------
 
@@ -109,15 +108,6 @@ export function generateProps(course: Course, placements: PropPlacement[]): Prop
   // Checkpoint posts, each side of the lane.
   for (const cz of course.checkpoints) {
     for (const side of [-1, 1]) add('flagpost', centerX(course, cz) + side * 5.6, cz, 1, 0);
-  }
-
-  // Spectators along the run-in.
-  for (let i = 0; i < SPECTATORS; i++) {
-    const z = course.length - range(rng, 2, RUN_IN);
-    const side = rng() < 0.5 ? -1 : 1;
-    const x = centerX(course, z) + side * range(rng, 6.5, 10);
-    if (inFinishArea(course, x, z) || nearFence(course, x, z, 2)) continue;
-    add('spectator', x, z, range(rng, 0.92, 1.08), Math.atan2(-side, 0) + range(rng, -0.4, 0.4));
   }
 
   // Grandstand and marquees are solid: a row of blocks along each.

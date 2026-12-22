@@ -1,6 +1,7 @@
 // How each animal looks. To add one: put its model in public/models/animals and add it to a list here.
 import * as THREE from 'three';
 import type { Animal } from '../../../sim/content/animals';
+import { SHIRT_COLOURS, SKIN_COLOURS } from '../props';
 import type { AnimalLook } from './types';
 
 /** Repaint in one colour, keeping the light and dark of the original. */
@@ -69,6 +70,20 @@ const ducks: AnimalLook = {
   },
 };
 
+/** Someone in the crowd. The model's shirt is pure magenta and its skin pure cyan, for us to colour. */
+const person = (model: string, size: number): AnimalLook => ({
+  model,
+  size,
+  walkAt: 1.4,
+  runAt: 4.5,
+  variants: SHIRT_COLOURS.length,
+  clip: (a) => (a.mode === 'cheer' && a.speed < 0.2 ? 'cheer' : null),
+  recolour(c, _x, _y, _z, variant) {
+    if (c.r > 0.98 && c.g < 0.02 && c.b > 0.98) c.copy(SHIRT_COLOURS[variant]);
+    else if (c.r < 0.02 && c.g > 0.98 && c.b > 0.98) c.copy(SKIN_COLOURS[(variant * 3) % SKIN_COLOURS.length]);
+  },
+});
+
 export const ANIMAL_LOOKS: Record<string, AnimalLook> = {
   wolf: { model: 'wolf', size: 1.0, walkAt: 1.3, runAt: 9, clip: hunterClip },
   coyote: { model: 'wolf', size: 0.8, walkAt: 1.2, runAt: 8, clip: hunterClip, recolour: repaint('#f0b878', 1.25) },
@@ -106,6 +121,8 @@ export const ANIMAL_LOOKS: Record<string, AnimalLook> = {
   },
   rattlesnake: { model: 'snake', size: 0.55, clip: (a) => (a.mode === 'idle' ? 'idle' : 'attack'), recolour: (c) => c.g > c.r * 1.25 && repaint('#c89a5c', 2.4)(c) },
   duck: ducks,
+  man: person('man', 1.78),
+  woman: person('woman', 1.68),
   frog: {
     model: 'frog',
     size: 0.17,

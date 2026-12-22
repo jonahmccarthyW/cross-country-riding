@@ -37,7 +37,7 @@ export const PROP_LOOKS: Record<string, PropLook> = {
 };
 
 export const SHIRT_COLOURS = ['#d33b3b', '#2f6fd1', '#f2c230', '#2e9e5b', '#ffffff', '#ef7d2d', '#7b4fc9', '#1f2a44', '#e85d9a', '#9bd3e8'].map((c) => new THREE.Color(c));
-const SKIN = ['#f1c9a5', '#e0ac85', '#c68b62', '#8d5a3b', '#f5d6bd'].map((c) => new THREE.Color(c));
+export const SKIN_COLOURS = ['#f1c9a5', '#e0ac85', '#c68b62', '#8d5a3b', '#f5d6bd'].map((c) => new THREE.Color(c));
 
 const pick = <T>(list: T[], n: number): T => list[Math.floor(n) % list.length];
 
@@ -57,6 +57,6 @@ export function placeProp(p: Prop): Placed | null {
     rot: p.rot,
     scale: [sx * p.s, sy * p.s, sz * p.s],
     color,
-    roles: look.person ? { shirt: pick(SHIRT_COLOURS, n / 7), skin: pick(SKIN, n / 13) } : undefined,
+    roles: look.person ? { shirt: pick(SHIRT_COLOURS, n / 7), skin: pick(SKIN_COLOURS, n / 13) } : undefined,
   };
 }

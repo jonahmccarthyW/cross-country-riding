@@ -14,6 +14,8 @@ import type { QualitySettings } from './quality';
 
 /** Beyond this from the camera (m), animals stand level and are animated less often. */
 const CLOSE = 60;
+/** Beyond this they're outside the sun's shadow box: no point drawing their shadows. */
+const SHADOW_RANGE = 45;
 const FADE = 0.2; // s to change from one clip to another
 
 /** One kind's model, sized and coloured, to copy for each animal. */
@@ -23,7 +25,7 @@ interface Template {
   clips: Map<Clip, THREE.AnimationClip>;
 }
 
-function makeTemplate(gltf: GLTF, look: AnimalLook, shadows: boolean): Template {
+function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
   const model = cloneSkinned(gltf.scene);
   const clips = new Map(gltf.animations.map((c) => [c.name as Clip, c]));
   // Measure it standing.
@@ -41,7 +43,6 @@ function makeTemplate(gltf: GLTF, look: AnimalLook, shadows: boolean): Template 
   model.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const from = o.material as THREE.MeshStandardMaterial;
-    o.castShadow = shadows;
     o.frustumCulled = false; // hidden by distance instead: its outline moves with its bones
     const colours = o.geometry.getAttribute('color');
     if (look.recolour && colours) {
@@ -49,7 +50,7 @@ function makeTemplate(gltf: GLTF, look: AnimalLook, shadows: boolean): Template 
       for (let i = 0; i < colours.count; i++) {
         c.fromBufferAttribute(colours, i);
         o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
-        look.recolour(c, v.x * scale, (v.y - box.min.y) * scale, v.z * scale);
+        look.recolour(c, v.x * scale, (v.y - box.min.y) * scale, v.z * scale, variant);
         c.toArray(out, i * 3);
       }
       o.geometry = o.geometry.clone();
@@ -72,11 +73,11 @@ function makeTemplate(gltf: GLTF, look: AnimalLook, shadows: boolean): Template 
 
 /** Kept between races, so each kind is only made once. */
 const templates = new Map<string, Template>();
-function templateFor(type: string, gltf: GLTF, look: AnimalLook, shadows: boolean): Template {
-  const key = `${type}:${shadows}`;
+function templateFor(type: string, gltf: GLTF, look: AnimalLook, variant: number): Template {
+  const key = `${type}:${variant}`;
   let t = templates.get(key);
   if (!t) {
-    t = makeTemplate(gltf, look, shadows);
+    t = makeTemplate(gltf, look, variant);
     templates.set(key, t);
   }
   return t;
@@ -86,6 +87,7 @@ function templateFor(type: string, gltf: GLTF, look: AnimalLook, shadows: boolea
 interface Actor {
   animal: Animal;
   model: THREE.Object3D;
+  meshes: THREE.Mesh[];
   mixer: THREE.AnimationMixer;
   actions: Map<Clip, THREE.AnimationAction>;
   playing: Clip | null;
@@ -96,10 +98,13 @@ interface Actor {
 
 function makeActor(animal: Animal, t: Template): Actor {
   const model = cloneSkinned(t.scene);
+  model.scale.setScalar(0.94 + (animal.nerve - 0.75) * 0.24); // no two quite the same size
+  const meshes: THREE.Mesh[] = [];
+  model.traverse((o) => void (o instanceof THREE.Mesh && meshes.push(o)));
   model.rotation.order = 'YXZ'; // pitch (rearing) about its own sideways axis
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map([...t.clips].map(([name, clip]) => [name, mixer.clipAction(clip)]));
-  return { animal, model, mixer, actions, playing: null, waiting: 0, pitch: 0 };
+  return { animal, model, meshes, mixer, actions, playing: null, waiting: 0, pitch: 0 };
 }
 
 /** The clip for what it's doing, and how fast to play it. */
@@ -153,12 +158,11 @@ function Kind({ type, race, raceRef, quality }: { type: string; race: RaceState;
   const look = ANIMAL_LOOKS[type];
   const gltf = useGLTF(`/models/animals/${look.model}.glb`) as unknown as GLTF;
   const { group, actors } = useMemo(() => {
-    const template = templateFor(type, gltf, look, quality.shadows);
-    const list = race.animals.filter((a) => a.type === type).map((a) => makeActor(a, template));
+    const list = race.animals.filter((a) => a.type === type).map((a) => makeActor(a, templateFor(type, gltf, look, a.id % (look.variants ?? 1))));
     const g = new THREE.Group();
     g.add(...list.map((a) => a.model));
     return { group: g, actors: list };
-  }, [gltf, look, race, type, quality]);
+  }, [gltf, look, race, type]);
 
   useFrame(({ camera }, delta) => {
     if (raceRef.current !== race) return;
@@ -172,6 +176,7 @@ function Kind({ type, race, raceRef, quality }: { type: string; race: RaceState;
       actor.model.visible = shown;
       if (!shown) continue;
       const close = d < CLOSE;
+      for (const m of actor.meshes) m.castShadow = quality.shadows && d < SHADOW_RANGE;
       place(actor, look, race.course, close, race.time, dt);
       play(actor, look);
       actor.waiting += dt;

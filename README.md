@@ -104,6 +104,7 @@ forwards the game connection to the server.
     second one straight after throws you.
   - **Rattlesnakes** lie on the lane and rattle as you come near. Ride too close to one and the horse
     rears and stops for a second.
+  - The **crowd** at the finish cheers you in, and gets out of your way if you ride at it.
   - A **spooked** horse shies to one side and bolts at a canter for a moment, and won't jump.
   - **Kick** (shown whenever there's something to kick) drives off a wolf, coyote or herd animal that's
     close.
@@ -115,8 +116,7 @@ forwards the game connection to the server.
   second, smaller log well off to the side. The direct fence on the lane is quicker but narrow and
   taller (best taken at a gallop); the long way round is an easy log but costs a couple of seconds.
   Jump either one. Passing between them or outside both is a missed fence.
-- **Cross-country field:** trees, rocks, flag posts and the crowd at the finish are solid: you
-  slide round them, and running into one at speed makes the horse stumble. Bushes and reeds are
+- **Cross-country field:** trees, rocks and flag posts are solid: you slide round them, and running into one at speed makes the horse stumble. Bushes and reeds are
   soft but slow you to a trot. A big jump clears a low rock.
 - **Penalties:** a refusal adds 4 s. Knocking a fence (jumping too low) or landing in a ditch costs
   no time, just a stumble. Missing a cross-country fence (passing outside its flags) adds 10 s.

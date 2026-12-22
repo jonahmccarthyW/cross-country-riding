@@ -228,7 +228,7 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
   }
   course.props = generateProps(course, features.props);
   course.propGrid = buildPropGrid(course.props);
-  if (xc) course.animals = placeAnimals(course, features.animals, createRng(seed ^ 0x3c6ef372));
+  if (xc) course.animals = placeAnimals(course, [...features.animals, ...CROWD], createRng(seed ^ 0x3c6ef372));
   return course;
 }
 
@@ -275,6 +275,9 @@ function placePatches(course: Course, list: PatchPlacement[], rng: Rng): Patch[]
   }
   return out;
 }
+
+/** The people at the finish, wherever it is. */
+const CROWD: AnimalPlacement[] = [{ type: 'man', perKm: 1 }, { type: 'woman', perKm: 1 }];
 
 function placeAnimals(course: Course, list: AnimalPlacement[], rng: Rng): AnimalSpawn[] {
   const out: AnimalSpawn[] = [];

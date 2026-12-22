@@ -7,7 +7,7 @@ import { collideAnimals, collideProps } from './collisions';
 import { CANTER, CHEST, CIRCLE_SPEED, fenceAhead, fenceContact, hit, missedFence, refuse, REFUSE_SPEED, solidPart, steerCircle } from './fences';
 import { stepDouble, stepFoot } from './foot';
 import { wrapAngle } from '../math';
-import { BLOWN_RECOVER, CLIFF_WARN, DROP_OFF, GAITS, GRAVITY, HORSE_HALF_WIDTH, type RaceInput, type RaceState, SHOVE_DECAY, SPEED, STAMINA_MAX, STAMINA_RATE, STEP } from './state';
+import { BLOWN_RECOVER, CLIFF_WARN, DROP_OFF, GAITS, GRAVITY, HORSE_HALF_WIDTH, passMarkers, type RaceInput, type RaceState, SHOVE_DECAY, SPEED, STAMINA_MAX, STAMINA_RATE, STEP } from './state';
 
 /** Fastest pace a blown or stumbling horse can go. */
 const TIRED_PACE = GAITS.indexOf('trot');
@@ -258,14 +258,6 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
     }
   }
 
-  // Checkpoints
-  for (const cz of course.checkpoints) if (prevZ < cz && s.z >= cz && cz > s.checkpoint) s.checkpoint = cz;
-
   stepAnimals(s, dt);
-
-  // Finish
-  if (s.z >= course.length) {
-    s.finished = true;
-    s.finishTime = s.time;
-  }
+  passMarkers(s, prevZ);
 }

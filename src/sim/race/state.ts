@@ -283,6 +283,7 @@ export function passMarkers(s: RaceState, prevZ: number): void {
   if (s.z >= s.course.length) {
     s.finished = true;
     s.finishTime = s.time;
+    for (const a of s.animals) a.speed = 0; // the race stops here
   }
 }
 

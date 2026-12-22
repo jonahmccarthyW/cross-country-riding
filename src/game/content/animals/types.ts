@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { Animal } from '../../../sim/content/animals';
 
 /** Clips the animal models have (each has some of them). */
-export type Clip = 'idle' | 'eat' | 'walk' | 'run' | 'attack' | 'jump';
+export type Clip = 'idle' | 'eat' | 'walk' | 'run' | 'attack' | 'jump' | 'cheer';
 
 /** How an animal looks: its model (public/models/animals), its size, and which clip to play when. */
 export interface AnimalLook {
@@ -18,7 +18,9 @@ export interface AnimalLook {
   /** Extra pose each frame (floating low, rearing up...); the model is already in place. `t`: seconds since the race began. */
   pose?(model: THREE.Object3D, a: Animal, t: number): void;
   /** Colour of a part of its skin: change `c` for a vertex at (x, y, z), in metres. */
-  recolour?(c: THREE.Color, x: number, y: number, z: number): void;
+  recolour?(c: THREE.Color, x: number, y: number, z: number, variant: number): void;
+  /** How many different colourings there are (`variant` 0, 1...). Default 1. */
+  variants?: number;
   /** Extra parts, added to the model (wings, a wake); `pose` can find them by name. */
   extras?(): THREE.Object3D[];
 }

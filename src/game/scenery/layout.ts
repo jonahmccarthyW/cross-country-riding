@@ -150,7 +150,7 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
   for (const u of look.undergrowth) plant(u.perMetre * q.scenery, (x, z) => add(u.type, x, z, range(rng, 0.7, 1.3)));
 
   // Spectators: in the grandstand, then (steeplechase) behind the rails along the run-in. The
-  // cross-country run-in crowd is in course.props (they're solid).
+  // cross-country run-in crowd moves about: it's with the animals (sim/content/animals/people).
   const stand = standSpot(course);
   const cos = Math.cos(stand.rot);
   const sin = Math.sin(stand.rot);
