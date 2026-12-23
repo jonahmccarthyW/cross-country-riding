@@ -190,7 +190,7 @@
 
 /* ---------- In a row, and choosing a look ---------- */
 .bead-row {
-  --u: 110px;
+  --u: 96px;
   display: flex;
   justify-content: center;
   gap: 6px;
@@ -237,8 +237,130 @@ h1 .bead-row {
   border-color: var(--gold);
 }
 
+.looks.woods {
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+}
+
 @media (orientation: landscape) {
-  .looks {
+  .looks:not(.woods) {
     grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* ---------- The hand that moves them ---------- */
+.hand {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.hand .bead {
+  left: calc(var(--x) * var(--u) * 0.24);
+  top: calc(var(--y) * var(--u) * 0.24);
+}
+
+/* Its fingertips are over the middle of the pit, whichever side it reaches in from */
+.hand svg {
+  position: absolute;
+  left: calc(var(--u) * -0.55);
+  top: calc(var(--u) * -0.1);
+  width: calc(var(--u) * 1.1);
+  height: calc(var(--u) * 2.2);
+  transform: rotate(var(--turn));
+  transform-origin: 50% calc(var(--u) * 0.1);
+  filter: drop-shadow(0 calc(var(--u) * 0.08) calc(var(--u) * 0.08) rgba(0, 0, 0, 0.5));
+}
+
+.hand g {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hand .skin {
+  fill: #e9b48f;
+  stroke: #e9b48f;
+}
+
+/* The same shape, a little bigger, behind */
+.hand .outline {
+  fill: #7a4630;
+  stroke: #7a4630;
+  filter: drop-shadow(0 1.6px 0 #7a4630) drop-shadow(0 -1.6px 0 #7a4630) drop-shadow(1.6px 0 0 #7a4630) drop-shadow(-1.6px 0 0 #7a4630);
+}
+
+.hand .sleeve {
+  fill: var(--p0);
+}
+
+.hand .cuff {
+  fill: #fff3e0;
+}
+
+.hand[data-player='1'] .sleeve {
+  fill: var(--p1);
+}
+
+/* Creeping up on the other player's beads: itchy fingers */
+.hand[data-act='sneak'] svg {
+  animation: itch 0.22s ease-in-out infinite alternate;
+}
+
+@keyframes itch {
+  from {
+    rotate: -9deg;
+  }
+  to {
+    rotate: 9deg;
+  }
+}
+
+/* Got them */
+.hand[data-act='snatch'] svg {
+  animation: grab 0.3s ease-out;
+}
+
+@keyframes grab {
+  40% {
+    scale: 0.72;
+  }
+}
+
+/* The pit being robbed */
+.spot.snatch {
+  animation: robbed 0.09s linear 5 alternate;
+}
+
+@keyframes robbed {
+  from {
+    translate: -4px 0;
+  }
+  to {
+    translate: 4px 0;
+  }
+}
+
+/* A phone on its side: everything has to fit in very little height */
+@media (max-height: 420px) {
+  .card {
+    gap: 6px;
+    padding: 10px 18px;
+  }
+
+  .card h2 {
+    font-size: 18px;
+  }
+
+  .looks button {
+    gap: 3px;
+    padding: 5px 10px;
+  }
+
+  .mancala .card .big {
+    min-height: 42px;
   }
 }

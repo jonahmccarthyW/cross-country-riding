@@ -2,7 +2,9 @@
 // letting go plays it (or nothing, away from the pits). With a mouse, pointing shows it and a click plays.
 import { useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { isPitOf, storeOf, traceMove, winner, type Game, type Move, type Player } from '../../shared/mancala';
-import { Bead, BeadRow, LOOKS, savedLook, type Look } from './Bead';
+import { Bead, BeadRow, LOOKS, savedLook, savedWood, WOODS, type Look, type Wood } from './Bead';
+import { Hand } from './Hand';
+import { HAND } from './piles';
 import { usePlayback } from './usePlayback';
 
 /** Stones it takes to be sure of winning: more than half of the 48. */
@@ -35,20 +37,26 @@ export function Board(props: {
   again: ReactNode;
   /** Something that matters more than whose turn it is (the other player has gone...). */
   alert?: string;
+  /** Online: a move has been sent, and the server hasn't answered yet. */
+  busy?: boolean;
 }) {
   const { game, names, me } = props;
-  const { shown, board } = usePlayback(game);
+  const { shown, board, hand, speedUp } = usePlayback(game);
   const [picked, setPicked] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const [look, setLook] = useState(savedLook.load);
   const [choosing, setChoosing] = useState(false);
-  const choose = (to: Look) => {
+  const chooseLook = (to: Look) => {
     savedLook.save(to);
     setLook(to);
-    setChoosing(false);
+  };
+  const [wood, setWood] = useState(savedWood.load);
+  const chooseWood = (to: Wood) => {
+    savedWood.save(to);
+    setWood(to);
   };
   const playing = shown.game !== game; // marbles still moving
-  const canPlay = !playing && !game.over && !props.alert && (me === null || me === game.turn);
+  const canPlay = !playing && !game.over && !props.alert && !props.busy && (me === null || me === game.turn);
   const move = canPlay && picked !== null ? traceMove(game, picked) : null;
 
   const usable = (i: number) => canPlay && isPitOf(game.turn, i) && game.board[i] > 0;
@@ -75,21 +83,20 @@ export function Board(props: {
   const result = won === null ? "It's a tie!" : me === null ? `${names[won]} wins!` : me === won ? 'You win!' : 'They win';
   const turn = me === null ? `${names[mover]}'s turn` : me === mover ? 'Your turn' : 'Their turn';
 
+  const beads = (i: number, store: boolean) => shown.piles[i].map((id, k) => <Bead key={id} id={id} look={look} style={lie(k, i, store)} />);
+
   const spot = (i: number) => {
     const store = i === storeOf(0) || i === storeOf(1);
     const owner: Player = i <= storeOf(0) ? 0 : 1;
-    const pile = shown.piles[i];
-    const n = pile.length;
+    const n = shown.piles[i].length;
     // Online, your own side is always in the same place: the left, or the bottom.
     const place = me === 1 ? (i + 7) % 14 : i;
-    const classes = ['spot', `p${owner}`, store && 'store', shown.drop === i && 'drop', move?.end === i && 'end', move && picked === i && 'picked', !playing && !move && game.last?.end === i && 'last'];
+    const classes = ['spot', `p${owner}`, store && 'store', shown.drop === i && 'drop', shown.act !== null && shown.hand === i && shown.act, move?.end === i && 'end', move && picked === i && 'picked', !playing && !move && game.last?.end === i && 'last'];
     if (usable(i)) classes.push('usable');
     const label = `${names[owner]}: ${store ? 'store' : `pit ${owner === 0 ? i + 1 : i - 6}`}, ${n} stones`;
     const inside = (
       <>
-        {pile.map((id, k) => (
-          <Bead key={id} id={id} look={look} style={lie(k, i, store)} />
-        ))}
+        {beads(i, store)}
         {store ? (
           <span className="score">
             {names[owner]}
@@ -100,6 +107,7 @@ export function Board(props: {
         ) : (
           <b className="badge">{n}</b>
         )}
+        {shown.act === 'snatch' && shown.hand === i && <span className="end-tag">Yoink!</span>}
         {move?.end === i && <span className="end-tag">{move.result === 'again' ? 'Go again' : move.result === 'capture' ? `Capture ${move.captured}` : 'Ends here'}</span>}
       </>
     );
@@ -122,7 +130,8 @@ export function Board(props: {
   };
 
   return (
-    <div className="mancala">
+    // Two people facing each other over one phone: the words and numbers turn to whoever's go it is.
+    <div className={`mancala ${wood}${me === null && mover === 1 && !over ? ' flip' : ''}`}>
       <header>
         <button className="round" onClick={() => setMenu(true)} aria-label="Menu">
           <span className="bars" />
@@ -132,27 +141,41 @@ export function Board(props: {
           {move && <small>{TOUCH ? 'Let go to play' : 'Click to play'}</small>}
         </div>
         <span className="title">Mancala</span>
-        <button className="round" onClick={() => setChoosing(true)} aria-label="Change the beads">
+        <button className="round" onClick={() => setChoosing(true)} aria-label="Change the beads and board">
           <BeadRow look={look} count={1} />
         </button>
       </header>
-      <div className="table">
+      <div className="table" onPointerDown={speedUp}>
         <div className="board" ref={board} onPointerDown={point} onPointerMove={point} onPointerUp={letGo} onPointerCancel={() => setPicked(null)} onPointerLeave={() => setPicked(null)}>
-          {shown.piles.map((_, i) => spot(i))}
+          {game.board.map((_, i) => spot(i))}
+          <div className="hand" ref={hand}>
+            {beads(HAND, false)}
+            <Hand />
+          </div>
         </div>
       </div>
       {choosing && !over && (
-        <div className="cover" onClick={() => setChoosing(false)}>
+        <div className="cover" onClick={(e) => e.target === e.currentTarget && setChoosing(false)}>
           <div className="card">
             <h2>Beads</h2>
             <div className="looks">
               {LOOKS.map((l) => (
-                <button key={l} aria-pressed={l === look} onClick={() => choose(l)}>
-                  <BeadRow look={l} count={4} />
+                <button key={l} aria-pressed={l === look} onClick={() => chooseLook(l)}>
+                  <BeadRow look={l} count={3} />
                   {l}
                 </button>
               ))}
             </div>
+            <div className="looks woods">
+              {WOODS.map((w) => (
+                <button key={w} aria-pressed={w === wood} onClick={() => chooseWood(w)}>
+                  {w} wood
+                </button>
+              ))}
+            </div>
+            <button className="big" onClick={() => setChoosing(false)}>
+              Done
+            </button>
           </div>
         </div>
       )}

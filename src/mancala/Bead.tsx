@@ -7,6 +7,11 @@ export const LOOKS = ['glass', 'gems', 'pearls', 'candy', 'metal', 'fruit'] as c
 export type Look = (typeof LOOKS)[number];
 export const savedLook = stored<Look>('mancala.beads', LOOKS);
 
+/** The board's wood. */
+export const WOODS = ['dark', 'light'] as const;
+export type Wood = (typeof WOODS)[number];
+export const savedWood = stored<Wood>('mancala.wood', WOODS);
+
 const COLOURS = ['red', 'blue', 'green', 'gold', 'violet', 'teal'];
 
 /** `id` sets its colour. */

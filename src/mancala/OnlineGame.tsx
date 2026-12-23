@@ -32,6 +32,7 @@ export function OnlineGame({ code, onExit }: { code: string | null; onExit: (why
   const [seat, setSeat] = useState<SeatMsg | null>(null);
   const [state, setState] = useState<GameMsg | null>(null);
   const [lost, setLost] = useState(false);
+  const [sent, setSent] = useState(false);
   const conn = useRef<Connection<MancalaClientMsg> | null>(null);
   const exit = useRef(onExit);
   exit.current = onExit;
@@ -51,6 +52,7 @@ export function OnlineGame({ code, onExit }: { code: string | null; onExit: (why
         setSeat(msg);
         setLost(false);
       } else if (msg.t === 'game') {
+        setSent(false);
         // The same position again (only the other player's coming or going changed) isn't a new game.
         setState((old) => (old && old.game.moves === msg.game.moves && old.game.over === msg.game.over && old.game.turn === msg.game.turn ? { ...msg, game: old.game } : msg));
       } else {
@@ -124,7 +126,11 @@ export function OnlineGame({ code, onExit }: { code: string | null; onExit: (why
       game={state.game}
       names={me === 0 ? ['You', 'Them'] : ['Them', 'You']}
       me={me}
-      onPlay={(_, pit) => conn.current?.send({ t: 'move', pit })}
+      onPlay={(_, pit) => {
+        setSent(true);
+        conn.current?.send({ t: 'move', pit });
+      }}
+      busy={sent}
       onLeave={leave}
       alert={alert}
       again={
