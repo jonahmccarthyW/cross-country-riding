@@ -2,7 +2,7 @@
 // The course runs along +z. The route centreline is x = centerX(course, z).
 // Steeplechase: flat railed track. Cross country (xc): open hilly field,
 // flagged fences on a mown lane, ground features (banks, drops, ditches, ponds).
-import { clampSettings, DEFAULT_SETTINGS, type BiomeId, type CourseKind, type CourseSettings } from '../../shared/settings';
+import { clampSettings, DEFAULT_SETTINGS, type BiomeId, type CourseKind, type CourseSettings, type SkyId } from '../../shared/settings';
 import { BIOMES } from './content/biomes';
 import { OBSTACLE_LIST, OBSTACLES } from './content/obstacles';
 import { ANIMALS, type SpawnSpot } from './content/animals';
@@ -57,6 +57,8 @@ export interface Course {
   kind: CourseKind;
   /** Where it is (steeplechase: always meadow). Sets the look; what's in the field is already placed. */
   biome: BiomeId;
+  /** Time of day and weather (looks and sounds only). */
+  sky: SkyId;
   length: number;
   /** Steeplechase: rail distance from the centreline. XC: field-edge distance. */
   halfWidth: number;
@@ -182,6 +184,7 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     seed,
     kind,
     biome,
+    sky: settings.sky,
     length,
     halfWidth: xc ? features.halfWidth : STEEPLE_HALF_WIDTH,
     waves,

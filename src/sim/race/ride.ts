@@ -4,7 +4,7 @@ import { type PatchDef, PATCHES } from '../content/patches';
 import { centerX, type Course, groundHit, groundY, terrainY } from '../course';
 import { remount, SPOOK_TIME, SPOOK_VEER, stepAnimals, throwOff } from './animals';
 import { collideAnimals, collideProps } from './collisions';
-import { CANTER, CHEST, CIRCLE_SPEED, fenceAhead, fenceContact, hit, missedFence, refuse, REFUSE_SPEED, solidPart, steerCircle } from './fences';
+import { CANTER, CHEST, CIRCLE_SPEED, fenceAhead, fenceContact, hit, judgeJump, missedFence, refuse, REFUSE_SPEED, solidPart, steerCircle } from './fences';
 import { stepDouble, stepFoot } from './foot';
 import { wrapAngle } from '../math';
 import { BLOWN_RECOVER, CLIFF_WARN, DROP_OFF, GAITS, GRAVITY, HORSE_HALF_WIDTH, passMarkers, type RaceInput, type RaceState, SHOVE_DECAY, SPEED, STAMINA_MAX, STAMINA_RATE, STEP } from './state';
@@ -22,6 +22,11 @@ const TAKEOFF_REACH = 4;
 /** Slower than this (m/s) at a fence the horse stops and circles back without a penalty: it was never really trying. */
 const NUDGE_SPEED = 2.5;
 const RAIL_SPEED = 6;
+// A perfectly timed jump lands running: quicker for a moment, and a little breath back. A badly timed one lands in a heap.
+const BOOST_TIME = 2; // s
+const BOOST_SPEED = 1.12;
+const BOOST_STAMINA = 5;
+const ROUGH_STUMBLE = 0.35; // s
 // Ice: weaker turning, slow to speed up or slow down
 const ICE_TURN = 0.45;
 const ICE_GRIP = 0.3;
@@ -89,6 +94,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   s.gait = gait;
   if (s.stumble > 0) s.stumble = Math.max(0, s.stumble - dt);
   if (s.refusal > 0) s.refusal = Math.max(0, s.refusal - dt);
+  if (s.boost > 0) s.boost = Math.max(0, s.boost - dt);
 
   // Stamina (uphill costs extra)
   const rate = STAMINA_RATE[gait];
@@ -102,7 +108,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.blown && s.stamina >= BLOWN_RECOVER) s.blown = false;
 
   // Speed toward gait target (slower uphill, quicker downhill)
-  let target: number = SPEED[gait] * mods.speed * (s.loaded ? LOADED_SPEED : 1);
+  let target: number = SPEED[gait] * mods.speed * (s.loaded ? LOADED_SPEED : 1) * (s.boost > 0 ? BOOST_SPEED : 1);
   if (s.circle) target = Math.min(target, CIRCLE_SPEED * mods.speed);
   target = Math.min(target, s.propCap, s.patch?.maxSpeed ?? Infinity);
   if (s.grounded) target *= Math.min(1.2, Math.max(0.65, 1 - SLOPE_SPEED * s.slope));
@@ -139,6 +145,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
         s.vy = JUMP_VY * mods.jump;
         s.grounded = false;
         s.jumpBuffer = 0;
+        judgeJump(s);
       }
     } else {
       s.jumpBuffer -= dt;
@@ -220,6 +227,12 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
       s.y = g;
       s.vy = 0;
       s.grounded = true;
+      if (s.landing === 'rough') s.stumble = Math.max(s.stumble, ROUGH_STUMBLE);
+      else if (s.landing === 'smooth') {
+        s.boost = BOOST_TIME;
+        s.stamina = Math.min(STAMINA_MAX, s.stamina + BOOST_STAMINA);
+      }
+      s.landing = null;
     }
   }
   s.ground = g;

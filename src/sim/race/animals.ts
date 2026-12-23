@@ -70,6 +70,8 @@ export function throwOff(s: RaceState, cause: string): void {
   s.refusal = 0;
   s.spook = 0;
   s.jumpBuffer = 0;
+  s.landing = null;
+  s.boost = 0;
   s.shoveX = s.shoveZ = 0;
 }
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { dailyCourse, dayOf, total, type DailyBoard } from '../shared/daily';
 import type { HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol';
-import { clampHorse, type HorseChoice } from '../shared/horses';
-import { clampRider, type RiderChoice } from '../shared/riders';
+import { clampHorse, HORSE_PRESETS, type HorseChoice } from '../shared/horses';
+import { clampRider, DEFAULT_RIDER, RIDER_PRESETS, sameRider, type RiderChoice } from '../shared/riders';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import { Scene } from './game/Scene';
 import { createHorseRig } from './game/Horse';
@@ -9,17 +10,27 @@ import type { RiderHolder } from './game/Rider';
 import { qualitySetting, type Quality } from './game/quality';
 import { setSound, soundSetting, type SoundSetting } from './game/sound/player';
 import { connect, type Connection } from './net/connection';
+import { codeFromUrl } from './net/roomCode';
+import { dailyBest, dailyBoard, keepBest } from './net/daily';
 import { addSnapshot, clock, createSession, type OnlineSession } from './net/session';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
 import { createInput, createRace, joinDouble, kicked, leaveDouble } from './sim/race';
+import { storedJson } from './stored';
 import { Controls } from './ui/Controls';
 import { createHudRefs, Hud } from './ui/Hud';
-import { Countdown, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, SoloSetup } from './ui/Screens';
+import { Countdown, DailySetup, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, SoloSetup } from './ui/Screens';
 
-type Phase = 'menu' | 'soloSetup' | 'lobby' | 'countdown' | 'racing' | 'finished';
+type Phase = 'menu' | 'soloSetup' | 'daily' | 'lobby' | 'countdown' | 'racing' | 'finished';
 
-const HORSE_KEY = 'steeplechase.horse';
-const RIDER_KEY = 'steeplechase.rider';
+// Only the ready-made horses and riders can be picked, so anything else saved becomes the nearest one.
+const savedHorse = storedJson<HorseChoice>('steeplechase.horse', (raw) => {
+  const { breed } = clampHorse(raw);
+  return HORSE_PRESETS.find((p) => p.breed === breed) ?? HORSE_PRESETS[0];
+});
+const savedRider = storedJson<RiderChoice>('steeplechase.rider', (raw) => {
+  const rider = clampRider(raw);
+  return RIDER_PRESETS.find((p) => sameRider(p.rider, rider))?.rider ?? DEFAULT_RIDER;
+});
 /** Solo course numbers are kept short so they're easy to share and type. */
 const MAX_SOLO_SEED = 999_999;
 
@@ -60,26 +71,11 @@ function throttled<T>(gapMs: number, send: (value: T) => void): (value: T) => vo
   };
 }
 
-/** A room code from a join link (/j/ABCDE), or ''. */
-function codeFromUrl(): string {
-  const m = /^\/j\/([A-Za-z]{5})\/?$/.exec(location.pathname);
-  return m ? m[1].toUpperCase() : '';
-}
-
-function loadHorse(): HorseChoice {
-  try {
-    return clampHorse(JSON.parse(localStorage.getItem(HORSE_KEY) ?? 'null'));
-  } catch {
-    return clampHorse(null);
-  }
-}
-
-function loadRider(): RiderChoice {
-  try {
-    return clampRider(JSON.parse(localStorage.getItem(RIDER_KEY) ?? 'null'));
-  } catch {
-    return clampRider(null);
-  }
+/** A solo ride: which course, and (for the daily course) the day it belongs to. */
+interface SoloRide {
+  seed: number;
+  settings: CourseSettings;
+  day: string | null;
 }
 
 interface LobbyState {
@@ -97,11 +93,11 @@ export function App() {
   const inputRef = useRef(createInput());
   const rig = useMemo(createHorseRig, []);
   const hud = useMemo(createHudRefs, []);
-  const [horse, setHorse] = useState<HorseChoice>(loadHorse);
+  const [horse, setHorse] = useState<HorseChoice>(savedHorse.load);
   // Read by beginRace, which runs inside the WebSocket handler.
   const horseRef = useRef(horse);
   horseRef.current = horse;
-  const [rider, setRider] = useState<RiderChoice>(loadRider);
+  const [rider, setRider] = useState<RiderChoice>(savedRider.load);
   const riderRef = useRef(rider);
   riderRef.current = rider;
   const riderHolder = useMemo<RiderHolder>(() => ({ rig: null }), []);
@@ -122,7 +118,7 @@ export function App() {
   const [count, setCount] = useState(3);
   const [name, setName] = useState('');
   /** Room code typed on the menu (filled in from a join link). */
-  const [joinCode, setJoinCode] = useState(codeFromUrl);
+  const [joinCode, setJoinCode] = useState(() => codeFromUrl('/j'));
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState('');
   /** Race menu (✕): pauses solo races; online races keep going. */
@@ -143,6 +139,25 @@ export function App() {
   const [soloSettings, setSoloSettings] = useState<CourseSettings>(DEFAULT_SETTINGS);
   /** Course number typed in the solo setup; blank = a new random course each Start. */
   const [soloSeedText, setSoloSeedText] = useState('');
+  const [ride, setRide] = useState<SoloRide | null>(null);
+
+  // Daily course
+  const [day, setDay] = useState(() => dayOf(Date.now()));
+  /** Its leaderboard: undefined while loading, null if it can't be reached. */
+  const [board, setBoard] = useState<DailyBoard | null | undefined>(undefined);
+  const boardRequest = useRef(0);
+  const loadBoard = async (of: string) => {
+    const request = ++boardRequest.current;
+    setBoard(undefined);
+    const answer = await dailyBoard(of);
+    if (request === boardRequest.current) setBoard(answer); // not overtaken by a newer one
+  };
+  const openDaily = () => {
+    const today = dayOf(Date.now());
+    setDay(today);
+    void loadBoard(today);
+    setPhase('daily');
+  };
 
   const beginRace = (c: Course) => {
     setCourse(c);
@@ -297,17 +312,18 @@ export function App() {
     setPhase('menu');
   };
 
-  /** Solo race on course `seed`. */
-  const playSolo = (seed: number) => {
+  const playSolo = (next: SoloRide) => {
     clearSession();
     setSolo(null);
-    beginRace(generateCourse(seed, soloSettings));
+    setRide(next);
+    beginRace(generateCourse(next.seed, next.settings));
   };
-  const startSolo = () => playSolo(parseSeed(soloSeedText) ?? randomSeed());
-  const replaySolo = () => playSolo(course.seed);
+  const startSolo = () => playSolo({ seed: parseSeed(soloSeedText) ?? randomSeed(), settings: soloSettings, day: null });
+  const startDaily = () => playSolo({ ...dailyCourse(day), day });
+  const replaySolo = () => ride && playSolo(ride);
   const newSoloCourse = () => {
     setSoloSeedText('');
-    playSolo(randomSeed());
+    playSolo({ seed: randomSeed(), settings: soloSettings, day: null });
   };
 
   const onFinish = (time: number, penalty: number) => {
@@ -318,28 +334,24 @@ export function App() {
       setResults((rows) => rows.map((r) => (r.id === myId ? { ...r, time, penalty } : r)));
     } else {
       setSolo({ time, penalty });
+      if (ride?.day) {
+        keepBest({ day: ride.day, name, time, penalty });
+        void loadBoard(ride.day);
+      }
     }
     setPhase('finished');
   };
 
   const changeHorse = (h: HorseChoice) => {
     setHorse(h);
-    try {
-      localStorage.setItem(HORSE_KEY, JSON.stringify(h));
-    } catch {
-      // storage unavailable: choice lasts this visit only
-    }
+    savedHorse.save(h);
     sendHorse(h);
   };
   const sendHorse = useMemo(() => throttled<HorseChoice>(HORSE_SEND_MS, (horse) => connRef.current?.send({ t: 'horse', horse })), []);
 
   const changeRider = (r: RiderChoice) => {
     setRider(r);
-    try {
-      localStorage.setItem(RIDER_KEY, JSON.stringify(r));
-    } catch {
-      // storage unavailable: choice lasts this visit only
-    }
+    savedRider.save(r);
     sendRider(r);
   };
   const sendRider = useMemo(() => throttled<RiderChoice>(HORSE_SEND_MS, (rider) => connRef.current?.send({ t: 'rider', rider })), []);
@@ -374,6 +386,7 @@ export function App() {
   };
 
   const isHost = myIdRef.current !== null && myIdRef.current === lobby.hostId;
+  const best = phase === 'daily' ? dailyBest(day) : null;
   const inRace = phase === 'countdown' || phase === 'racing';
 
   return (
@@ -419,6 +432,7 @@ export function App() {
           onJoinCode={setJoinCode}
           onJoin={() => playOnline(joinCode)}
           onSolo={() => setPhase('soloSetup')}
+          onDaily={openDaily}
           quality={quality}
           onQuality={changeQuality}
           sound={sound}
@@ -440,6 +454,9 @@ export function App() {
           onStart={startSolo}
           onBack={() => setPhase('menu')}
         />
+      )}
+      {phase === 'daily' && (
+        <DailySetup settings={dailyCourse(day).settings} board={board} best={best && total(best)} name={name} onName={setName} onStart={startDaily} onBack={() => setPhase('menu')} />
       )}
       {phase === 'lobby' && (
         <Lobby
@@ -467,6 +484,7 @@ export function App() {
           time={solo.time}
           penalty={solo.penalty}
           seed={course.seed}
+          daily={ride?.day ? { board } : null}
           onAgain={replaySolo}
           onNewCourse={newSoloCourse}
           onMenu={() => setPhase('menu')}

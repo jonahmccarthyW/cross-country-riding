@@ -1,5 +1,5 @@
 // The race simulation, in parts. Import from here, not from the parts.
-export { STEP, GAITS, type Gait, SPEED, FOOT_SPEED, STAMINA_MAX, type RaceInput, createInput, type Circle, type RiderMode, type RaceState, createRace, isWrongWay, type OtherHorse, MODE_RIDE, MODE_FOOT, MODE_DOUBLE, MODE_THROWN, modeCode } from './state';
+export { STEP, GAITS, type Gait, SPEED, FOOT_SPEED, STAMINA_MAX, type RaceInput, createInput, type Circle, type RiderMode, type JumpTiming, type RaceState, createRace, isWrongWay, type OtherHorse, MODE_RIDE, MODE_FOOT, MODE_DOUBLE, MODE_THROWN, modeCode } from './state';
 export { PENALTY_MISSED, PENALTY_REFUSAL, REFUSE_SPEED } from './fences';
 export { KICK_REACH, KICK_COOLDOWN, kickAnimal, bumpHorses, canKick, kickTarget, kicked } from './collisions';
 export { ANIMAL_RANGE, throwOff } from './animals';

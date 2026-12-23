@@ -1,0 +1,419 @@
+/* Mancala: a carved wooden board with glass marbles. The board lies down when the screen is wider than
+   tall and stands up when it isn't. Everything on it is sized from --u, the width of one pit. */
+.mancala {
+  --p0: #e2612f;
+  --p1: #23968c;
+  --p0-light: #ffb08a;
+  --p1-light: #84eadb;
+  --gold: #f0ac32;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  gap: 10px;
+  background: linear-gradient(#101f30, #1b3a54 60%, #122638);
+}
+
+/* ---------- Top bar ---------- */
+.mancala header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.round {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: linear-gradient(#56636f, #3a4753);
+}
+
+.bars {
+  width: 20px;
+  height: 15px;
+  background: linear-gradient(#ffeccb 0 3px, transparent 0 6px, #ffeccb 0 9px, transparent 0 12px, #ffeccb 0);
+}
+
+.turn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 4px 16px;
+  border-radius: 26px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  transition: background-color 0.25s;
+}
+
+.turn small {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.turn.p0 {
+  background-color: var(--p0);
+}
+
+.turn.p1 {
+  background-color: var(--p1);
+}
+
+.title {
+  color: var(--gold);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* ---------- Board ---------- */
+.table {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+.board {
+  --u: min(calc(100cqw / 9.3), calc(100cqh / 2.85), 150px);
+  --gap: calc(var(--u) * 0.09);
+  position: relative;
+  display: grid;
+  gap: var(--gap);
+  padding: calc(var(--u) * 0.18);
+  grid-template-areas:
+    's13 s12 s11 s10 s9 s8 s7 s6'
+    's13 s0 s1 s2 s3 s4 s5 s6';
+  grid-template-rows: repeat(2, var(--u));
+  grid-template-columns: calc(var(--u) * 1.1) repeat(6, var(--u)) calc(var(--u) * 1.1);
+  border: max(3px, calc(var(--u) * 0.045)) solid #c98f2b;
+  border-radius: calc(var(--u) * 0.36);
+  background:
+    repeating-linear-gradient(1deg, transparent 0 13px, rgba(0, 0, 0, 0.13) 13px 14px, transparent 14px 31px, rgba(0, 0, 0, 0.09) 31px 32px),
+    linear-gradient(#5f4535, #4a3024 55%, #35211a);
+  box-shadow:
+    inset 0 0 0 2px #8d7868,
+    inset 0 0 calc(var(--u) * 0.3) rgba(0, 0, 0, 0.35),
+    0 calc(var(--u) * 0.14) 0 #0c0d10,
+    0 calc(var(--u) * 0.2) calc(var(--u) * 0.25) rgba(0, 0, 0, 0.6);
+}
+
+/* The rail between the two sides, with a gold stud between each pair of pits */
+.board::before {
+  --step: calc(var(--u) + var(--gap));
+  content: '';
+  position: absolute;
+  top: calc(50% - var(--u) * 0.06);
+  left: calc(50% - var(--step) * 2.5);
+  width: calc(var(--step) * 5);
+  height: calc(var(--u) * 0.12);
+  background:
+    radial-gradient(circle, #ffd980 0 calc(var(--u) * 0.02), var(--gold) calc(var(--u) * 0.025) calc(var(--u) * 0.05), transparent calc(var(--u) * 0.058)) center / var(--step) calc(var(--u) * 0.12) repeat-x,
+    linear-gradient(transparent 38%, #1f120c 38% 62%, transparent 62%);
+}
+
+.spot {
+  --ring: #2a7670;
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: max(2px, calc(var(--u) * 0.03)) solid var(--ring);
+  border-radius: 999px;
+  background: radial-gradient(circle at 62% 66%, #70492a, #4a2e1b 55%, #2c1a10);
+  color: #fff;
+  font-family: inherit;
+  /* Carved: dark under the near edge, light on the far one, and a worn lip round it */
+  box-shadow:
+    inset calc(var(--u) * 0.07) calc(var(--u) * 0.08) calc(var(--u) * 0.07) rgba(8, 4, 2, 0.9),
+    inset calc(var(--u) * -0.025) calc(var(--u) * -0.03) calc(var(--u) * 0.03) rgba(205, 140, 70, 0.55),
+    0 0 0 calc(var(--u) * 0.035) rgba(150, 118, 88, 0.55);
+}
+
+.spot.p0 {
+  --ring: #a8502d;
+}
+
+.spot:disabled {
+  opacity: 1;
+}
+
+/* Pits you can play */
+.spot.usable {
+  --ring: #e2a050;
+  cursor: pointer;
+}
+
+.spot.last {
+  --ring: #d8d0c4;
+}
+
+.spot.picked {
+  --ring: #fff;
+}
+
+.spot.drop {
+  filter: brightness(1.25);
+}
+
+/* Where the last stone lands */
+.spot.end {
+  --ring: #ffe14a;
+  z-index: 2;
+  animation: landing 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes landing {
+  from {
+    outline: calc(var(--u) * 0.03) solid #ffe14a;
+  }
+  to {
+    outline: calc(var(--u) * 0.09) solid rgba(255, 225, 74, 0.55);
+  }
+}
+
+.end-tag {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--u) * -0.1);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 9px;
+  border-radius: 10px;
+  background: #ffe14a;
+  color: #2a1a08;
+  font-size: max(12px, calc(var(--u) * 0.16));
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- Marbles ---------- */
+.mancala i {
+  --size: calc(var(--u) * 0.2);
+  --c: #a33f3f;
+  position: absolute;
+  left: calc(50% + var(--x) * var(--u) * 0.31);
+  top: calc(50% + var(--y) * var(--u) * 0.31);
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff 0 9%, transparent 16%), radial-gradient(circle at 40% 36%, color-mix(in srgb, var(--c) 72%, #fff), var(--c) 48%, color-mix(in srgb, var(--c) 50%, #000));
+  box-shadow: calc(var(--size) * 0.08) calc(var(--size) * 0.14) calc(var(--size) * 0.16) rgba(0, 0, 0, 0.55);
+}
+
+.mancala i.blue {
+  --c: #3f74a8;
+}
+
+.mancala i.green {
+  --c: #3c9150;
+}
+
+.mancala i.gold {
+  --c: #b0902b;
+}
+
+.mancala i.violet {
+  --c: #7d4fa3;
+}
+
+.mancala i.teal {
+  --c: #2f9480;
+}
+
+.badge {
+  position: absolute;
+  z-index: 1;
+  right: calc(var(--u) * -0.05);
+  bottom: calc(var(--u) * -0.05);
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 0.33);
+  height: calc(var(--u) * 0.33);
+  border: max(1.5px, calc(var(--u) * 0.018)) solid #b9832a;
+  border-radius: 50%;
+  background: #21130b;
+  font-size: max(12px, calc(var(--u) * 0.18));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Stores ---------- */
+.store i {
+  left: calc(50% + var(--x) * var(--u) * 0.32);
+  top: calc(66% + var(--y) * var(--u) * 0.5);
+}
+
+.score {
+  position: absolute;
+  z-index: 1;
+  inset: calc(var(--u) * 0.2) 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #ffeccb;
+  font-size: max(11px, calc(var(--u) * 0.17));
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #000;
+}
+
+.score b {
+  font-size: max(16px, calc(var(--u) * 0.28));
+  font-variant-numeric: tabular-nums;
+}
+
+.p0 .score b {
+  color: var(--p0-light);
+}
+
+.p1 .score b {
+  color: var(--p1-light);
+}
+
+/* ---------- Standing up: player 1 of the board down the left, player 2 up the right ---------- */
+@media (orientation: portrait) {
+  .title {
+    display: none;
+  }
+
+  .board {
+    --u: min(calc(100cqw / 3.7), calc(100cqh / 9.4));
+    column-gap: calc(var(--u) * 0.5);
+    padding-inline: calc(var(--u) * 0.35);
+    grid-template-areas:
+      's13 s13'
+      's0 s12'
+      's1 s11'
+      's2 s10'
+      's3 s9'
+      's4 s8'
+      's5 s7'
+      's6 s6';
+    grid-template-rows: repeat(8, var(--u));
+    grid-template-columns: repeat(2, var(--u));
+  }
+
+  .board::before {
+    top: calc(50% - var(--step) * 2.5);
+    left: calc(50% - var(--u) * 0.06);
+    width: calc(var(--u) * 0.12);
+    height: calc(var(--step) * 5);
+    background:
+      radial-gradient(circle, #ffd980 0 calc(var(--u) * 0.02), var(--gold) calc(var(--u) * 0.025) calc(var(--u) * 0.05), transparent calc(var(--u) * 0.058)) center / calc(var(--u) * 0.12) var(--step) repeat-y,
+      linear-gradient(90deg, transparent 38%, #1f120c 38% 62%, transparent 62%);
+  }
+
+  .store i {
+    left: calc(68% + var(--x) * var(--u) * 0.6);
+    top: calc(50% + var(--y) * var(--u) * 0.3);
+  }
+
+  .score {
+    inset: 0 auto 0 calc(var(--u) * 0.22);
+    justify-content: center;
+  }
+}
+
+/* ---------- Menus and the result ---------- */
+.mancala.menu {
+  align-items: center;
+  justify-content: safe center;
+  gap: 14px;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.mancala h1 {
+  margin: 0 0 10px;
+  color: var(--gold);
+  font-size: 40px;
+}
+
+.mancala p {
+  margin: 0;
+}
+
+.marbles {
+  --u: 170px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.marbles i {
+  position: static;
+  margin: 0;
+}
+
+.mancala .big,
+.mancala .secondary {
+  min-width: 220px;
+  min-height: 52px;
+  border-radius: 26px;
+  font-size: 18px;
+}
+
+.mancala .big {
+  background: var(--p0);
+  color: #fff;
+}
+
+.mancala .secondary {
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: linear-gradient(#56636f, #3a4753);
+}
+
+.mancala .join-row {
+  width: min(320px, 86vw);
+}
+
+.mancala .join-row button {
+  min-width: 90px;
+  padding-inline: 16px;
+}
+
+.mancala .code-input {
+  border-radius: 26px;
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 12, 20, 0.6);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 28px;
+  border: 3px solid #c98f2b;
+  border-radius: 24px;
+  background: linear-gradient(#5f4535, #35211a);
+  text-align: center;
+}
+
+.card h2 {
+  margin: 0;
+  color: var(--gold);
+  font-size: 28px;
+}

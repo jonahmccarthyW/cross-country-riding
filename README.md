@@ -30,17 +30,23 @@ forwards the game connection to the server.
 
 ## How to play
 
-- **Solo:** press Solo, pick your horse and the course (type, where, length, obstacles, curves,
-  hills), then Start. Each Start makes a new random course. Its course number shows on the results: type
-  it into **Course number** to ride that same course again, or share it with a friend.
+- **Ride solo:** pick your horse and rider, the course (type, where, sky), then Start. Length,
+  obstacles, curves, hills and course number are under **More options**. Each Start makes a new random
+  course. Its course number shows on the results: type it in to ride that same course again, or share
+  it with a friend.
+- **Daily course:** one course a day, the same for everyone (it changes at midnight UTC). Your best
+  ride of the day goes on the leaderboard under your name. The server keeps the board in
+  `server/data/daily.json`; on Render's free plan that file is lost when the server sleeps or
+  redeploys, and each player's best is sent again the next time they open the daily course. Times come
+  from the players' own games, so only impossible ones are refused.
+- **Sky:** day, sunset, night, rain or fog. It only changes how a ride looks and sounds.
 - **Online:** enter your name and press **Host a race**. You're straight in your own lobby, as the
   host and a rider. It shows a 5-letter **room code** and a QR code. Friends scan the QR code (or
   open its link), or type the code on the menu and press **Join**. The host picks the course
   settings and presses Play, and everyone in the room races at the same time on the same course.
   Several races can run on one server at once, each in its own room.
-- **Your rider:** under the horse picker, pick a ready-made rider or open **Customise** to choose the
-  silks (colour, pattern and pattern colour), helmet, breeches, saddle cloth, skin, hair colour and
-  style, height and build. Your choice is saved on your phone, and online everyone sees your rider.
+- **Horse and rider:** use the arrows to flick through the ready-made ones. They only look different:
+  every horse rides the same. Your choice is saved on your phone, and online everyone sees it.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
   its pace until you change it.
 - **Controls:** pace on your left thumb: the up arrow names the next pace (say ▲ GALLOP) and the
@@ -48,6 +54,10 @@ forwards the game connection to the server.
   standing still no down arrow. Steering and **Jump** are on your right thumb, so you can hold a pace
   and jump together. On a keyboard: Up/W (or Shift) faster, Down/S slower, Left/Right or A/D to
   steer, Space to jump. The slower the pace, the tighter the horse turns.
+- **Timing a jump:** be at the top of your jump right over the fence. **Perfect** always clears it, and
+  you land running: faster for 2 seconds, with a little stamina back. **Good** is a normal jump. **Too
+  early** or **too late** stumbles on landing, if you clear the fence at all. The faster you go, the
+  further from the fence you take off: about 4 m at a canter, 6 m at a gallop.
 - **Other horses (online):** horses are solid, so you can't ride through each other: bump them
   out of the way or go round. Press **Kick** (K or E on a keyboard) when another
   horse is close to kick it: it gets knocked aside, slowed and stumbles for a moment. You can kick
@@ -121,6 +131,18 @@ forwards the game connection to the server.
 - **Penalties:** a refusal adds 4 s. Knocking a fence (jumping too low) or landing in a ditch costs
   no time, just a stumble. Missing a cross-country fence (passing outside its flags) adds 10 s.
   The fastest total time wins.
+
+## Mancala
+
+The same site has a separate two-player game of mancala: put `/mancala` after the address (for
+example http://localhost:8080/mancala). Play on one phone, or make an online game and send the other
+player its 5-letter code or link.
+
+Tap a pit to see where its last stone lands, and tap it again to play (with a mouse: point, then
+click). A last stone in your own store gives you another turn. One in an empty pit on your side takes
+that stone and the ones opposite. Anywhere else the turn ends. When one side is empty, the other
+player keeps the stones left on theirs, and most stones wins. If you drop out of an online game you
+have two minutes to come back to it in the same browser tab.
 
 ## Play online (Cloudflare Tunnel)
 

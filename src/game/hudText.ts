@@ -1,6 +1,6 @@
 // Writes the race into the HUD every frame (straight to the page, no React state).
 import { liveGap, type OnlineSession } from '../net/session';
-import { FOOT_SPEED, isWrongWay, PENALTY_MISSED, PENALTY_REFUSAL, type RaceState } from '../sim/race';
+import { FOOT_SPEED, isWrongWay, PENALTY_MISSED, PENALTY_REFUSAL, type JumpTiming, type RaceState } from '../sim/race';
 import { formatTime, type HudRefs } from '../ui/Hud';
 
 const FOOT_NAMES = ['STANDING', 'WALK', 'RUN'];
@@ -8,6 +8,21 @@ const FOOT_NAMES = ['STANDING', 'WALK', 'RUN'];
 /** HUD text, written only when it changes (a write every frame makes the browser lay the page out again). */
 function setText(el: HTMLElement | null, text: string): void {
   if (el && el.textContent !== text) el.textContent = text;
+}
+
+const TIMING_TEXT: Record<JumpTiming, string> = { perfect: 'PERFECT!', good: 'GOOD', early: 'TOO EARLY', late: 'TOO LATE' };
+
+/** Pop up how well the jump was timed: a new element each time, so its animation plays from the start. */
+function showJump(el: HTMLElement, race: RaceState): void {
+  const jump = race.jumpTiming ? `${race.lastJumpTime}` : '';
+  if (el.dataset.jump === jump) return;
+  el.dataset.jump = jump;
+  const text = document.createElement('span');
+  if (race.jumpTiming) {
+    text.textContent = TIMING_TEXT[race.jumpTiming];
+    text.className = race.jumpTiming;
+  }
+  el.replaceChildren(text);
 }
 
 /** The one line that matters most right now. */
@@ -22,7 +37,7 @@ function statusText(race: RaceState, session: OnlineSession | null): string {
   if (race.time - race.lastMissTime < 1.5) return `MISSED FENCE! +${PENALTY_MISSED} s`;
   if (race.circle) return race.time - race.lastRefusalTime < 6 ? `REFUSED! +${PENALTY_REFUSAL} s: CIRCLING BACK` : 'TOO SLOW: CIRCLING BACK';
   if (race.inDitch) return 'IN THE DITCH!';
-  if (race.stumble > 0) return 'HIT!';
+  if (race.stumble > 0) return race.time - race.lastJumpTime < 1.5 && race.lastHitTime < race.lastJumpTime ? 'ROUGH LANDING' : 'HIT!';
   if (race.blown) return 'OUT OF STAMINA: RECOVERING';
   if (race.stamina < 30 && race.gait === 'gallop') return 'STAMINA LOW: SLOW DOWN';
   if (race.mode === 'double') return `RIDING WITH ${(session?.opponents.get(race.carrier)?.name ?? '').toUpperCase()}`;
@@ -50,6 +65,7 @@ export function updateHud(hud: HudRefs, race: RaceState, session: OnlineSession 
   }
   setText(hud.staminaPct, `${Math.round(race.stamina)}%`);
   setText(hud.status, statusText(race, session));
+  if (hud.jump) showJump(hud.jump, race);
   if (hud.wrongWay) hud.wrongWay.classList.toggle('show', running && !race.finished && !race.circle && race.thrown <= 0 && race.spook <= 0 && isWrongWay(race));
   if (hud.gap) {
     const gap = session ? liveGap(session, race.time, race.penalty) : null;

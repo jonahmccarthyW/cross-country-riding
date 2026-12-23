@@ -1,14 +1,14 @@
 import type { ClientMsg, ServerMsg } from '../../shared/protocol';
 
-export interface Connection {
-  send(msg: ClientMsg): void;
+export interface Connection<Out = ClientMsg> {
+  send(msg: Out): void;
   close(): void;
 }
 
-/** Opens the game WebSocket on the same host that served the page. */
-export function connect(onMessage: (msg: ServerMsg) => void, onClose: () => void): Promise<Connection> {
+/** Opens a game's WebSocket (the horse game's unless told otherwise) on the same host that served the page. */
+export function connect<In = ServerMsg, Out = ClientMsg>(onMessage: (msg: In) => void, onClose: () => void, path = '/ws'): Promise<Connection<Out>> {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  const ws = new WebSocket(`${proto}://${location.host}${path}`);
   let opened = false;
 
   return new Promise((resolve, reject) => {
@@ -26,7 +26,7 @@ export function connect(onMessage: (msg: ServerMsg) => void, onClose: () => void
     };
     ws.onmessage = (e) => {
       try {
-        onMessage(JSON.parse(e.data as string) as ServerMsg);
+        onMessage(JSON.parse(e.data as string) as In);
       } catch {
         // ignore malformed messages
       }

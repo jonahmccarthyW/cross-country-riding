@@ -1,9 +1,9 @@
 // Draws lots of copies of the scenery models quickly: they're grouped into stretches of the course, so
-// only what's in view is drawn, and stretches further off use the lighter models.
+// only what's in view is drawn. Further off, lighter models stand in for the full ones, each fading over by itself.
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import type { ModelPart, Models, Role } from './models';
+import { setDetail, type ModelPart, type Models, type Role } from './models';
 
 export interface Placed {
   model: string;
@@ -18,9 +18,8 @@ export interface Placed {
   roles?: Partial<Record<Role, THREE.Color>>;
 }
 
-/** Length of one stretch (m), and how near one has to be for the full models. */
+/** Length of one stretch (m). */
 const STRETCH = 40;
-const NEAR = 48;
 /** Things lower than this are only drawn this close (m). */
 const SMALL = 0.75;
 const SMALL_RANGE = 85;
@@ -30,6 +29,7 @@ interface Batch {
   near: THREE.InstancedMesh[];
   far: THREE.InstancedMesh[];
   range: number;
+  swap: [number, number] | null;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -63,8 +63,8 @@ function makeBatches(items: Placed[], models: Models, view: number, detail: bool
       return im;
     };
     const near = detail ? model.near.map((p) => mesh(p, true)) : [];
-    const far = detail && model.far === model.near ? near : model.far.map((p) => mesh(p, !detail));
-    out.push({ z: (Number(key.split('|')[1]) + 0.5) * STRETCH, near: detail ? near : far, far, range: small ? SMALL_RANGE : view });
+    const far = detail && !model.swap ? near : model.far.map((p) => mesh(p, !detail));
+    out.push({ z: (Number(key.split('|')[1]) + 0.5) * STRETCH, near: detail ? near : far, far, range: small ? SMALL_RANGE : view, swap: detail ? model.swap : null });
   }
   return out;
 }
@@ -78,13 +78,15 @@ export function Scatter({ items, models, view, detail, shadows }: { items: Place
     return { group: g, batches: list };
   }, [items, models, view, detail, shadows]);
   useEffect(() => () => batches.forEach((b) => [...b.near, ...b.far].forEach((m) => m.dispose())), [batches]);
+  setDetail(detail);
   useFrame(({ camera }) => {
     for (const b of batches) {
       const d = Math.abs(camera.position.z - b.z);
-      const near = d < NEAR;
-      const shown = d < b.range + STRETCH / 2;
-      for (const m of b.far) m.visible = shown && !near;
-      for (const m of b.near) m.visible = shown && (near || b.far === b.near);
+      const half = STRETCH / 2;
+      const shown = d < b.range + half;
+      // While a stretch is part way over, both versions are drawn, each leaving the other's gaps.
+      for (const m of b.far) m.visible = shown && (!b.swap || d + half > b.swap[0]);
+      if (b.swap) for (const m of b.near) m.visible = shown && d - half < b.swap[1];
     }
   });
   return <primitive object={group} />;

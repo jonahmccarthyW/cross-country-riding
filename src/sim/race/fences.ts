@@ -2,7 +2,7 @@
 import { OBSTACLES, type SolidPart } from '../content/obstacles';
 import { centerX, type Course, type Obstacle } from '../course';
 import { BODY_POINTS, wrapAngle } from '../math';
-import { type Circle, GAITS, HIT_SPEED_FACTOR, HORSE_HALF_WIDTH, type RaceState, STUMBLE_TIME } from './state';
+import { type Circle, GAITS, GRAVITY, HIT_SPEED_FACTOR, HORSE_HALF_WIDTH, type RaceState, STUMBLE_TIME } from './state';
 
 export const PENALTY_MISSED = 10; // seconds for running past a fence outside its flags
 export const PENALTY_REFUSAL = 4; // seconds per refusal
@@ -27,6 +27,8 @@ export function hit(s: RaceState, i: number, part: number): void {
   s.lastHitTime = s.time;
   s.speed *= HIT_SPEED_FACTOR; // no time penalty for a knock: just the stumble
   s.stumble = STUMBLE_TIME;
+  s.landing = null; // this is the stumble: no second one on landing
+  s.boost = 0;
 }
 
 /** At a route choice: is the horse between the flags of another way through? */
@@ -83,6 +85,46 @@ export function fenceContact(s: RaceState, x: number, z: number, h: number, px: 
   if (now.chest >= 0 && !was(now.chest)) return { i: now.chest, chest: true };
   for (const i of now.body) if (!was(i)) return { i, chest: false };
   return null;
+}
+
+// Timing a jump: at its highest right over the fence is perfect. Off by this many seconds is still perfect / good.
+const PERFECT_WITHIN = 0.06;
+const GOOD_WITHIN = 0.14;
+const CLEAR_BY = 0.05; // m
+
+/** Where along the course (z) the top of a jump over this fence should be, or null for things you ride through. */
+function jumpPeak(o: Obstacle): number | null {
+  const def = OBSTACLES[o.type];
+  if (def.flagged === false) return null;
+  const solid = solidPart(o);
+  if (solid) return (solid.z0 + solid.z1) / 2;
+  return def.inside?.ditch ? o.z + o.depth / 2 : o.z;
+}
+
+/** The horse has just taken off (s.vy): how well was that timed for the fence it will come to in the air? */
+export function judgeJump(s: RaceState): void {
+  s.landing = null;
+  const forward = s.speed * Math.cos(s.heading);
+  if (forward <= 0) return;
+  const rise = s.vy / GRAVITY; // s to the top of the jump
+  for (const o of s.course.obstacles) {
+    const peak = jumpPeak(o);
+    if (peak === null || Math.abs(s.x - o.cx) > o.width / 2) continue;
+    const off = (peak - s.z) / forward - rise; // + took off too early, − too late
+    if (off < -rise || off > rise) continue; // behind, or out of reach of this jump
+    const by = Math.abs(off);
+    s.jumpTiming = by <= PERFECT_WITHIN ? 'perfect' : by <= GOOD_WITHIN ? 'good' : off > 0 ? 'early' : 'late';
+    s.lastJumpTime = s.time;
+    s.landing = s.jumpTiming === 'perfect' ? 'smooth' : s.jumpTiming === 'good' ? null : 'rough';
+    const solid = solidPart(o);
+    if (s.jumpTiming === 'perfect' && solid) {
+      // A perfect jump always clears its fence: a bit more lift if the ground or its height needs it.
+      const edge = (solid.z1 - solid.z0) / 2 / forward + PERFECT_WITHIN; // s from the top of the jump to its furthest edge
+      const need = solid.top + CLEAR_BY + (GRAVITY / 2) * edge ** 2 - s.y;
+      s.vy = Math.max(s.vy, Math.sqrt(2 * GRAVITY * Math.max(0, need)));
+    }
+    return;
+  }
 }
 
 /** Index of a fence whose solid part starts within `reach` metres in front of the horse, or -1. */

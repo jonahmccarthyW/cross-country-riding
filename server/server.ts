@@ -13,19 +13,24 @@
 // a room, and the others in a room can vote to pass the host role on.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
-import { createServer, type IncomingMessage } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol.ts';
+import { dayOf, type DailyRide } from '../shared/daily.ts';
+import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
 import { clampRider, sameRider, type RiderChoice } from '../shared/riders.ts';
 import { clampSettings, DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings.ts';
+import { DailyBoards } from './daily.ts';
+import { createMancala, type Link } from './mancala.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
+const DAILY_FILE = resolve(fileURLToPath(new URL('./data/daily.json', import.meta.url)));
 const NAME_MAX = 16; // characters as people see them (an emoji counts as one)
 const NAME_MAX_CODE_POINTS = 48; // and never longer than this underneath
 const RACE_TIMEOUT_MS = 6 * 60 * 1000;
@@ -33,7 +38,7 @@ const COUNTDOWN_MS = 3000; // the clients' 3-2-1 before GO
 
 // Limits, so nobody on the internet can flood or fill the server.
 const MAX_PLAYERS = 16; // in one room
-const MAX_ROOMS = 100; // races open at once
+const MAX_ROOMS = 100; // open at once, of each game
 const MAX_ROOMS_PER_NET = 3; // rooms made from one network that are still open
 const MAX_CONNECTIONS = 200; // open WebSockets, joined or not
 const MAX_CONNECTIONS_PER_IP = 20; // a whole house or school can share one address...
@@ -47,6 +52,10 @@ const BAD_CODE_RATE_PER_MIN = 10;
 const BAD_CODE_BURST = 10;
 const JOIN_RATE = 10; // join attempts a second, everyone together...
 const JOIN_BURST = 40; // ...with bursts up to this many
+const DAILY_RATE_PER_MIN = 20; // daily leaderboard requests from one network, on average...
+const DAILY_BURST = 30; // ...with bursts up to this many
+const DAILY_RATE = 20; // and a second, everyone together...
+const DAILY_ALL_BURST = 80; // ...with bursts up to this many
 const MAX_MESSAGE_BYTES = 4096; // real messages are a few hundred bytes
 const JOIN_TIMEOUT_MS = 10_000; // a connection must join within this
 const HEARTBEAT_MS = 30_000; // connections that don't answer a ping within this are dropped
@@ -266,7 +275,59 @@ function cacheControl(urlPath: string, file: string): string {
   return 'public, max-age=86400';
 }
 
+const SECURITY_HEADERS = {
+  // No other site may show the game in a frame (and trick players into pressing its buttons).
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  // A room's join link (/j/CODE) stays on this site.
+  'Referrer-Policy': 'same-origin',
+};
+
+// ---------- Daily leaderboard ----------
+
+const daily = new DailyBoards(DAILY_FILE);
+
+/** GET ?id=...: today's board. POST a DailyRide: put it on its day's board and answer with that. */
+function serveDaily(req: IncomingMessage, res: ServerResponse, headers: Record<string, string>): void {
+  const answer = (status: number, body: unknown) => {
+    if (res.headersSent) return;
+    res.writeHead(status, { ...headers, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+  };
+  const net = clientKey(req);
+  if (!originAllowed(req)) return answer(403, {});
+  if (!dailyRequests.left(net) || !withinDailyRate()) return answer(429, {});
+  dailyRequests.spend(net);
+  if (req.method !== 'POST') {
+    const id = new URLSearchParams((req.url ?? '').split('?')[1]).get('id') ?? '';
+    return answer(200, daily.board(dayOf(Date.now()), id));
+  }
+  let text = '';
+  req.setEncoding('utf8');
+  req.on('error', () => res.destroy());
+  req.on('data', (part: string) => {
+    text += part;
+    if (text.length <= MAX_MESSAGE_BYTES) return;
+    answer(413, {});
+    req.destroy();
+  });
+  req.on('end', () => {
+    let ride: Partial<Record<keyof DailyRide, unknown>> | null = null;
+    try {
+      ride = JSON.parse(text);
+    } catch {
+      // answered below
+    }
+    const { day, id, time, penalty } = ride ?? {};
+    if (typeof day !== 'string' || typeof id !== 'string' || !/^[\w-]{16,64}$/.test(id) || !inRange(time, 0, MAX_RACE_SECONDS) || !inRange(penalty, 0, MAX_PENALTY)) return answer(400, {});
+    if (!daily.add({ day, id, name: cleanName(ride?.name, daily.names(day, id)), time, penalty }, net)) return answer(422, {});
+    answer(200, daily.board(day, id));
+  });
+}
+
 const http = createServer((req, res) => {
+  const path = (req.url ?? '').split('?')[0];
+  if (path === '/api/daily' && (req.method === 'GET' || req.method === 'POST')) return serveDaily(req, res, SECURITY_HEADERS);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
@@ -278,18 +339,10 @@ const http = createServer((req, res) => {
     res.writeHead(400).end(); // malformed %-escape
     return;
   }
-  const security = {
-    // No other site may show the game in a frame (and trick players into pressing its buttons).
-    'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': "frame-ancestors 'none'",
-    'X-Content-Type-Options': 'nosniff',
-    // A room's join link (/j/CODE) stays on this site.
-    'Referrer-Policy': 'same-origin',
-  };
   if (urlPath === '/api/lan') {
     // The Wi-Fi addresses are only for this computer and its network, never the internet.
     const body = { ips: fromInternet(req) ? [] : lanAddresses(), publicUrl: PUBLIC_URL || null };
-    res.writeHead(200, { ...security, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
     return;
   }
   let file = normalize(join(DIST, urlPath));
@@ -324,7 +377,7 @@ const http = createServer((req, res) => {
     }
   }
   res.writeHead(200, {
-    ...security,
+    ...SECURITY_HEADERS,
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
     'Content-Length': body.length,
     'Cache-Control': cacheControl(urlPath, file),
@@ -397,17 +450,17 @@ const rooms = new Map<string, Room>();
 let nextId = 1;
 
 /** A new room code: letters only, no I or O (they look like 1 and 0). */
-function newCode(): string {
+function newCode(taken: ReadonlyMap<string, unknown>): string {
   for (;;) {
     let code = '';
     for (let i = 0; i < CODE_LENGTH; i++) code += CODE_LETTERS[randomInt(CODE_LETTERS.length)];
-    if (!rooms.has(code)) return code;
+    if (!taken.has(code)) return code;
   }
 }
 
 function createRoom(net: string): Room {
   const room: Room = {
-    code: newCode(),
+    code: newCode(rooms),
     net,
     players: [],
     phase: 'lobby',
@@ -508,7 +561,7 @@ function sendRaw(ws: WebSocket, data: string): void {
   ws.send(data);
 }
 
-function send(ws: WebSocket, msg: ServerMsg): void {
+function send(ws: WebSocket, msg: ServerMsg | MancalaServerMsg): void {
   sendRaw(ws, JSON.stringify(msg));
 }
 
@@ -650,8 +703,8 @@ function lookalikeKey(name: string): string {
   return [...plain].map((c) => LOOKALIKES[c] ?? c).join('').replace(/\s+/g, '');
 }
 
-/** A tidy name that doesn't look like anyone else's in the lobby (a number is added if it does). */
-function cleanName(raw: unknown, room: Room): string {
+/** A tidy name that doesn't look like any of `others` (a number is added if it does). */
+function cleanName(raw: unknown, others: string[]): string {
   // No control or invisible formatting characters (they could fake lines in the log). The
   // zero-width joiner (U+200D) stays only between emoji, where it glues e.g. a family emoji together.
   const text =
@@ -664,7 +717,7 @@ function cleanName(raw: unknown, room: Room): string {
           .replace(/\s+/gu, ' ')
       : '';
   const base = clip(text, NAME_MAX, NAME_MAX_CODE_POINTS) || 'Rider';
-  const taken = new Set(room.players.map((p) => lookalikeKey(p.name)));
+  const taken = new Set(others.map(lookalikeKey));
   if (!taken.has(lookalikeKey(base))) return base;
   for (let n = 2; ; n++) {
     const suffix = ` ${n}`;
@@ -695,6 +748,41 @@ function rateLimit(rate: number, burst: number): () => boolean {
   };
 }
 
+/** A token bucket for each network, forgotten once it has filled up again. */
+class NetworkLimit {
+  private readonly buckets = new Map<string, { tokens: number; at: number }>();
+  private readonly perMin: number;
+  private readonly burst: number;
+
+  constructor(perMin: number, burst: number) {
+    this.perMin = perMin;
+    this.burst = burst;
+  }
+
+  private tokens(net: string): number {
+    const b = this.buckets.get(net);
+    return b ? Math.min(this.burst, b.tokens + ((performance.now() - b.at) * this.perMin) / 60_000) : this.burst;
+  }
+
+  /** Has this network any left? */
+  left(net: string): boolean {
+    return this.tokens(net) >= 1;
+  }
+
+  spend(net: string): void {
+    this.buckets.set(net, { tokens: this.tokens(net) - 1, at: performance.now() });
+  }
+
+  sweep(): void {
+    for (const net of this.buckets.keys()) if (this.tokens(net) >= this.burst) this.buckets.delete(net);
+  }
+}
+
+const newConnections = new NetworkLimit(CONNECT_RATE_PER_MIN, CONNECT_BURST);
+const wrongCodes = new NetworkLimit(BAD_CODE_RATE_PER_MIN, BAD_CODE_BURST);
+const dailyRequests = new NetworkLimit(DAILY_RATE_PER_MIN, DAILY_BURST);
+const withinDailyRate = rateLimit(DAILY_RATE, DAILY_ALL_BURST);
+
 // ---------- Connections ----------
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
@@ -703,44 +791,29 @@ wss.on('error', (err) => console.error('WebSocket server error:', err.message));
 /** Open connections per network, and how many of them haven't joined yet. */
 const perNet = new Map<string, { open: number; unjoined: number }>();
 
-/** New connections per network: a token bucket each, forgotten once it has filled up again. */
-const connectTokens = new Map<string, { tokens: number; at: number }>();
-
-function connectTokensNow(b: { tokens: number; at: number }, now: number): number {
-  return Math.min(CONNECT_BURST, b.tokens + ((now - b.at) * CONNECT_RATE_PER_MIN) / 60_000);
-}
-
-function withinConnectRate(net: string): boolean {
-  const now = performance.now();
-  const b = connectTokens.get(net) ?? { tokens: CONNECT_BURST, at: now };
-  b.tokens = connectTokensNow(b, now);
-  b.at = now;
-  connectTokens.set(net, b);
-  if (b.tokens < 1) return false;
-  b.tokens -= 1;
-  return true;
-}
-
-/** Wrong room codes per network: a token bucket each, like connectTokens. */
-const badCodeTokens = new Map<string, { tokens: number; at: number }>();
 const withinJoinRate = rateLimit(JOIN_RATE, JOIN_BURST);
 
-function badCodeTokensNow(b: { tokens: number; at: number }, now: number): number {
-  return Math.min(BAD_CODE_BURST, b.tokens + ((now - b.at) * BAD_CODE_RATE_PER_MIN) / 60_000);
+/** Why this network can't open another room now, or null if it can. */
+function whyNoNewRoom(open: ReadonlyMap<string, { net: string }>, net: string, online: boolean): string | null {
+  // Off Render, only this computer or its Wi-Fi can host (the tunnel is for joining).
+  if (online && !HOSTED) return 'Hosting only works on the computer running the game, or its Wi-Fi. Join with a room code instead.';
+  if (open.size >= MAX_ROOMS) return 'The server is full right now. Try again in a few minutes.';
+  if ([...open.values()].filter((r) => r.net === net).length >= MAX_ROOMS_PER_NET) return 'Too many games open from here. Try again later.';
+  return null;
 }
 
-function badCodesLeft(net: string): boolean {
-  const b = badCodeTokens.get(net);
-  return !b || badCodeTokensNow(b, performance.now()) >= 1;
+/** The room with this code, or why not. */
+function findRoom<T>(open: ReadonlyMap<string, T>, code: unknown, net: string, missing: string): T | string {
+  // Checked before the code, so trying codes fast gets nothing, right or wrong.
+  if (!withinJoinRate() || !wrongCodes.left(net)) return 'Too many tries. Wait a minute and try again.';
+  const room = typeof code === 'string' ? open.get(code.trim().toUpperCase()) : undefined;
+  if (room) return room;
+  wrongCodes.spend(net);
+  return missing;
 }
 
-function badCode(net: string): void {
-  const now = performance.now();
-  const b = badCodeTokens.get(net) ?? { tokens: BAD_CODE_BURST, at: now };
-  b.tokens = badCodeTokensNow(b, now) - 1;
-  b.at = now;
-  badCodeTokens.set(net, b);
-}
+/** Mancala, on the same server: its own rooms, the same connection rules. */
+const playMancala = createMancala({ newCode, whyNoNewRoom, findRoom, send });
 
 // Limits are checked before the connection is accepted, so a refused one never holds a place.
 http.on('upgrade', (req, socket, head) => {
@@ -752,7 +825,7 @@ http.on('upgrade', (req, socket, head) => {
     setTimeout(() => socket.destroy(), 1000).unref();
     socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   };
-  if (path !== '/ws') return refuse('404 Not Found');
+  if (path !== '/ws' && path !== MANCALA_WS_PATH) return refuse('404 Not Found');
   if (!originAllowed(req)) return refuse('403 Forbidden');
   const net = clientKey(req);
   const count = perNet.get(net);
@@ -760,7 +833,8 @@ http.on('upgrade', (req, socket, head) => {
     wss.clients.size >= MAX_CONNECTIONS ||
     (count?.open ?? 0) >= MAX_CONNECTIONS_PER_IP ||
     (count?.unjoined ?? 0) >= MAX_UNJOINED_PER_IP;
-  if (full || !withinConnectRate(net)) return refuse('503 Service Unavailable');
+  if (full || !newConnections.left(net)) return refuse('503 Service Unavailable');
+  newConnections.spend(net);
   // Counted only once the handshake succeeds (ws calls back straight away, or never if the
   // request was bad), so a broken handshake can't use up a network's places.
   wss.handleUpgrade(req, socket, head, (ws) => {
@@ -768,7 +842,8 @@ http.on('upgrade', (req, socket, head) => {
     c.open += 1;
     c.unjoined += 1;
     perNet.set(net, c);
-    wss.emit('connection', ws, req, net);
+    if (path === MANCALA_WS_PATH) playMancala(ws, guard(ws, req, net));
+    else wss.emit('connection', ws, req, net);
   });
 });
 
@@ -776,13 +851,7 @@ http.on('upgrade', (req, socket, head) => {
 // place in the lobby, the host role, or a vote. Browsers answer pings by themselves.
 const alive = new WeakSet<WebSocket>();
 setInterval(() => {
-  const now = performance.now();
-  for (const [net, b] of connectTokens) {
-    if (connectTokensNow(b, now) >= CONNECT_BURST) connectTokens.delete(net);
-  }
-  for (const [net, b] of badCodeTokens) {
-    if (badCodeTokensNow(b, now) >= BAD_CODE_BURST) badCodeTokens.delete(net);
-  }
+  for (const limit of [newConnections, wrongCodes, dailyRequests]) limit.sweep();
   for (const ws of wss.clients) {
     if (!alive.has(ws)) {
       ws.terminate();
@@ -793,38 +862,71 @@ setInterval(() => {
   }
 }, HEARTBEAT_MS).unref();
 
-wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
+/** What every connection gets, whichever game it's for: heartbeat, time to join, message limit, counting. */
+function guard(ws: WebSocket, req: IncomingMessage, net: string): Link {
   // Without this, one malformed frame would throw and stop the whole server.
   ws.on('error', () => ws.terminate());
   alive.add(ws);
   ws.on('pong', () => alive.add(ws));
 
-  const online = fromInternet(req);
+  let joined = false;
+  const joinTimer = setTimeout(() => ws.terminate(), JOIN_TIMEOUT_MS);
+  const withinMsgRate = rateLimit(MSG_RATE, MSG_BURST);
+
+  ws.on('close', () => {
+    clearTimeout(joinTimer);
+    const count = perNet.get(net);
+    if (!count) return;
+    count.open -= 1;
+    if (!joined) count.unjoined -= 1;
+    if (count.open <= 0) perNet.delete(net);
+  });
+
+  return {
+    net,
+    online: fromInternet(req),
+    joined: () => {
+      joined = true;
+      clearTimeout(joinTimer);
+      const count = perNet.get(net);
+      if (count) count.unjoined -= 1;
+    },
+    refuse: (message) => {
+      send(ws, { t: 'error', message });
+      ws.close(1013);
+    },
+    read: (data) => {
+      if (ws.readyState !== WebSocket.OPEN) return null; // cut off or refused: ignore what was already sent
+      if (!withinMsgRate()) {
+        console.log('A connection sent too many messages and was cut off');
+        ws.terminate();
+        return null;
+      }
+      try {
+        const msg: unknown = JSON.parse(String(data));
+        return msg && typeof msg === 'object' ? msg : null; // not e.g. the text "null"
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
+  const link = guard(ws, req, net);
+  const { online, refuse } = link;
   let me: Player | null = null;
 
-  const joinTimer = setTimeout(() => {
-    if (!me) ws.terminate();
-  }, JOIN_TIMEOUT_MS);
-
-  const withinMsgRate = rateLimit(MSG_RATE, MSG_BURST);
   const withinLobbyRate = rateLimit(LOBBY_RATE, LOBBY_BURST);
   const withinHorseRate = rateLimit(HORSE_RATE, HORSE_BURST);
   const withinRiderRate = rateLimit(HORSE_RATE, HORSE_BURST);
   const withinSettingsRate = rateLimit(SETTINGS_RATE, SETTINGS_BURST);
   let lastStateAt = -Infinity;
 
-  /** Turned away before joining: say why, then close. */
-  const refuse = (message: string) => {
-    send(ws, { t: 'error', message });
-    ws.close(1013);
-  };
-
   /** Into `room` as a player (the first one in a new room is its host). */
   const enter = (room: Room, msg: { name?: unknown; horse?: unknown; rider?: unknown }) => {
-    clearTimeout(joinTimer);
-    const count = perNet.get(net);
-    if (count) count.unjoined -= 1;
-    me = { id: nextId++, name: cleanName(msg.name, room), horse: clampHorse(msg.horse), rider: clampRider(msg.rider), ws, online, net, room };
+    link.joined();
+    me = { id: nextId++, name: cleanName(msg.name, room.players.map((p) => p.name)), horse: clampHorse(msg.horse), rider: clampRider(msg.rider), ws, online, net, room };
     room.players.push(me);
     send(ws, { t: 'welcome', id: me.id, code: room.code });
     broadcastLobby(room);
@@ -832,40 +934,21 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
   };
 
   ws.on('message', (data) => {
-    if (ws.readyState !== WebSocket.OPEN) return; // cut off or refused: ignore what was already sent
-    if (!withinMsgRate()) {
-      console.log(`${me?.name ?? 'A connection'} sent too many messages and was cut off`);
-      ws.terminate();
-      return;
-    }
+    const msg = link.read(data) as ClientMsg | null;
+    if (!msg) return;
     const now = performance.now();
-
-    let msg: ClientMsg;
-    try {
-      msg = JSON.parse(data.toString()) as ClientMsg;
-    } catch {
-      return;
-    }
-    if (!msg || typeof msg !== 'object') return; // e.g. the text "null"
 
     if (msg.t === 'create') {
       if (me) return;
-      // Off Render, only this computer or its Wi-Fi can host (the tunnel is for joining).
-      if (online && !HOSTED) return refuse('Hosting only works on the computer running the game, or its Wi-Fi. Join with a room code instead.');
-      if (rooms.size >= MAX_ROOMS) return refuse('The server is full right now. Try again in a few minutes.');
-      if ([...rooms.values()].filter((r) => r.net === net).length >= MAX_ROOMS_PER_NET) return refuse('Too many races open from here. Try again later.');
+      const no = whyNoNewRoom(rooms, net, online);
+      if (no) return refuse(no);
       enter(createRoom(net), msg);
       return;
     }
     if (msg.t === 'join') {
       if (me) return;
-      // Checked before the code, so trying codes fast gets nothing, right or wrong.
-      if (!withinJoinRate() || !badCodesLeft(net)) return refuse('Too many tries. Wait a minute and try again.');
-      const room = typeof msg.code === 'string' ? rooms.get(msg.code.trim().toUpperCase()) : undefined;
-      if (!room) {
-        badCode(net);
-        return refuse('No race with that code. Check the code on the host\'s screen.');
-      }
+      const room = findRoom(rooms, msg.code, net, 'No race with that code. Check the code on the host\'s screen.');
+      if (typeof room === 'string') return refuse(room);
       if (room.players.length >= MAX_PLAYERS) return refuse(`That race is full (${MAX_PLAYERS} riders).`);
       if (HOSTED && room.players.filter((p) => p.net === net).length >= MAX_PLAYERS_PER_NET) {
         return refuse(`At most ${MAX_PLAYERS_PER_NET} riders can join from one network.`);
@@ -1004,13 +1087,6 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
   });
 
   ws.on('close', () => {
-    clearTimeout(joinTimer);
-    const count = perNet.get(net);
-    if (count) {
-      count.open -= 1;
-      if (!me) count.unjoined -= 1;
-      if (count.open <= 0) perNet.delete(net);
-    }
     if (!me) return;
     const room = me.room;
     const i = room.players.indexOf(me);

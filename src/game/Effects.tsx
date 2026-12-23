@@ -5,6 +5,7 @@ import { useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { Course } from '../sim/course';
 import type { RaceState } from '../sim/race';
+import { courseLook } from './content/skies';
 import type { QualitySettings } from './quality';
 import { tex } from './textures';
 
@@ -19,6 +20,7 @@ const LOOK: Record<Kind, { color: [number, number, number]; alpha: number; up: [
 const between = (a: number, b: number) => a + (b - a) * Math.random();
 
 function HoofSpray({ raceRef, course, quality }: { raceRef: RefObject<RaceState>; course: Course; quality: QualitySettings }) {
+  const { unlit, rain } = courseLook(course);
   const n = quality.particles;
   const sim = useMemo(
     () => ({
@@ -39,8 +41,8 @@ function HoofSpray({ raceRef, course, quality }: { raceRef: RefObject<RaceState>
     return g;
   }, [n]);
   const material = useMemo(
-    () => new THREE.PointsMaterial({ size: 0.45, map: tex('dot'), vertexColors: true, transparent: true, depthWrite: false }),
-    [],
+    () => new THREE.PointsMaterial({ size: 0.45, map: tex('dot'), vertexColors: true, transparent: true, depthWrite: false, color: new THREE.Color().setScalar(unlit) }),
+    [unlit],
   );
 
   useFrame((_, delta) => {
@@ -59,7 +61,7 @@ function HoofSpray({ raceRef, course, quality }: { raceRef: RefObject<RaceState>
       kind = 'splash';
       rate = 40 + r.speed * 8;
     } else if (grounded && r.speed > 5 && !r.finished) {
-      kind = course.kind === 'xc' ? 'turf' : 'dust';
+      kind = course.kind === 'xc' || rain ? 'turf' : 'dust'; // no dust in the wet
       rate = (r.speed - 5) * (kind === 'dust' ? 4 : 2.2);
     }
     sim.carry += rate * dt;
@@ -163,7 +165,7 @@ export function Effects({ raceRef, course, quality }: { raceRef: RefObject<RaceS
   return (
     <>
       <HoofSpray raceRef={raceRef} course={course} quality={quality} />
-      <Birds raceRef={raceRef} />
+      {courseLook(course).birds && <Birds raceRef={raceRef} />}
     </>
   );
 }

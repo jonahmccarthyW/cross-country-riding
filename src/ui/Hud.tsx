@@ -11,6 +11,8 @@ export interface HudRefs {
   penalty: HTMLElement | null;
   gap: HTMLElement | null;
   wrongWay: HTMLElement | null;
+  /** How well the last jump was timed. */
+  jump: HTMLElement | null;
 }
 
 export function createHudRefs(): HudRefs {
@@ -25,6 +27,7 @@ export function createHudRefs(): HudRefs {
     penalty: null,
     gap: null,
     wrongWay: null,
+    jump: null,
   };
 }
 
@@ -41,6 +44,7 @@ export function Hud({ refs }: { refs: HudRefs }) {
       <span className="wrong-way-icon">↻</span>
       <span>WRONG WAY — TURN AROUND</span>
     </div>
+    <div className="jump-timing" ref={(e) => { refs.jump = e; }} />
     <div className="hud">
       <div className="hud-row">
         <span className="hud-time" ref={(e) => { refs.time = e; }}>0:00.00</span>

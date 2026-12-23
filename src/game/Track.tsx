@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { centerX, terrainY, type Course } from '../sim/course';
 import type { QualitySettings } from './quality';
-import { BIOME_LOOKS, type BiomeLook } from './content/biomes';
+import type { BiomeLook } from './content/biomes';
+import { courseLook } from './content/skies';
 import { PATCH_LOOKS } from './content/patches';
 import { tex } from './textures';
 
@@ -171,12 +172,12 @@ function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: 
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, startY + 0.06, 0]}>
         <planeGeometry args={[halfSpan * 2, 0.4]} />
-        <meshBasicMaterial color="#ffffff" />
+        <meshLambertMaterial color="#ffffff" />
       </mesh>
       <group position={[fx, fy, fz]}>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, 0]}>
           <planeGeometry args={[halfSpan * 2, 0.6]} />
-          <meshBasicMaterial color="#ffffff" />
+          <meshLambertMaterial color="#ffffff" />
         </mesh>
         {[-1, 1].map((side) => (
           <mesh key={side} position={[side * (halfSpan + 0.45), 1.75, 0]} castShadow={shadows}>
@@ -332,7 +333,7 @@ function SteeplechaseTrack({ course, quality }: { course: Course; quality: Quali
 function CrossCountryField({ course, quality }: { course: Course; quality: QualitySettings }) {
   const edge = course.halfWidth;
   const sh = quality.shadows;
-  const look = BIOME_LOOKS[course.biome];
+  const look = courseLook(course);
   const ground = look.ground;
   const geos = useMemo(() => {
     // Mown lane: stands out from the field (bright lime on grass), with stripes along it and a

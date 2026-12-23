@@ -5,11 +5,8 @@ import { useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RaceState } from '../sim/race';
-import type { BiomeLook } from './content/biomes';
+import type { CourseLook } from './content/skies';
 import type { QualitySettings } from './quality';
-
-/** From the target towards the sun: behind the camera and to the right, high up. */
-const SUN_DIR = new THREE.Vector3(0.45, 0.8, -0.4).normalize();
 
 /** The glow round the sun: how far it reaches (higher = tighter) and how strong it is, wide and close in. */
 const GLOW = [
@@ -18,7 +15,7 @@ const GLOW = [
 ];
 
 /** Sky from the haze at the horizon (the fog and background use it too, so far things fade into the sky) to the zenith. */
-function skyDome(look: BiomeLook): THREE.BufferGeometry {
+function skyDome(look: CourseLook): THREE.BufferGeometry {
   const geo = new THREE.SphereGeometry(360, 64, 40);
   const pos = geo.getAttribute('position');
   const colors: number[] = [];
@@ -27,13 +24,32 @@ function skyDome(look: BiomeLook): THREE.BufferGeometry {
   const sun = new THREE.Color(look.sun);
   const c = new THREE.Color();
   const dir = new THREE.Vector3();
+  const sunDir = new THREE.Vector3(...look.sunDir).normalize();
   for (let i = 0; i < pos.count; i++) {
     const h = Math.max(0, pos.getY(i) / 360);
     c.copy(haze).lerp(zenith, Math.pow(h, 0.55));
-    const toward = Math.max(0, dir.fromBufferAttribute(pos, i).normalize().dot(SUN_DIR));
-    for (const g of GLOW) c.lerp(sun, toward ** g.tight * g.strength);
+    const toward = Math.max(0, dir.fromBufferAttribute(pos, i).normalize().dot(sunDir));
+    for (const g of GLOW) c.lerp(sun, toward ** g.tight * g.strength * look.glow);
     colors.push(c.r, c.g, c.b);
   }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return geo;
+}
+
+/** Stars all over the sky, fewer near the horizon. */
+function starField(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  for (let i = 0; i < 700; i++) {
+    const h = 0.12 + 0.88 * Math.random();
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(1 - h * h);
+    positions.push(Math.cos(a) * r * 350, h * 350, Math.sin(a) * r * 350);
+    const b = 0.25 + 0.75 * Math.random() ** 3;
+    colors.push(b * 0.95, b * 0.97, b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return geo;
 }
@@ -89,11 +105,11 @@ function hillRing(radius: number, minH: number, maxH: number, seed: number): THR
 }
 
 /** Sky, clouds and far hills, centred on the camera every frame. */
-export function Backdrop({ look }: { look: BiomeLook }) {
+export function Backdrop({ look }: { look: CourseLook }) {
   const group = useRef<THREE.Group>(null);
   const cloudRef = useRef<THREE.Mesh>(null);
   const geos = useMemo(
-    () => ({ sky: skyDome(look), clouds: clouds(), near: hillRing(300, 6, 26, 1.3), far: hillRing(340, 18, 55, 4.1) }),
+    () => ({ sky: skyDome(look), stars: look.stars ? starField() : null, clouds: clouds(), near: hillRing(300, 6, 26, 1.3), far: hillRing(340, 18, 55, 4.1) }),
     [look],
   );
   useFrame(({ camera }, delta) => {
@@ -105,8 +121,13 @@ export function Backdrop({ look }: { look: BiomeLook }) {
       <mesh geometry={geos.sky} renderOrder={-2}>
         <meshBasicMaterial vertexColors side={THREE.BackSide} fog={false} depthWrite={false} />
       </mesh>
+      {geos.stars && (
+        <points geometry={geos.stars} renderOrder={-1.5}>
+          <pointsMaterial vertexColors size={2.2} sizeAttenuation={false} fog={false} transparent depthWrite={false} />
+        </points>
+      )}
       <mesh ref={cloudRef} geometry={geos.clouds} renderOrder={-1}>
-        <meshLambertMaterial color="#ffffff" emissive={look.clouds} fog={false} />
+        <meshLambertMaterial color={look.cloudColour} emissive={look.clouds} fog={false} />
       </mesh>
       <mesh geometry={geos.far}>
         <meshBasicMaterial color={look.farHills} fog={false} side={THREE.DoubleSide} />
@@ -119,25 +140,26 @@ export function Backdrop({ look }: { look: BiomeLook }) {
 }
 
 /** Sun + sky light. The sun's shadow box is centred on the player so shadows stay sharp near them. */
-export function Sun({ raceRef, quality, look }: { raceRef: RefObject<RaceState>; quality: QualitySettings; look: BiomeLook }) {
+export function Sun({ raceRef, quality, look }: { raceRef: RefObject<RaceState>; quality: QualitySettings; look: CourseLook }) {
   const light = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
+  const sunDir = useMemo(() => new THREE.Vector3(...look.sunDir).normalize(), [look]);
   useFrame(() => {
     const r = raceRef.current;
     if (!light.current) return;
     target.position.set(r.x, r.ground, r.z + 8);
-    light.current.position.copy(target.position).addScaledVector(SUN_DIR, 80);
+    light.current.position.copy(target.position).addScaledVector(sunDir, 80);
     target.updateMatrixWorld();
   });
   const S = 30;
   return (
     <>
-      <hemisphereLight args={[look.skyLight, look.groundLight, 0.95]} />
+      <hemisphereLight args={[look.skyLight, look.groundLight, look.skyLightLevel]} />
       <directionalLight
         ref={light}
         target={target}
         color={look.sun}
-        intensity={2.7}
+        intensity={look.sunLight}
         castShadow={quality.shadows}
         shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}
         shadow-camera-left={-S}

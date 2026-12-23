@@ -24,7 +24,8 @@ async function joinUrl(): Promise<string | null> {
   return `${location.protocol}//${info.ips[0]}${port}`;
 }
 
-export function JoinQr({ code }: { code: string }) {
+/** `path` is the start of the join link: /j for a race. */
+export function JoinQr({ code, path = '/j' }: { code: string; path?: string }) {
   const [join, setJoin] = useState<{ url: string; img: string } | null>(null);
 
   useEffect(() => {
@@ -32,18 +33,18 @@ export function JoinQr({ code }: { code: string }) {
     (async () => {
       const base = await joinUrl();
       if (!base) return;
-      const url = `${base}/j/${code}`;
+      const url = `${base}${path}/${code}`;
       const img = await QRCode.toDataURL(url, { margin: 1, width: 320 });
       if (!cancelled) setJoin({ url, img });
     })();
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, path]);
 
   if (!join) return null;
   return (
-    <div className="join-qr">
+    <div className="panel join-qr">
       <img src={join.img} alt={`QR code to join: ${join.url}`} />
       <span className="join-label">Scan to join</span>
       <span className="join-url">{join.url.replace(/^https?:\/\//, '')}</span>

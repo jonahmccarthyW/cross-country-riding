@@ -47,21 +47,10 @@ export const HAIR_COLOUR_IDS = Object.keys(HAIR_COLOURS) as HairColour[];
 
 export const HAIR_STYLES = ['short', 'ponytail', 'plait', 'bun', 'long'] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number];
-export const HAIR_STYLE_NAMES: Record<HairStyle, string> = { short: 'Short', ponytail: 'Ponytail', plait: 'Plait', bun: 'Bun', long: 'Long' };
 
 /** Pattern on the silks (the jacket), in the second colour. */
 export const PATTERNS = ['plain', 'hoops', 'stripes', 'quartered', 'diamond', 'stars', 'sash', 'spots'] as const;
 export type Pattern = (typeof PATTERNS)[number];
-export const PATTERN_NAMES: Record<Pattern, string> = {
-  plain: 'Plain',
-  hoops: 'Hoops',
-  stripes: 'Stripes',
-  quartered: 'Quartered',
-  diamond: 'Diamond',
-  stars: 'Stars',
-  sash: 'Sash',
-  spots: 'Spots',
-};
 
 export const HEIGHTS = ['short', 'medium', 'tall'] as const;
 export type RiderHeight = (typeof HEIGHTS)[number];

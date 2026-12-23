@@ -1,25 +1,27 @@
-import { breedOf, coatOf, type HorseChoice } from '../../shared/horses';
-import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
+import type { ReactNode } from 'react';
+import { total, type DailyBoard } from '../../shared/daily';
+import { breedOf, coatOf } from '../../shared/horses';
+import { RIDER_COLOURS } from '../../shared/riders';
 import type { HostVote, PlayerInfo, ResultRow, ServerPhase } from '../../shared/protocol';
 import {
   BIOME_IDS,
   BIOME_LABELS,
   CURVE_LABELS,
   HILL_LABELS,
+  KIND_IDS,
   KIND_LABELS,
   OBSTACLE_LABELS,
   SETTING_LIMITS,
-  type CourseKind,
+  SKY_IDS,
+  SKY_LABELS,
   type CourseSettings,
 } from '../../shared/settings';
 import type { Quality } from '../game/quality';
 import type { SoundSetting } from '../game/sound/player';
-import { HorsePicker } from './HorsePicker';
-import { RiderPicker } from './RiderPicker';
+import { CharacterPicker, type CharacterProps } from './CharacterPicker';
 import { formatTime } from './Hud';
 import { JoinQr } from './JoinQr';
-
-const KINDS: CourseKind[] = ['steeplechase', 'xc'];
+import { JoinRow } from './JoinRow';
 
 const SETTING_ROWS: {
   key: keyof typeof SETTING_LIMITS;
@@ -33,66 +35,69 @@ const SETTING_ROWS: {
   { key: 'hills', label: 'Hills', show: (v) => HILL_LABELS[v], xcOnly: true },
 ];
 
-/** Course type + sliders for the host; read-only values for everyone else. */
-function SettingsPanel(props: { settings: CourseSettings; editable: boolean; onChange: (s: CourseSettings) => void }) {
-  const kind = props.settings.kind;
+/** One name and its value. */
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="settings">
-      {props.editable ? (
-        <div className="segmented">
-          {KINDS.map((k) => (
-            <button
-              key={k}
-              className={k === kind ? 'active' : undefined}
-              onClick={() => props.onChange({ ...props.settings, kind: k })}
-            >
-              {KIND_LABELS[k]}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="setting">
-          <span className="setting-name">Course</span>
-          <span className="setting-value">{KIND_LABELS[kind]}</span>
-        </div>
-      )}
-      {kind === 'xc' &&
-        (props.editable ? (
-          <div className="segmented biomes">
-            {BIOME_IDS.map((b) => (
-              <button key={b} className={b === props.settings.biome ? 'active' : undefined} onClick={() => props.onChange({ ...props.settings, biome: b })}>
-                {BIOME_LABELS[b]}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="setting">
-            <span className="setting-name">Where</span>
-            <span className="setting-value">{BIOME_LABELS[props.settings.biome]}</span>
-          </div>
-        ))}
-      {SETTING_ROWS.filter((r) => !r.xcOnly || kind === 'xc').map(({ key, label, show }) => {
-        const { min, max, step } = SETTING_LIMITS[key];
-        const value = props.settings[key];
-        return (
-          <label key={key} className="setting">
-            <span className="setting-name">{label}</span>
-            <span className="setting-value">{show(value)}</span>
-            {props.editable && (
-              <input
-                type="range"
-                min={min}
-                max={max}
-                step={step}
-                value={value}
-                onChange={(e) => props.onChange({ ...props.settings, [key]: Number(e.target.value) })}
-              />
-            )}
-          </label>
-        );
-      })}
+    <div className="setting">
+      <span className="setting-name">{label}</span>
+      <span className="setting-value">{value}</span>
     </div>
   );
+}
+
+/** Buttons for a choice between a few things. */
+function Choice<T extends string>({ ids, names, value, onPick }: { ids: readonly T[]; names: Record<T, string>; value: T; onPick: (id: T) => void }) {
+  return (
+    <div className="segmented">
+      {ids.map((id) => (
+        <button key={id} className={id === value ? 'active' : undefined} onClick={() => onPick(id)}>
+          {names[id]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** What a course is like, to read. */
+function CourseFacts({ settings }: { settings: CourseSettings }) {
+  const xc = settings.kind === 'xc';
+  return (
+    <div className="panel">
+      <Fact label="Course" value={KIND_LABELS[settings.kind]} />
+      {xc && <Fact label="Where" value={BIOME_LABELS[settings.biome]} />}
+      <Fact label="Sky" value={SKY_LABELS[settings.sky]} />
+      {SETTING_ROWS.filter((r) => !r.xcOnly || xc).map(({ key, label, show }) => (
+        <Fact key={key} label={label} value={show(settings[key])} />
+      ))}
+    </div>
+  );
+}
+
+/** Choose the course: the main things at the top, the rest (and `children`) under More options. */
+function CoursePicker({ settings, onChange, children }: { settings: CourseSettings; onChange: (s: CourseSettings) => void; children?: ReactNode }) {
+  const xc = settings.kind === 'xc';
+  return (
+    <div className="panel">
+      <Choice ids={KIND_IDS} names={KIND_LABELS} value={settings.kind} onPick={(kind) => onChange({ ...settings, kind })} />
+      {xc && <Choice ids={BIOME_IDS} names={BIOME_LABELS} value={settings.biome} onPick={(biome) => onChange({ ...settings, biome })} />}
+      <Choice ids={SKY_IDS} names={SKY_LABELS} value={settings.sky} onPick={(sky) => onChange({ ...settings, sky })} />
+      <details className="more">
+        <summary>More options</summary>
+        {SETTING_ROWS.filter((r) => !r.xcOnly || xc).map(({ key, label, show }) => (
+          <label key={key} className="setting">
+            <span className="setting-name">{label}</span>
+            <span className="setting-value">{show(settings[key])}</span>
+            <input type="range" {...SETTING_LIMITS[key]} value={settings[key]} onChange={(e) => onChange({ ...settings, [key]: Number(e.target.value) })} />
+          </label>
+        ))}
+        {children}
+      </details>
+    </div>
+  );
+}
+
+function NameInput({ name, onName }: { name: string; onName: (name: string) => void }) {
+  return <input className="name-input" placeholder="Your name" maxLength={16} value={name} onChange={(e) => onName(e.target.value)} />;
 }
 
 export function Menu(props: {
@@ -104,6 +109,7 @@ export function Menu(props: {
   onJoinCode: (code: string) => void;
   onJoin: () => void;
   onSolo: () => void;
+  onDaily: () => void;
   quality: Quality;
   onQuality: (q: Quality) => void;
   sound: SoundSetting;
@@ -111,98 +117,59 @@ export function Menu(props: {
   connecting: boolean;
   error: string;
 }) {
+  // Came from a join link: joining is the main thing.
+  const invited = props.joinCode.length === 5;
   return (
     <div className="overlay">
       <h1>Cross Country Riding</h1>
-      <input
-        className="name-input"
-        placeholder="Your name"
-        maxLength={16}
-        value={props.name}
-        onChange={(e) => props.onName(e.target.value)}
-      />
-      {props.joinCode ? (
-        // Came from a join link: joining is the main thing.
-        <>
-          <JoinRow {...props} big />
-          <button className="secondary" onClick={props.onHost} disabled={props.connecting}>
-            Host your own race
-          </button>
-        </>
-      ) : (
-        <>
-          <button className="big" onClick={props.onHost} disabled={props.connecting}>
-            {props.connecting ? 'Connecting…' : 'Host a race'}
-          </button>
-          <JoinRow {...props} />
-        </>
-      )}
-      <button className="secondary" onClick={props.onSolo} disabled={props.connecting}>
-        Solo
-      </button>
-      <button className="secondary" onClick={() => props.onQuality(props.quality === 'high' ? 'low' : 'high')}>
-        Graphics: {props.quality === 'high' ? 'High' : 'Low'}
-      </button>
-      <button className="secondary" onClick={() => props.onSound(props.sound === 'on' ? 'off' : 'on')}>
-        Sound: {props.sound === 'on' ? 'On' : 'Off'}
-      </button>
+      <NameInput name={props.name} onName={props.onName} />
       {props.error && <p className="error">{props.error}</p>}
+      <div className="menu-row">
+        <button className={invited ? 'secondary' : 'big'} onClick={props.onSolo} disabled={props.connecting}>
+          Ride solo
+        </button>
+        <button className={invited ? 'secondary' : 'big'} onClick={props.onDaily} disabled={props.connecting}>
+          Daily course
+        </button>
+      </div>
+      <div className="panel">
+        <h2>With friends</h2>
+        <JoinRow {...props} big={invited} />
+        <button className="secondary" onClick={props.onHost} disabled={props.connecting}>
+          Host a race
+        </button>
+      </div>
+      <div className="menu-row">
+        <button className="quiet" onClick={() => props.onQuality(props.quality === 'high' ? 'low' : 'high')}>
+          Graphics: {props.quality === 'high' ? 'High' : 'Low'}
+        </button>
+        <button className="quiet" onClick={() => props.onSound(props.sound === 'on' ? 'off' : 'on')}>
+          Sound: {props.sound === 'on' ? 'On' : 'Off'}
+        </button>
+      </div>
     </div>
   );
 }
 
-/** Room code box and Join button. */
-function JoinRow(props: { joinCode: string; onJoinCode: (code: string) => void; onJoin: () => void; connecting: boolean; big?: boolean }) {
-  return (
-    <form
-      className="join-row"
-      onSubmit={(e) => {
-        e.preventDefault();
-        props.onJoin();
-      }}
-    >
-      <input
-        className="code-input"
-        placeholder="Room code"
-        maxLength={5}
-        autoCapitalize="characters"
-        autoComplete="off"
-        spellCheck={false}
-        value={props.joinCode}
-        onChange={(e) => props.onJoinCode(e.target.value.replace(/[^A-Za-z]/g, '').toUpperCase())}
-      />
-      <button className={props.big ? 'big' : 'secondary'} type="submit" disabled={props.connecting || props.joinCode.length !== 5}>
-        {props.connecting ? 'Connecting…' : 'Join'}
-      </button>
-    </form>
-  );
-}
-
 /** Solo: pick a horse and the course settings, then start. */
-export function SoloSetup(props: {
-  settings: CourseSettings;
-  onSettings: (s: CourseSettings) => void;
-  horse: HorseChoice;
-  onHorse: (h: HorseChoice) => void;
-  rider: RiderChoice;
-  onRider: (r: RiderChoice) => void;
-  /** Course number: blank for a random course. */
-  seedText: string;
-  onSeedText: (text: string) => void;
-  onStart: () => void;
-  onBack: () => void;
-}) {
+export function SoloSetup(
+  props: CharacterProps & {
+    settings: CourseSettings;
+    onSettings: (s: CourseSettings) => void;
+    /** Course number: blank for a random course. */
+    seedText: string;
+    onSeedText: (text: string) => void;
+    onStart: () => void;
+    onBack: () => void;
+  },
+) {
   return (
     <div className="overlay">
-      <h1>Solo</h1>
+      <h1>Ride solo</h1>
       <div className="lobby-body">
-        <div className="picker-column">
-          <HorsePicker horse={props.horse} onChange={props.onHorse} rider={props.rider} />
-          <RiderPicker rider={props.rider} onChange={props.onRider} />
-        </div>
-        <div className="settings-column">
-          <SettingsPanel settings={props.settings} editable onChange={props.onSettings} />
-          <label className="setting seed-setting">
+        <CharacterPicker {...props} />
+        <CoursePicker settings={props.settings} onChange={props.onSettings}>
+          <label className="setting">
             <span className="setting-name">Course number</span>
             <input
               className="seed-input"
@@ -213,19 +180,78 @@ export function SoloSetup(props: {
               onChange={(e) => props.onSeedText(e.target.value.replace(/\D/g, ''))}
             />
           </label>
-        </div>
+        </CoursePicker>
       </div>
-      <button className="big" onClick={props.onStart}>
-        Start
-      </button>
-      <button className="secondary" onClick={props.onBack}>
-        Back
-      </button>
+      <div className="menu-row go">
+        <button className="secondary" onClick={props.onBack}>
+          Back
+        </button>
+        <button className="big" onClick={props.onStart}>
+          Start
+        </button>
+      </div>
     </div>
   );
 }
 
-export function Lobby(props: {
+/** The day's leaderboard: undefined while it loads, null if the server can't be reached. */
+type Board = DailyBoard | null | undefined;
+
+/** Today's course, the same for everyone, and its leaderboard. */
+export function DailySetup(props: {
+  settings: CourseSettings;
+  board: Board;
+  /** This device's best total today (s), or null. */
+  best: number | null;
+  name: string;
+  onName: (name: string) => void;
+  onStart: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <div className="overlay">
+      <h1>Daily course</h1>
+      <p>Same course for everyone. New one every day.</p>
+      <div className="lobby-body">
+        <CourseFacts settings={props.settings} />
+        <Leaderboard board={props.board} />
+      </div>
+      {props.best !== null && (
+        <p>
+          Your best today: <strong>{formatTime(props.best)}</strong>
+        </p>
+      )}
+      <NameInput name={props.name} onName={props.onName} />
+      <div className="menu-row go">
+        <button className="secondary" onClick={props.onBack}>
+          Back
+        </button>
+        <button className="big" onClick={props.onStart}>
+          Ride
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Leaderboard({ board }: { board: Board }) {
+  return (
+    <div className="panel">
+      <h2>Leaderboard</h2>
+      {board === undefined ? (
+        <p>Loading…</p>
+      ) : board === null ? (
+        <p>Can't reach the leaderboard right now. Your best is saved and will be sent next time.</p>
+      ) : board.rows.length === 0 ? (
+        <p>Nobody has finished yet. Be the first!</p>
+      ) : (
+        <ResultTable rows={board.rows.map((r) => ({ ...r, key: r.place, left: false }))} />
+      )}
+    </div>
+  );
+}
+
+export function Lobby(props: CharacterProps & {
   /** Room code ('' until the server has answered). */
   code: string;
   players: PlayerInfo[];
@@ -234,10 +260,6 @@ export function Lobby(props: {
   phase: ServerPhase;
   settings: CourseSettings;
   onSettings: (s: CourseSettings) => void;
-  horse: HorseChoice;
-  onHorse: (h: HorseChoice) => void;
-  rider: RiderChoice;
-  onRider: (r: RiderChoice) => void;
   notice: string;
   onPlay: () => void;
   /** Online (Render) only: the vote for a new host; null when there is none. */
@@ -270,11 +292,8 @@ export function Lobby(props: {
             </li>
           ))}
         </ul>
-        <div className="picker-column">
-          <HorsePicker horse={props.horse} onChange={props.onHorse} rider={props.rider} />
-          <RiderPicker rider={props.rider} onChange={props.onRider} />
-        </div>
-        <SettingsPanel settings={props.settings} editable={isHost && props.phase === 'lobby'} onChange={props.onSettings} />
+        <CharacterPicker {...props} />
+        {isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
         {props.code && <JoinQr code={props.code} />}
       </div>
       {props.phase === 'racing' ? (
@@ -366,38 +385,57 @@ export function rankResults(rows: ResultRow[]): ResultRow[] {
     const d = rank(a) - rank(b);
     if (d !== 0) return d;
     if (a.time === null || b.time === null) return 0;
-    return a.time + a.penalty - (b.time + b.penalty);
+    return total({ time: a.time, penalty: a.penalty }) - total({ time: b.time, penalty: b.penalty });
   });
 }
 
+interface TableRow {
+  key: number;
+  /** Null until they finish. */
+  place: number | null;
+  name: string;
+  time: number | null;
+  penalty: number;
+  left: boolean;
+  you: boolean;
+}
+
+/** Riders and their times: a race's results, or the daily leaderboard. */
+function ResultTable({ rows }: { rows: TableRow[] }) {
+  return (
+    <table className="results">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Rider</th>
+          <th>Time</th>
+          <th>Pen.</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} className={r.you ? 'me' : undefined}>
+            <td>{r.place}</td>
+            <td>{r.name}</td>
+            <td>{r.time !== null ? formatTime(r.time) : r.left ? 'Left' : 'Racing…'}</td>
+            <td>{r.time !== null ? (r.penalty === 0 ? '—' : `+${r.penalty} s`) : ''}</td>
+            <td className="total">{r.time !== null ? formatTime(r.time + r.penalty) : ''}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function Results(props: { rows: ResultRow[]; myId: number | null; seed: number; onLobby: () => void }) {
-  const rows = rankResults(props.rows);
   return (
     <div className="overlay">
       <h1>Results</h1>
       <p className="course-number">Course #{props.seed}</p>
-      <table className="results">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Rider</th>
-            <th>Time</th>
-            <th>Pen.</th>
-            <th>Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={r.id} className={r.id === props.myId ? 'me' : undefined}>
-              <td>{r.time !== null ? i + 1 : ''}</td>
-              <td>{r.name}</td>
-              <td>{r.time !== null ? formatTime(r.time) : r.left ? 'Left' : 'Racing…'}</td>
-              <td>{r.time !== null ? (r.penalty === 0 ? '—' : `+${r.penalty} s`) : ''}</td>
-              <td className="total">{r.time !== null ? formatTime(r.time + r.penalty) : ''}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="panel">
+        <ResultTable rows={rankResults(props.rows).map((r, i) => ({ ...r, key: r.id, place: r.time !== null ? i + 1 : null, you: r.id === props.myId }))} />
+      </div>
       <button className="big" onClick={props.onLobby}>
         Back to lobby
       </button>
@@ -409,6 +447,8 @@ export function SoloResult(props: {
   time: number;
   penalty: number;
   seed: number;
+  /** After the daily course: its leaderboard. */
+  daily: { board: Board } | null;
   onAgain: () => void;
   onNewCourse: () => void;
   onMenu: () => void;
@@ -416,18 +456,22 @@ export function SoloResult(props: {
   return (
     <div className="overlay">
       <h1>Finished</h1>
-      <p className="result-time">{formatTime(props.time + props.penalty)}</p>
+      <p className="result-time">{formatTime(total(props))}</p>
       <p>{props.penalty === 0 ? 'Clear round!' : `${formatTime(props.time)} + ${props.penalty} s penalty`}</p>
-      <p className="course-number">Course #{props.seed}</p>
+      {props.daily ? <Leaderboard board={props.daily.board} /> : <p className="course-number">Course #{props.seed}</p>}
       <button className="big" onClick={props.onAgain}>
-        Same course again
+        {props.daily ? 'Ride it again' : 'Same course again'}
       </button>
-      <button className="secondary" onClick={props.onNewCourse}>
-        New course
-      </button>
-      <button className="secondary" onClick={props.onMenu}>
-        Menu
-      </button>
+      <div className="menu-row">
+        {!props.daily && (
+          <button className="secondary" onClick={props.onNewCourse}>
+            New course
+          </button>
+        )}
+        <button className="secondary" onClick={props.onMenu}>
+          Menu
+        </button>
+      </div>
     </div>
   );
 }

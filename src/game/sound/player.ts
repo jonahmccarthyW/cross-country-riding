@@ -9,7 +9,8 @@ const NAMES = [
   'hoof1', 'hoof2', 'hoof3', 'hoof4', 'land', 'splash1', 'splash2', 'breath1', 'breath2', 'breath3', 'snort1', 'snort2', 'crowd', 'cheer',
   'birds', 'swamp', 'wind', 'duck', 'frog', 'cow', 'sheep', 'bear', 'growl', 'howl', 'rattle', 'hiss',
 ] as const;
-export type SoundName = (typeof NAMES)[number];
+/** Rain is made here rather than loaded. */
+export type SoundName = (typeof NAMES)[number] | 'rain';
 
 interface PlayOptions {
   /** Loudness, 0..1. */
@@ -29,6 +30,22 @@ let on = soundSetting.load() === 'on';
 /** Below this nobody would hear it. */
 const SILENT = 0.004;
 
+/** Steady rain: hiss with the harshness taken off, and heavier drops here and there. */
+function rainSound(c: AudioContext): AudioBuffer {
+  const buffer = c.createBuffer(1, c.sampleRate * 5, c.sampleRate);
+  const data = buffer.getChannelData(0);
+  let low = 0;
+  let drop = 0;
+  for (let i = 0; i < data.length; i++) {
+    const noise = Math.random() * 2 - 1;
+    low += (noise - low) * 0.35;
+    if (Math.random() < 60 / c.sampleRate) drop = 0.2 + 0.5 * Math.random();
+    drop *= 0.996;
+    data[i] = low * 0.35 + noise * drop * 0.3;
+  }
+  return buffer;
+}
+
 function start(): void {
   if (ctx || !on) return;
   ctx = new AudioContext();
@@ -39,6 +56,7 @@ function start(): void {
   master.connect(limiter).connect(ctx.destination);
   out = master;
   const c = ctx;
+  buffers.set('rain', rainSound(c));
   for (const name of NAMES) {
     fetch(`/sounds/${name}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))))

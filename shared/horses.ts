@@ -31,9 +31,6 @@ export interface BreedBuild {
 export interface Breed {
   id: BreedId;
   name: string;
-  /** Height at the withers, as shown to players. */
-  height: string;
-  blurb: string;
   build: BreedBuild;
 }
 
@@ -41,50 +38,36 @@ export const BREEDS: Breed[] = [
   {
     id: 'tbx',
     name: 'Thoroughbred Cross',
-    height: '16.2 hh',
-    blurb: 'Fast and athletic. Built for jump racing and cross country.',
     build: { scale: 1, legLength: 1.06, bodyLength: 1.04, girth: 0.92, neckLength: 1.08, neckThick: 0.9, headSize: 1, refined: 0.15, tailLift: 0, bone: 0.9 },
   },
   {
     id: 'ish',
     name: 'Irish Sport Horse',
-    height: '16.3 hh',
-    blurb: 'Bold jumper with plenty of endurance across country.',
     build: { scale: 1.04, legLength: 1, bodyLength: 1, girth: 1.08, neckLength: 1, neckThick: 1.1, headSize: 1.05, refined: 0, tailLift: 0, bone: 1.12 },
   },
   {
     id: 'warmblood',
     name: 'Light Warmblood',
-    height: '17.0 hh',
-    blurb: 'Trakehner, Selle Français, Hanoverian or Danish. Big jump, balanced and strong.',
     build: { scale: 1.09, legLength: 1.02, bodyLength: 0.98, girth: 1.12, neckLength: 1.04, neckThick: 1.15, headSize: 1.08, refined: 0, tailLift: 0.05, bone: 1.15 },
   },
   {
     id: 'angloarab',
     name: 'Anglo-Arabian',
-    height: '15.3 hh',
-    blurb: 'Light and nimble, with endless endurance.',
     build: { scale: 0.92, legLength: 1, bodyLength: 0.94, girth: 0.9, neckLength: 0.96, neckThick: 0.88, headSize: 0.86, refined: 1, tailLift: 0.45, bone: 0.85 },
   },
   {
     id: 'connemara',
     name: 'Connemara Cross',
-    height: '15.0 hh',
-    blurb: 'Hardy, sure-footed and a natural jumper.',
     build: { scale: 0.88, legLength: 0.95, bodyLength: 0.95, girth: 1.05, neckLength: 0.92, neckThick: 1.05, headSize: 0.92, refined: 0.3, tailLift: 0.1, bone: 1.05 },
   },
   {
     id: 'welshd',
     name: 'Welsh Section D',
-    height: '14.3 hh',
-    blurb: 'Welsh Cob. Powerful and tireless, with a high-set tail.',
     build: { scale: 0.85, legLength: 0.9, bodyLength: 0.96, girth: 1.15, neckLength: 0.9, neckThick: 1.2, headSize: 0.92, refined: 0.4, tailLift: 0.3, bone: 1.15 },
   },
   {
     id: 'welshmtn',
     name: 'Welsh Mountain Pony',
-    height: '12.0 hh',
-    blurb: 'Small, quick on its feet and very hardy. Turns on a sixpence.',
     build: { scale: 0.72, legLength: 0.88, bodyLength: 0.92, girth: 1.1, neckLength: 0.85, neckThick: 1.1, headSize: 0.9, refined: 0.9, tailLift: 0.35, bone: 1 },
   },
 ];
@@ -109,7 +92,17 @@ export const COATS: Coat[] = [
   { id: 'pink', name: 'Pink', body: '#e88bb4', points: '#f7d3e4', legs: '#d9779f' },
 ];
 
-export const DEFAULT_HORSE: HorseChoice = { breed: 'tbx', coat: 'bay' };
+/** The horses players choose from: one of each breed. They only look different: every horse rides the same. */
+export const HORSE_PRESETS: HorseChoice[] = [
+  { breed: 'tbx', coat: 'bay' },
+  { breed: 'ish', coat: 'darkbay' },
+  { breed: 'warmblood', coat: 'black' },
+  { breed: 'angloarab', coat: 'chestnut' },
+  { breed: 'connemara', coat: 'grey' },
+  { breed: 'welshd', coat: 'palomino' },
+  { breed: 'welshmtn', coat: 'pink' },
+];
+export const DEFAULT_HORSE = HORSE_PRESETS[0];
 
 export function breedOf(id: BreedId): Breed {
   return BREEDS.find((b) => b.id === id) ?? BREEDS[0];

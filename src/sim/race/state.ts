@@ -69,6 +69,9 @@ export interface Circle {
   lineX: number;
 }
 
+/** How well the last jump at a fence was timed. */
+export type JumpTiming = 'perfect' | 'good' | 'early' | 'late';
+
 /** Riding your own horse, on foot, or riding double behind another player. */
 export type RiderMode = 'ride' | 'foot' | 'double';
 
@@ -116,6 +119,13 @@ export interface RaceState {
   inWater: boolean;
   inDitch: boolean;
   jumpBuffer: number;
+  /** Timing of the last jump at a fence, and when it took off. */
+  jumpTiming: JumpTiming | null;
+  lastJumpTime: number;
+  /** In the air after a jump at a fence: how it will land, if nothing is hit first. */
+  landing: 'smooth' | 'rough' | null;
+  /** Seconds of extra speed left after a perfect jump. */
+  boost: number;
   /** Per obstacle: bitmask of parts already hit. */
   hits: number[];
   /** Per obstacle (xc): ran past outside the flags. */
@@ -211,6 +221,10 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     inWater: false,
     inDitch: false,
     jumpBuffer: 0,
+    jumpTiming: null,
+    lastJumpTime: -Infinity,
+    landing: null,
+    boost: 0,
     hits: course.obstacles.map(() => 0),
     missed: course.obstacles.map(() => false),
     lastHitTime: -Infinity,

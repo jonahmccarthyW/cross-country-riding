@@ -50,7 +50,7 @@ export function Obstacles({ course, quality }: { course: Course; quality: Qualit
     <group>
       {ropes && (
         <mesh geometry={ropes}>
-          <meshBasicMaterial color="#f4f4f0" side={THREE.DoubleSide} />
+          <meshLambertMaterial color="#f4f4f0" side={THREE.DoubleSide} />
         </mesh>
       )}
       {course.obstacles.map((o, i) => {

@@ -5,7 +5,8 @@ import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Course } from '../sim/course';
 import { standSpot } from '../sim/props';
-import { BIOME_LOOKS, type BiomeLook } from './content/biomes';
+import type { BiomeLook } from './content/biomes';
+import { courseLook } from './content/skies';
 import { box, build, cyl, type Part } from './lowpoly';
 import type { QualitySettings } from './quality';
 import { layout, type Landmark, type Layout, type Spot } from './scenery/layout';
@@ -123,7 +124,7 @@ function ModelScenery({ items, look, quality }: { items: Layout; look: BiomeLook
 }
 
 export function Scenery({ course, quality }: { course: Course; quality: QualitySettings }) {
-  const look = BIOME_LOOKS[course.biome];
+  const look = courseLook(course);
   const items = useMemo(() => layout(course, quality, look), [course, quality, look]);
   const poles = useMemo(() => items.flags.map(({ color: _, ...spot }) => spot), [items]);
   const stand = standSpot(course);

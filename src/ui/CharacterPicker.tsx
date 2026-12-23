@@ -1,9 +1,8 @@
-// Lobby horse picker: breed (looks only, every horse rides the same), coat colour and a turning 3D
-// preview of the horse with your rider on it.
+// Pick your horse and rider: a turning 3D preview, and arrows to flick through ready-made ones.
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { BREEDS, breedOf, COATS, type HorseChoice } from '../../shared/horses';
-import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
+import { breedOf, coatOf, HORSE_PRESETS, type HorseChoice } from '../../shared/horses';
+import { RIDER_COLOURS, RIDER_PRESETS, sameRider, type RiderChoice } from '../../shared/riders';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from '../game/Horse';
 import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from '../game/Rider';
 
@@ -45,37 +44,36 @@ function HorsePreview({ horse, rider }: { horse: HorseChoice; rider: RiderChoice
   );
 }
 
-export function HorsePicker({ horse, onChange, rider }: { horse: HorseChoice; onChange: (h: HorseChoice) => void; rider: RiderChoice }) {
-  const breed = breedOf(horse.breed);
+/** ‹ name ›: flick through a list, round and round. */
+function Stepper({ label, name, index, count, onPick }: { label: string; name: string; index: number; count: number; onPick: (index: number) => void }) {
   return (
-    <div className="horse-picker">
+    <div className="stepper">
+      <button onClick={() => onPick((index + count - 1) % count)} aria-label={`Previous ${label}`}>
+        ‹
+      </button>
+      <span className="stepper-name">{name}</span>
+      <button onClick={() => onPick((index + 1) % count)} aria-label={`Next ${label}`}>
+        ›
+      </button>
+    </div>
+  );
+}
+
+export interface CharacterProps {
+  horse: HorseChoice;
+  onHorse: (h: HorseChoice) => void;
+  rider: RiderChoice;
+  onRider: (r: RiderChoice) => void;
+}
+
+export function CharacterPicker({ horse, onHorse, rider, onRider }: CharacterProps) {
+  const h = Math.max(0, HORSE_PRESETS.findIndex((p) => p.breed === horse.breed));
+  const r = Math.max(0, RIDER_PRESETS.findIndex((p) => sameRider(p.rider, rider)));
+  return (
+    <div className="panel character">
       <HorsePreview horse={horse} rider={rider} />
-      <div className="breed-grid">
-        {BREEDS.map((b) => (
-          <button
-            key={b.id}
-            className={b.id === horse.breed ? 'active' : undefined}
-            onClick={() => onChange({ ...horse, breed: b.id })}
-          >
-            <span className="breed-name">{b.name}</span>
-            <span className="breed-height">{b.height}</span>
-          </button>
-        ))}
-      </div>
-      <p className="breed-blurb">{breed.blurb}</p>
-      <div className="coats">
-        {COATS.map((c) => (
-          <button
-            key={c.id}
-            className={c.id === horse.coat ? 'coat active' : 'coat'}
-            style={{ background: `linear-gradient(135deg, ${c.body} 60%, ${c.points} 60%)` }}
-            onClick={() => onChange({ ...horse, coat: c.id })}
-            aria-label={c.name}
-            title={c.name}
-          />
-        ))}
-      </div>
-      <span className="coat-name">{COATS.find((c) => c.id === horse.coat)?.name}</span>
+      <Stepper label="horse" name={`${coatOf(horse.coat).name} ${breedOf(horse.breed).name}`} index={h} count={HORSE_PRESETS.length} onPick={(i) => onHorse(HORSE_PRESETS[i])} />
+      <Stepper label="rider" name={`${RIDER_PRESETS[r].name} rider`} index={r} count={RIDER_PRESETS.length} onPick={(i) => onRider(RIDER_PRESETS[i].rider)} />
     </div>
   );
 }

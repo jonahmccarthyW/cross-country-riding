@@ -2,6 +2,7 @@
 // near the finish, the place you're in, and the animals (louder nearer, and from the side they're on).
 import type { BiomeId } from '../../../shared/settings';
 import type { Animal } from '../../sim/content/animals';
+import type { Course } from '../../sim/course';
 import { SPEED, STAMINA_MAX, type RaceState } from '../../sim/race';
 import { hoofFalls, type HorseRig } from '../Horse';
 import { loop, play, type SoundName } from './player';
@@ -15,7 +16,15 @@ const PLACES: Record<BiomeId, { ambience: SoundName; gain: number; hoof: number;
   snow: { ambience: 'wind', gain: 0.6, hoof: 0.55, pitch: 0.75 },
   desert: { ambience: 'wind', gain: 0.35, hoof: 0.65, pitch: 0.8 },
 };
-const AMBIENCES = [...new Set(Object.values(PLACES).map((p) => p.ambience))];
+const AMBIENCES: SoundName[] = [...new Set(Object.values(PLACES).map((p) => p.ambience)), 'rain'];
+
+/** How loud one of the AMBIENCES is on this course: birds go quiet at night (crickets and frogs take over) and in the rain. */
+function ambienceGain(sound: SoundName, course: Course): number {
+  const place = PLACES[course.biome];
+  if (sound === 'rain') return course.sky === 'rain' ? 0.5 : 0;
+  const now = course.sky === 'night' && place.ambience === 'birds' ? 'swamp' : place.ambience;
+  return now !== sound ? 0 : course.sky === 'rain' && now === 'birds' ? place.gain * 0.3 : place.gain;
+}
 
 /** Calls animals make now and then while they're calm: how often (s), and how loud. */
 const CHATTER: Record<string, { sound: SoundName; every: number; gain: number }> = {
@@ -76,7 +85,7 @@ export class RaceSounds {
     }
     const place = PLACES[race.course.biome];
     const rush = running ? Math.max(0, race.speed - SPEED.trot) / (SPEED.gallop - SPEED.trot) : 0;
-    for (const a of AMBIENCES) loop(a, (running && a === place.ambience ? place.gain : 0) + (a === 'wind' ? rush * 0.35 : 0));
+    for (const a of AMBIENCES) loop(a, (running ? ambienceGain(a, race.course) : 0) + (a === 'wind' ? rush * 0.35 : 0));
     const toGo = Math.abs(race.course.length - race.z);
     if (race.finished) {
       if (this.over === 0) play('cheer', { gain: 0.9 });

@@ -22,6 +22,17 @@ export interface SceneryModel {
   /** From a distance; the same parts if the model is light enough. */
   far: ModelPart[];
   height: number;
+  /** Between these distances (m, along the course) the near version fades into the far one. Null: there's only one. */
+  swap: [number, number] | null;
+}
+
+/** Where the swap happens: far enough off that you don't notice, nearer for things too small to see from there. */
+const swapAt = (height: number): [number, number] => (height > 2 ? [85, 120] : [42, 58]);
+
+/** 1 while the near models are in use; 0 when the far ones stand in for them everywhere (low graphics). */
+const detailOn = { value: 1 };
+export function setDetail(on: boolean): void {
+  detailOn.value = on ? 1 : 0;
 }
 
 export type Models = (name: string) => SceneryModel;
@@ -40,31 +51,44 @@ interface MaterialOptions {
   sway?: number;
   /** Snow lies on whatever faces up. */
   snow?: boolean;
+  /** One of two versions that fade into each other between these distances, speckle by speckle. */
+  fade?: { near: boolean; swap: [number, number] };
 }
 
-/** The one material all scenery uses, with wind and snow added where asked for. */
+/** The one material all scenery uses, with wind, snow and fading added where asked for. */
 export function sceneryMaterial(o: MaterialOptions = {}): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ map: o.map ?? null, vertexColors: true, side: o.leaf ? THREE.DoubleSide : THREE.FrontSide, alphaTest: o.leaf && o.map ? 0.4 : 0 });
   const sway = o.sway ?? (o.leaf ? 0.012 : 0);
-  if (!sway && !o.snow) return m;
+  if (!sway && !o.snow && !o.fade) return m;
   m.onBeforeCompile = (s) => {
     s.uniforms.uWind = wind;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;\nvarying float vUp;').replace(
+    s.uniforms.uDetail = detailOn;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;\nuniform float uDetail;\nvarying float vUp;\nvarying float vFar;').replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       vUp = normalize(normal).y;
+      vFar = 0.0;
       #ifdef USE_INSTANCING
         float gust = uWind * 1.4 + instanceMatrix[3].x * 0.25 + instanceMatrix[3].z * 0.18;
         transformed.x += (sin(gust) + 0.4 * sin(gust * 2.7 + position.y)) * ${sway.toFixed(4)} * position.y;
+        ${o.fade ? `vFar = mix(1.0, smoothstep(${o.fade.swap[0].toFixed(1)}, ${o.fade.swap[1].toFixed(1)}, abs(instanceMatrix[3].z - cameraPosition.z)), uDetail);` : ''}
       #endif`,
     );
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;\nvarying float vFar;');
+    if (o.fade) {
+      // Both versions use the same speckles, so where one has a hole the other fills it.
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        float speckle = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (speckle ${o.fade.near ? '<' : '>='} vFar) discard;`,
+      );
+    }
     if (o.snow) {
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vUp;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 1.0), smoothstep(0.05, 0.6, vUp) * 0.9);');
+      s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 1.0), smoothstep(0.05, 0.6, vUp) * 0.9);');
     }
   };
-  m.customProgramCacheKey = () => `scenery:${sway}:${!!o.snow}`;
+  m.customProgramCacheKey = () => `scenery:${sway}:${!!o.snow}:${o.fade ? `${o.fade.near}:${o.fade.swap}` : ''}`;
   return m;
 }
 
@@ -122,7 +146,7 @@ const reeds = () =>
 function codeModel(geometry: THREE.BufferGeometry, material: THREE.Material): SceneryModel {
   geometry.computeBoundingBox();
   const parts: ModelPart[] = [{ geometry, material, role: '' }];
-  return { near: parts, far: parts, height: geometry.boundingBox!.max.y };
+  return { near: parts, far: parts, height: geometry.boundingBox!.max.y, swap: null };
 }
 
 function createModels(gltf: GLTF, snow: boolean): Models {
@@ -130,18 +154,20 @@ function createModels(gltf: GLTF, snow: boolean): Models {
   root.updateMatrixWorld(true);
   const materials = new Map<string, THREE.Material>();
   const models = new Map<string, SceneryModel>();
-  const parts = (name: string): ModelPart[] => {
-    const node = root.children.find((c) => c.name === name);
+  const nodeOf = (name: string) => root.children.find((c) => c.name === name);
+  const parts = (name: string, fade?: MaterialOptions['fade']): ModelPart[] => {
+    const node = nodeOf(name);
     const out: ModelPart[] = [];
     node?.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const from = o.material as THREE.MeshStandardMaterial;
       const role = from.name.split(':')[1] ?? '';
-      let material = materials.get(from.name);
+      const key = `${from.name}|${fade ? `${fade.near}:${fade.swap}` : ''}`;
+      let material = materials.get(key);
       if (!material) {
         const people = role === 'shirt' || role === 'skin';
-        material = sceneryMaterial({ map: from.map, leaf: from.name.startsWith('leaf'), snow: snow && !people });
-        materials.set(from.name, material);
+        material = sceneryMaterial({ map: from.map, leaf: from.name.startsWith('leaf'), snow: snow && !people, fade });
+        materials.set(key, material);
       }
       out.push({ geometry: unpack(o, node), material, role: ROLES.has(role) ? (role as Role) : '' });
     });
@@ -155,10 +181,12 @@ function createModels(gltf: GLTF, snow: boolean): Models {
       const [, base, tip] = name.split(':');
       m = codeModel(tuft(base, tip), sceneryMaterial({ leaf: true, sway: 0.12 }));
     } else {
-      const near = parts(name);
-      if (near.length === 0) throw new Error(`No scenery model "${name}"`);
-      const far = parts(`${name}_far`);
-      m = { near, far: far.length ? far : near, height: Math.max(...near.map((p) => p.geometry.boundingBox!.max.y)) };
+      const node = nodeOf(name);
+      if (!node) throw new Error(`No scenery model "${name}"`);
+      const height = new THREE.Box3().setFromObject(node).max.y;
+      const swap = nodeOf(`${name}_far`) ? swapAt(height) : null;
+      const near = parts(name, swap ? { near: true, swap } : undefined);
+      m = { near, far: swap ? parts(`${name}_far`, { near: false, swap }) : near, height, swap };
     }
     models.set(name, m);
     return m;
