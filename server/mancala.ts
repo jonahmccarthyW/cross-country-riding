@@ -104,6 +104,12 @@ export function createMancala(lobby: Lobby): (ws: WebSocket, link: Link) => void
       lobby.send(ws, { t: 'seat', code: room.code, you: p, token: seat.token });
       tell(room);
     };
+    /** A new game in the same room, started by the other player this time. */
+    const nextGame = (room: Room) => {
+      for (const s of room.seats) if (s) s.rematch = false;
+      room.first = other(room.first);
+      room.game = newGame(room.first);
+    };
     const newSeat = (): Seat => ({ token: randomUUID(), ws: null, timer: null, rematch: false });
 
     /** Out of the seat. Unless they chose to leave, it's kept a while in case they come back. */
@@ -150,10 +156,7 @@ export function createMancala(lobby: Lobby): (ws: WebSocket, link: Link) => void
           const free = ([0, 1] as const).find((p) => !room.seats[p]);
           if (free === undefined) return link.refuse('That game already has two players.');
           // Carries on a game left half way: it's most likely the same player, back too late for their seat.
-          if (room.game.over) {
-            room.first = other(room.first);
-            room.game = newGame(room.first);
-          }
+          if (room.game.over) nextGame(room);
           room.met = true;
           sit(room, free, newSeat());
         }
@@ -173,11 +176,7 @@ export function createMancala(lobby: Lobby): (ws: WebSocket, link: Link) => void
         if (!room.game.over || seat.rematch) return;
         seat.rematch = true;
         room.activeAt = performance.now();
-        if (room.seats.every((s) => s?.ws && s.rematch)) {
-          for (const s of room.seats) s!.rematch = false;
-          room.first = other(room.first);
-          room.game = newGame(room.first);
-        }
+        if (room.seats.every((s) => s?.ws && s.rematch)) nextGame(room);
         tell(room);
       } else if (msg.t === 'leave') {
         stand(true);
