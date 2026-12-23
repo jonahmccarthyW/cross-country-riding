@@ -95,16 +95,27 @@
 }
 
 /* ---------- Brown: tiny dark wooden cylinders, lying every which way ---------- */
-.bead.brown::before {
-  --c: #3d1f10;
+.bead.brown::before,
+.bead.brown::after {
   content: '';
-  inset: 19% -4%;
-  border-radius: 13% / 50%;
+  inset: 17% -5%;
   rotate: var(--tilt);
-  /* The end with its hole, then the shine along the side */
+}
+
+/* The side: shine near the top, darkest low down, and a little light bounced up from the pit */
+.bead.brown::before {
+  border-radius: 16% / 50%;
+  background: linear-gradient(#4a2715, #8a5636 14%, #d9a679 23%, #7d4a2c 34%, #3d1f10 54%, #160904 84%, #3a2114);
+}
+
+/* The near end, as wide as the side's rounded corners, with the hole through it */
+.bead.brown::after {
+  left: 69.8%;
+  transform-origin: -56% 50%;
+  border-radius: 50%;
   background:
-    radial-gradient(ellipse 12% 49% at 88% 50%, #0d0502 0 36%, #7a4a2c 44% 88%, transparent 100%),
-    linear-gradient(color-mix(in srgb, var(--c) 80%, #d99a63), #a87650 20%, var(--c) 46%, color-mix(in srgb, var(--c) 45%, #000));
+    radial-gradient(ellipse 50% 50%, #050201 0 34%, #2a140a 44%, transparent 50%),
+    linear-gradient(115deg, #9c6a48, #6a3d24 45%, #40220f);
 }
 
 /* ---------- In a row, and choosing a look ---------- */
