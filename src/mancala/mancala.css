@@ -69,6 +69,20 @@
   background-color: var(--p1);
 }
 
+.round:disabled {
+  opacity: 0.4;
+}
+
+.bulb {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: #ffeccb;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .title {
   color: var(--gold);
   font-size: 18px;
@@ -171,6 +185,14 @@
   --ring: var(--landing);
   z-index: 2;
   animation: landing 0.8s ease-in-out infinite alternate;
+}
+
+/* The hint's best move */
+.spot.hint {
+  --ring: var(--gold);
+  z-index: 2;
+  outline: calc(var(--u) * 0.06) solid var(--gold);
+  outline-offset: calc(var(--u) * 0.03);
 }
 
 @keyframes landing {

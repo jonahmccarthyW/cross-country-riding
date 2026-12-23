@@ -1,15 +1,23 @@
 // The board. Touching a pit shows where its last stone lands, sliding to another shows that one, and
 // letting go plays it (or nothing, away from the pits). With a mouse, pointing shows it and a click plays.
-import { useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { isPitOf, storeOf, traceMove, winner, type Game, type Move, type Player } from '../../shared/mancala';
 import { Bead, BeadRow, LOOK_NAMES, LOOKS, savedLook, savedWood, WOODS, type Look, type Wood } from './Bead';
 import { Hand } from './Hand';
 import { HAND } from './piles';
+import { bestMove, type Best, type Level } from './solver';
 import { usePlayback } from './usePlayback';
 
 /** Stones it takes to be sure of winning: more than half of the 48. */
 const TO_WIN = 25;
 const TOUCH = matchMedia('(hover: none)').matches;
+/** How long a hint, and the computer, think. */
+const HINT_MS = 700;
+const COMPUTER_MS = 1200;
+/** Perfect thinks longer, so it's certain sooner. */
+const PERFECT_MS = 3000;
+/** While you think, Perfect thinks too, in bursts this long (your move waits for the burst to end). */
+const PONDER_MS = 250;
 
 /** Where the k-th bead lies, from the middle of its pit or store (−1..1). It stays put as more arrive. */
 function lie(k: number, spot: number, store: boolean): CSSProperties {
@@ -39,6 +47,11 @@ export function Board(props: {
   alert?: string;
   /** Online: a move has been sent, and the server hasn't answered yet. */
   busy?: boolean;
+  /** Offer hints (not online). */
+  hints?: boolean;
+  /** The player the computer plays, if it does, and how well. */
+  computer?: Player;
+  level?: Level;
 }) {
   const { game, names, me } = props;
   const { shown, board, hand, speedUp } = usePlayback(game);
@@ -58,6 +71,42 @@ export function Board(props: {
   const playing = shown.game !== game; // marbles still moving
   const canPlay = !playing && !game.over && !props.alert && !props.busy && (me === null || me === game.turn);
   const move = canPlay && picked !== null ? traceMove(game, picked) : null;
+
+  // A hint is for one position: it goes once a move is played.
+  const [hint, setHint] = useState<{ game: Game; best: Best | null } | null>(null);
+  const shownHint = hint?.game === game ? hint : null;
+  const askHint = () => {
+    setHint({ game, best: null });
+    void bestMove(game, HINT_MS).then((best) => setHint((h) => (h?.game === game ? { game, best } : h)));
+  };
+  const ringed = canPlay ? shownHint?.best?.pit : undefined;
+
+  // The computer's turn: think, then play once the last move has played out.
+  const computerTurn = props.computer === game.turn && !game.over && !playing;
+  useEffect(() => {
+    if (!computerTurn) return;
+    let on = true;
+    const thinking = Promise.all([bestMove(game, (props.level ?? 'perfect') === 'perfect' ? PERFECT_MS : COMPUTER_MS, props.level), new Promise((r) => setTimeout(r, 500))]);
+    void thinking.then(([best]) => {
+      const chosen = on && traceMove(game, best.pit);
+      if (chosen) props.onPlay(chosen, best.pit);
+    });
+    return () => {
+      on = false;
+    };
+  }, [computerTurn, game]);
+
+  // Perfect also thinks on your turn: what it works out is kept for its own turn.
+  const pondering = props.computer !== undefined && (props.level ?? 'perfect') === 'perfect' && game.turn !== props.computer && !game.over;
+  useEffect(() => {
+    if (!pondering) return;
+    let on = true;
+    const think = () => void bestMove(game, PONDER_MS).then((best) => on && !best.perfect && think());
+    think();
+    return () => {
+      on = false;
+    };
+  }, [pondering, game]);
 
   const usable = (i: number) => canPlay && isPitOf(game.turn, i) && game.board[i] > 0;
   const play = (pit: number) => {
@@ -82,6 +131,13 @@ export function Board(props: {
   const won = winner(game.board);
   const result = won === null ? "It's a tie!" : me === null ? `${names[won]} wins!` : me === won ? 'You win!' : 'They win';
   const turn = me === null ? `${names[mover]}'s turn` : me === mover ? 'Your turn' : 'Their turn';
+  /** Who wins if both play their best from here, by how much. */
+  const forecast = (best: Best) => {
+    const w = best.margin === 0 ? null : best.margin > 0 ? game.turn : game.turn === 0 ? 1 : 0;
+    const by = Math.abs(best.margin);
+    if (w === null) return 'Best play: a tie';
+    return w === me ? `Best play: you win by ${by}` : `Best play: ${names[w]} wins by ${by}`;
+  };
 
   const beads = (i: number, store: boolean) => shown.piles[i].map((id, k) => <Bead key={id} id={id} look={look} style={lie(k, i, store)} />);
 
@@ -91,7 +147,7 @@ export function Board(props: {
     const n = shown.piles[i].length;
     // Online, your own side is always in the same place: the left, or the bottom.
     const place = me === 1 ? (i + 7) % 14 : i;
-    const classes = ['spot', `p${owner}`, store && 'store', shown.drop === i && 'drop', shown.act !== null && shown.hand === i && shown.act, move?.end === i && 'end', move && picked === i && 'picked', !playing && !move && game.last?.end === i && 'last'];
+    const classes = ['spot', `p${owner}`, store && 'store', shown.drop === i && 'drop', shown.act !== null && shown.hand === i && shown.act, move?.end === i && 'end', move && picked === i && 'picked', ringed === i && 'hint', !playing && !move && game.last?.end === i && 'last'];
     if (usable(i)) classes.push('usable');
     const label = `${names[owner]}: ${store ? 'store' : `pit ${owner === 0 ? i + 1 : i - 6}`}, ${n} stones`;
     const inside = (
@@ -138,9 +194,18 @@ export function Board(props: {
         </button>
         <div className={`turn p${mover}`} aria-live="polite">
           {props.alert ?? (move ? outcome(move) : over ? result : turn)}
-          {move && <small>{TOUCH ? 'Let go to play' : 'Click to play'}</small>}
+          {move ? <small>{TOUCH ? 'Let go to play' : 'Click to play'}</small> : canPlay && shownHint && <small>{shownHint.best ? forecast(shownHint.best) : 'Thinking…'}</small>}
         </div>
         <span className="title">Mancala</span>
+        {props.hints && (
+          <button className="round" onClick={askHint} disabled={!canPlay || !!shownHint} aria-label="Hint: the best move">
+            <svg className="bulb" viewBox="0 0 24 24">
+              <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+              <path d="M9 18h6" />
+              <path d="M10 22h4" />
+            </svg>
+          </button>
+        )}
         <button className="round" onClick={() => setChoosing(true)} aria-label="Change the beads and board">
           <BeadRow look={look} count={1} />
         </button>
