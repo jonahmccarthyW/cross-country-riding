@@ -3,8 +3,9 @@ import type { CSSProperties } from 'react';
 import { stored } from '../stored';
 import './beads.css';
 
-export const LOOKS = ['glass', 'brown', 'gems'] as const;
+export const LOOKS = ['glass', 'brown', 'gems', 'two-gems'] as const;
 export type Look = (typeof LOOKS)[number];
+export const LOOK_NAMES: Record<Look, string> = { glass: 'Glass', brown: 'Brown', gems: 'Gems', 'two-gems': 'Red & blue gems' };
 export const savedLook = stored<Look>('mancala.beads', LOOKS);
 
 /** The board's wood. */
@@ -16,7 +17,7 @@ const COLOURS = ['red', 'blue', 'green', 'gold', 'violet', 'teal'];
 
 /** `id` sets its colour. */
 export function Bead({ id, look, style }: { id: number; look: Look; style?: CSSProperties }) {
-  return <i data-marble={id} className={`bead ${look} ${COLOURS[id % COLOURS.length]}`} style={style} />;
+  return <i data-marble={id} className={`bead ${look === 'two-gems' ? 'gems two' : look} ${COLOURS[id % COLOURS.length]}`} style={style} />;
 }
 
 /** A few beads side by side. */

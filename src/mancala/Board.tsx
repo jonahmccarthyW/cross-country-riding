@@ -2,7 +2,7 @@
 // letting go plays it (or nothing, away from the pits). With a mouse, pointing shows it and a click plays.
 import { useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { isPitOf, storeOf, traceMove, winner, type Game, type Move, type Player } from '../../shared/mancala';
-import { Bead, BeadRow, LOOKS, savedLook, savedWood, WOODS, type Look, type Wood } from './Bead';
+import { Bead, BeadRow, LOOK_NAMES, LOOKS, savedLook, savedWood, WOODS, type Look, type Wood } from './Bead';
 import { Hand } from './Hand';
 import { HAND } from './piles';
 import { usePlayback } from './usePlayback';
@@ -162,7 +162,7 @@ export function Board(props: {
               {LOOKS.map((l) => (
                 <button key={l} aria-pressed={l === look} onClick={() => chooseLook(l)}>
                   <BeadRow look={l} count={3} />
-                  {l}
+                  {LOOK_NAMES[l]}
                 </button>
               ))}
             </div>

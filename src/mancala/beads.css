@@ -83,12 +83,12 @@
   background: linear-gradient(135deg, #fff, var(--light) 32%, var(--c) 34% 70%, color-mix(in srgb, var(--c) 70%, #fff));
 }
 
-/* Only two colours of gem */
-.bead.gems:is(.red, .green, .violet) {
+/* Gems in only two colours */
+.bead.two:is(.red, .green, .violet) {
   --c: #f0264f;
 }
 
-.bead.gems:is(.blue, .gold, .teal) {
+.bead.two:is(.blue, .gold, .teal) {
   --c: #2b6fff;
 }
 
@@ -130,7 +130,7 @@ h1 .bead-row {
 
 .looks {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
 
@@ -252,6 +252,12 @@ h1 .bead-row {
   }
   to {
     translate: 4px 0;
+  }
+}
+
+@media (orientation: landscape) {
+  .looks:not(.woods) {
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 
