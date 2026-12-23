@@ -94,10 +94,10 @@
 
 /* ---------- Brown: plain polished wood ---------- */
 .bead.brown {
-  --c: #a05a2c;
+  --c: #3d1f10;
   background:
-    radial-gradient(ellipse 26% 17% at 34% 24%, rgba(255, 240, 220, 0.9) 25%, transparent),
-    radial-gradient(circle at 40% 36%, color-mix(in srgb, var(--c) 72%, #ffd9a8), var(--c) 50%, color-mix(in srgb, var(--c) 45%, #000));
+    radial-gradient(ellipse 26% 17% at 34% 24%, rgba(255, 236, 214, 0.75) 20%, transparent),
+    radial-gradient(circle at 40% 36%, color-mix(in srgb, var(--c) 78%, #d99a63), var(--c) 50%, color-mix(in srgb, var(--c) 45%, #000));
 }
 
 /* ---------- In a row, and choosing a look ---------- */
