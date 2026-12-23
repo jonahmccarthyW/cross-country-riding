@@ -59,12 +59,14 @@
   filter: blur(calc(var(--size) * 0.035));
 }
 
-/* ---------- Gems: eight cut faces round a flat top ---------- */
-.bead.gems {
+/* Not round, so the shadow has to follow the shape */
+.bead.gems,
+.bead.brown {
   box-shadow: none;
   filter: drop-shadow(calc(var(--size) * 0.05) calc(var(--size) * 0.1) calc(var(--size) * 0.07) rgba(0, 0, 0, 0.65));
 }
 
+/* ---------- Gems: eight cut faces round a flat top ---------- */
 .bead.gems::before,
 .bead.gems::after {
   --light: color-mix(in srgb, var(--c) 45%, #fff);
@@ -92,12 +94,17 @@
   --c: #2b6fff;
 }
 
-/* ---------- Brown: plain polished wood ---------- */
-.bead.brown {
+/* ---------- Brown: tiny dark wooden cylinders, lying every which way ---------- */
+.bead.brown::before {
   --c: #3d1f10;
+  content: '';
+  inset: 19% -4%;
+  border-radius: 13% / 50%;
+  rotate: var(--tilt);
+  /* The end with its hole, then the shine along the side */
   background:
-    radial-gradient(ellipse 26% 17% at 34% 24%, rgba(255, 236, 214, 0.75) 20%, transparent),
-    radial-gradient(circle at 40% 36%, color-mix(in srgb, var(--c) 78%, #d99a63), var(--c) 50%, color-mix(in srgb, var(--c) 45%, #000));
+    radial-gradient(ellipse 12% 49% at 88% 50%, #0d0502 0 36%, #7a4a2c 44% 88%, transparent 100%),
+    linear-gradient(color-mix(in srgb, var(--c) 80%, #d99a63), #a87650 20%, var(--c) 46%, color-mix(in srgb, var(--c) 45%, #000));
 }
 
 /* ---------- In a row, and choosing a look ---------- */

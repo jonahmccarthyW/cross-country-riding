@@ -15,9 +15,9 @@ export const savedWood = stored<Wood>('mancala.wood', WOODS);
 
 const COLOURS = ['red', 'blue', 'green', 'gold', 'violet', 'teal'];
 
-/** `id` sets its colour. */
+/** `id` sets its colour, and which way it lies if it isn't round. */
 export function Bead({ id, look, style }: { id: number; look: Look; style?: CSSProperties }) {
-  return <i data-marble={id} className={`bead ${look === 'two-gems' ? 'gems two' : look} ${COLOURS[id % COLOURS.length]}`} style={style} />;
+  return <i data-marble={id} className={`bead ${look === 'two-gems' ? 'gems two' : look} ${COLOURS[id % COLOURS.length]}`} style={{ ...style, '--tilt': `${(id * 67) % 180}deg` } as CSSProperties} />;
 }
 
 /** A few beads side by side. */
