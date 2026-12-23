@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 import { stored } from '../stored';
 import './beads.css';
 
-export const LOOKS = ['glass', 'gems', 'pearls', 'candy', 'metal', 'fruit'] as const;
+export const LOOKS = ['glass', 'brown', 'gems'] as const;
 export type Look = (typeof LOOKS)[number];
 export const savedLook = stored<Look>('mancala.beads', LOOKS);
 
