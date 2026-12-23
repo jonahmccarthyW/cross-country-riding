@@ -102,20 +102,18 @@
   rotate: var(--tilt);
 }
 
-/* The side: shine near the top, darkest low down, and a little light bounced up from the pit */
+/* The side: all one very dark brown, with just enough shine and shade to look round */
 .bead.brown::before {
   border-radius: 16% / 50%;
-  background: linear-gradient(#4a2715, #8a5636 14%, #d9a679 23%, #7d4a2c 34%, #3d1f10 54%, #160904 84%, #3a2114);
+  background: linear-gradient(#2b150b, #3a1e11 14%, #54301e 23%, #371c10 36%, #2b150b 56%, #180a05 86%, #221009);
 }
 
-/* The near end, as wide as the side's rounded corners, with the hole through it */
+/* The near end, as wide as the side's rounded corners */
 .bead.brown::after {
   left: 69.8%;
   transform-origin: -56% 50%;
   border-radius: 50%;
-  background:
-    radial-gradient(ellipse 50% 50%, #050201 0 34%, #2a140a 44%, transparent 50%),
-    linear-gradient(115deg, #9c6a48, #6a3d24 45%, #40220f);
+  background: linear-gradient(115deg, #472819, #3a1e12 45%, #2f170c);
 }
 
 /* ---------- In a row, and choosing a look ---------- */
