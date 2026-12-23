@@ -88,6 +88,9 @@
   --u: min(calc(100cqw / 9.3), calc(100cqh / 2.85), 150px);
   --gap: calc(var(--u) * 0.09);
   position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   display: grid;
   gap: var(--gap);
   padding: calc(var(--u) * 0.18);
@@ -144,10 +147,6 @@
   --ring: #a8502d;
 }
 
-.spot:disabled {
-  opacity: 1;
-}
-
 /* Pits you can play */
 .spot.usable {
   --ring: #e2a050;
@@ -162,8 +161,9 @@
   --ring: #fff;
 }
 
+/* No filter here: it would trap marbles flying out of this pit underneath the others */
 .spot.drop {
-  filter: brightness(1.25);
+  --ring: #ffdf9e;
 }
 
 /* Where the last stone lands */
@@ -184,6 +184,7 @@
 
 .end-tag {
   position: absolute;
+  pointer-events: none;
   z-index: 3;
   top: calc(var(--u) * -0.1);
   left: 50%;
@@ -196,41 +197,6 @@
   font-weight: 800;
   white-space: nowrap;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
-}
-
-/* ---------- Marbles ---------- */
-.mancala i {
-  --size: calc(var(--u) * 0.2);
-  --c: #a33f3f;
-  position: absolute;
-  left: calc(50% + var(--x) * var(--u) * 0.31);
-  top: calc(50% + var(--y) * var(--u) * 0.31);
-  width: var(--size);
-  height: var(--size);
-  margin: calc(var(--size) / -2);
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #fff 0 9%, transparent 16%), radial-gradient(circle at 40% 36%, color-mix(in srgb, var(--c) 72%, #fff), var(--c) 48%, color-mix(in srgb, var(--c) 50%, #000));
-  box-shadow: calc(var(--size) * 0.08) calc(var(--size) * 0.14) calc(var(--size) * 0.16) rgba(0, 0, 0, 0.55);
-}
-
-.mancala i.blue {
-  --c: #3f74a8;
-}
-
-.mancala i.green {
-  --c: #3c9150;
-}
-
-.mancala i.gold {
-  --c: #b0902b;
-}
-
-.mancala i.violet {
-  --c: #7d4fa3;
-}
-
-.mancala i.teal {
-  --c: #2f9480;
 }
 
 .badge {
@@ -251,7 +217,7 @@
 }
 
 /* ---------- Stores ---------- */
-.store i {
+.store .bead {
   left: calc(50% + var(--x) * var(--u) * 0.32);
   top: calc(66% + var(--y) * var(--u) * 0.5);
 }
@@ -317,7 +283,7 @@
       linear-gradient(90deg, transparent 38%, #1f120c 38% 62%, transparent 62%);
   }
 
-  .store i {
+  .store .bead {
     left: calc(68% + var(--x) * var(--u) * 0.6);
     top: calc(50% + var(--y) * var(--u) * 0.3);
   }
@@ -344,19 +310,6 @@
 }
 
 .mancala p {
-  margin: 0;
-}
-
-.marbles {
-  --u: 170px;
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.marbles i {
-  position: static;
   margin: 0;
 }
 

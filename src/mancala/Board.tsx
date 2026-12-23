@@ -1,62 +1,20 @@
-// The board. Tap a pit to see where its last stone lands, tap it again to play. With a mouse, pointing
-// shows it and a click plays.
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { isPitOf, storeOf, traceMove, winner, type Board as Stones, type Game, type Move, type Player } from '../../shared/mancala';
+// The board. Touching a pit shows where its last stone lands, sliding to another shows that one, and
+// letting go plays it (or nothing, away from the pits). With a mouse, pointing shows it and a click plays.
+import { useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { isPitOf, storeOf, traceMove, winner, type Game, type Move, type Player } from '../../shared/mancala';
+import { Bead, BeadRow, LOOKS, savedLook, type Look } from './Bead';
+import { usePlayback } from './usePlayback';
 
-/** Time between stones (ms), and the most a whole move may take. */
-const DROP_MS = 170;
-const MOVE_MS = 1800;
 /** Stones it takes to be sure of winning: more than half of the 48. */
 const TO_WIN = 25;
-const MARBLES = ['red', 'blue', 'green', 'gold', 'violet', 'teal'];
+const TOUCH = matchMedia('(hover: none)').matches;
 
-/** Where the k-th marble lies, from the middle of its pit or store (−1..1). It stays put as more arrive. */
+/** Where the k-th bead lies, from the middle of its pit or store (−1..1). It stays put as more arrive. */
 function lie(k: number, spot: number, store: boolean): CSSProperties {
   const angle = k * 2.4 + spot * 1.3;
-  const r = store ? Math.sqrt((k * 0.618 + 0.3) % 1) : Math.min(1, 0.27 * Math.sqrt(k + 0.4));
+  // Seven cover the bottom of a pit; after that they pile up.
+  const r = store ? Math.sqrt((k * 0.618 + 0.3) % 1) : 0.4 * Math.sqrt((k % 7) + 0.15);
   return { '--x': (Math.cos(angle) * r).toFixed(3), '--y': (Math.sin(angle) * r).toFixed(3) } as CSSProperties;
-}
-
-interface Shown {
-  /** The game these stones are from. */
-  game: Game;
-  board: Stones;
-  /** Where a stone has just dropped. */
-  drop: number | null;
-}
-
-/** Plays each move out stone by stone. Until that's done, `game` here is still the one before. */
-function usePlayback(game: Game): Shown {
-  const [shown, setShown] = useState<Shown>({ game, board: game.board, drop: null });
-  const before = useRef(game);
-  useEffect(() => {
-    const from = before.current;
-    before.current = game;
-    if (from === game) return;
-    const done = { game, board: game.board, drop: null };
-    const move = game.last && game.moves === from.moves + 1 ? traceMove(from, game.last.pit) : null;
-    if (!move) {
-      setShown(done);
-      return;
-    }
-    const gap = Math.min(DROP_MS, MOVE_MS / move.path.length);
-    const board = [...from.board];
-    board[game.last!.pit] = 0;
-    setShown({ game: from, board: [...board], drop: null });
-    let i = 0;
-    let timer = setTimeout(function next() {
-      if (i === move.path.length) {
-        setShown(done);
-        return;
-      }
-      board[move.path[i]] += 1;
-      setShown({ game: from, board: [...board], drop: move.path[i] });
-      i += 1;
-      timer = setTimeout(next, i === move.path.length ? 350 : gap);
-    }, gap);
-    return () => clearTimeout(timer);
-  }, [game]);
-  return shown;
 }
 
 /** What a move would do, in a few words. */
@@ -79,22 +37,36 @@ export function Board(props: {
   alert?: string;
 }) {
   const { game, names, me } = props;
-  const shown = usePlayback(game);
+  const { shown, board } = usePlayback(game);
   const [picked, setPicked] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
-  const playing = shown.game !== game; // stones still dropping
+  const [look, setLook] = useState(savedLook.load);
+  const [choosing, setChoosing] = useState(false);
+  const choose = (to: Look) => {
+    savedLook.save(to);
+    setLook(to);
+    setChoosing(false);
+  };
+  const playing = shown.game !== game; // marbles still moving
   const canPlay = !playing && !game.over && !props.alert && (me === null || me === game.turn);
   const move = canPlay && picked !== null ? traceMove(game, picked) : null;
 
-  const press = (pit: number) => {
-    const chosen = canPlay ? traceMove(game, pit) : null;
-    if (!chosen) return;
-    if (picked !== pit) {
-      setPicked(pit);
-      return;
-    }
+  const usable = (i: number) => canPlay && isPitOf(game.turn, i) && game.board[i] > 0;
+  const play = (pit: number) => {
     setPicked(null);
-    props.onPlay(chosen, pit);
+    const chosen = traceMove(game, pit);
+    if (chosen) props.onPlay(chosen, pit);
+  };
+  /** The playable pit under a finger or the mouse. A finger's events all go to where it first touched. */
+  const pitAt = (e: PointerEvent): number | null => {
+    const pit = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-pit]')?.dataset.pit;
+    return pit !== undefined && usable(Number(pit)) ? Number(pit) : null;
+  };
+  const point = (e: PointerEvent) => setPicked(pitAt(e));
+  const letGo = (e: PointerEvent) => {
+    const pit = pitAt(e);
+    if (e.button === 0 && pit !== null && pit === picked) play(pit);
+    else setPicked(null);
   };
 
   const mover = shown.game.turn;
@@ -106,17 +78,17 @@ export function Board(props: {
   const spot = (i: number) => {
     const store = i === storeOf(0) || i === storeOf(1);
     const owner: Player = i <= storeOf(0) ? 0 : 1;
-    const n = shown.board[i];
+    const pile = shown.piles[i];
+    const n = pile.length;
     // Online, your own side is always in the same place: the left, or the bottom.
     const place = me === 1 ? (i + 7) % 14 : i;
     const classes = ['spot', `p${owner}`, store && 'store', shown.drop === i && 'drop', move?.end === i && 'end', move && picked === i && 'picked', !playing && !move && game.last?.end === i && 'last'];
-    const usable = canPlay && isPitOf(game.turn, i) && n > 0;
-    if (usable) classes.push('usable');
+    if (usable(i)) classes.push('usable');
     const label = `${names[owner]}: ${store ? 'store' : `pit ${owner === 0 ? i + 1 : i - 6}`}, ${n} stones`;
     const inside = (
       <>
-        {Array.from({ length: n }, (_, k) => (
-          <i key={k} className={MARBLES[(k + i) % MARBLES.length]} style={lie(k, i, store)} />
+        {pile.map((id, k) => (
+          <Bead key={id} id={id} look={look} style={lie(k, i, store)} />
         ))}
         {store ? (
           <span className="score">
@@ -137,10 +109,12 @@ export function Board(props: {
       <button
         key={i}
         {...common}
-        disabled={!usable}
-        onClick={() => press(i)}
-        onPointerEnter={(e) => e.pointerType === 'mouse' && setPicked(i)}
-        onPointerLeave={(e) => e.pointerType === 'mouse' && setPicked(null)}
+        data-pit={i}
+        // Not `disabled`: a finger must be able to start on any pit and slide to another.
+        aria-disabled={!usable(i)}
+        tabIndex={usable(i) ? 0 : -1}
+        // The keyboard only (no pointer, so no click count): once to show, again to play.
+        onClick={(e) => e.detail === 0 && usable(i) && (picked === i ? play(i) : setPicked(i))}
       >
         {inside}
       </button>
@@ -155,13 +129,33 @@ export function Board(props: {
         </button>
         <div className={`turn p${mover}`} aria-live="polite">
           {props.alert ?? (move ? outcome(move) : over ? result : turn)}
-          {move && <small>Tap again to play</small>}
+          {move && <small>{TOUCH ? 'Let go to play' : 'Click to play'}</small>}
         </div>
         <span className="title">Mancala</span>
+        <button className="round" onClick={() => setChoosing(true)} aria-label="Change the beads">
+          <BeadRow look={look} count={1} />
+        </button>
       </header>
       <div className="table">
-        <div className="board">{shown.board.map((_, i) => spot(i))}</div>
+        <div className="board" ref={board} onPointerDown={point} onPointerMove={point} onPointerUp={letGo} onPointerCancel={() => setPicked(null)} onPointerLeave={() => setPicked(null)}>
+          {shown.piles.map((_, i) => spot(i))}
+        </div>
       </div>
+      {choosing && !over && (
+        <div className="cover" onClick={() => setChoosing(false)}>
+          <div className="card">
+            <h2>Beads</h2>
+            <div className="looks">
+              {LOOKS.map((l) => (
+                <button key={l} aria-pressed={l === look} onClick={() => choose(l)}>
+                  <BeadRow look={l} count={4} />
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       {(menu || over) && (
         <div className="cover">
           <div className="card">

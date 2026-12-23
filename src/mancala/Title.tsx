@@ -1,13 +1,10 @@
-/** The name of the game, with a few marbles. */
+import { BeadRow, savedLook } from './Bead';
+
+/** The name of the game, with a few beads. */
 export function Title() {
   return (
     <h1>
-      <span className="marbles" aria-hidden>
-        <i className="red" />
-        <i className="gold" />
-        <i className="teal" />
-        <i className="violet" />
-      </span>
+      <BeadRow look={savedLook.load()} count={6} />
       Mancala
     </h1>
   );

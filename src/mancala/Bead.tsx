@@ -1,0 +1,26 @@
+// The beads, in the looks a player can choose between. What each look is like is in beads.css.
+import type { CSSProperties } from 'react';
+import { stored } from '../stored';
+import './beads.css';
+
+export const LOOKS = ['glass', 'gems', 'pearls', 'candy', 'metal', 'fruit'] as const;
+export type Look = (typeof LOOKS)[number];
+export const savedLook = stored<Look>('mancala.beads', LOOKS);
+
+const COLOURS = ['red', 'blue', 'green', 'gold', 'violet', 'teal'];
+
+/** `id` sets its colour. */
+export function Bead({ id, look, style }: { id: number; look: Look; style?: CSSProperties }) {
+  return <i data-marble={id} className={`bead ${look} ${COLOURS[id % COLOURS.length]}`} style={style} />;
+}
+
+/** A few beads side by side. */
+export function BeadRow({ look, count }: { look: Look; count: number }) {
+  return (
+    <span className="bead-row" aria-hidden>
+      {Array.from({ length: count }, (_, id) => (
+        <Bead key={id} id={id} look={look} />
+      ))}
+    </span>
+  );
+}

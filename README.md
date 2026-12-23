@@ -138,8 +138,8 @@ The same site has a separate two-player game of mancala: put `/mancala` after th
 example http://localhost:8080/mancala). Play on one phone, or make an online game and send the other
 player its 5-letter code or link.
 
-Tap a pit to see where its last stone lands, and tap it again to play (with a mouse: point, then
-click). A last stone in your own store gives you another turn. One in an empty pit on your side takes
+Touch a pit to see where its last stone lands, slide to compare others, and let go to play (with a mouse:
+point, then click). A last stone in your own store gives you another turn. One in an empty pit on your side takes
 that stone and the ones opposite. Anywhere else the turn ends. When one side is empty, the other
 player keeps the stones left on theirs, and most stones wins. If you drop out of an online game you
 have two minutes to come back to it in the same browser tab.
