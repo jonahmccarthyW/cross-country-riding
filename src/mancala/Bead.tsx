@@ -3,13 +3,13 @@ import type { CSSProperties } from 'react';
 import { stored } from '../stored';
 import './beads.css';
 
-export const LOOKS = ['glass', 'brown', 'gems', 'two-gems'] as const;
+export const LOOKS = ['brown', 'glass', 'gems', 'two-gems'] as const;
 export type Look = (typeof LOOKS)[number];
 export const LOOK_NAMES: Record<Look, string> = { glass: 'Glass', brown: 'Brown', gems: 'Gems', 'two-gems': 'Red & blue gems' };
 export const savedLook = stored<Look>('mancala.beads', LOOKS);
 
 /** The board's wood. */
-export const WOODS = ['dark', 'light'] as const;
+export const WOODS = ['light', 'dark'] as const;
 export type Wood = (typeof WOODS)[number];
 export const savedWood = stored<Wood>('mancala.wood', WOODS);
 
