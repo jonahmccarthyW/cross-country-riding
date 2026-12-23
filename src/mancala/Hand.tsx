@@ -1,3 +1,6 @@
+/** The same shape in a darker colour, nudged each way behind it. (Safari can't be relied on for filters inside an svg.) */
+const OUTLINE = ['1.6 0', '-1.6 0', '0 1.6', '0 -1.6'];
+
 /** A hand seen from above, fingers pointing up. */
 export function Hand() {
   const fingers = (
@@ -13,7 +16,11 @@ export function Hand() {
   );
   return (
     <svg viewBox="0 0 100 200" aria-hidden>
-      <g className="outline">{fingers}</g>
+      {OUTLINE.map((move) => (
+        <g key={move} className="outline" transform={`translate(${move})`}>
+          {fingers}
+        </g>
+      ))}
       <g className="skin">{fingers}</g>
       <path className="sleeve" d="M30 152 H78 L84 200 H24 Z" />
       <rect className="cuff" x="27" y="143" width="54" height="13" rx="6" />

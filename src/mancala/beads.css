@@ -197,11 +197,10 @@ h1 .bead-row {
   stroke: #e9b48f;
 }
 
-/* The same shape, a little bigger, behind */
+/* Behind it */
 .hand .outline {
   fill: #7a4630;
   stroke: #7a4630;
-  filter: drop-shadow(0 1.6px 0 #7a4630) drop-shadow(0 -1.6px 0 #7a4630) drop-shadow(1.6px 0 0 #7a4630) drop-shadow(-1.6px 0 0 #7a4630);
 }
 
 .hand .sleeve {
