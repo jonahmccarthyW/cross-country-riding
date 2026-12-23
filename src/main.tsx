@@ -11,5 +11,9 @@ const { App } = await (mancala ? import('./mancala/App') : import('./App'));
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    {/* To the other game. A full page load, since each game is only downloaded when wanted. */}
+    <a className="switch-game" href={mancala ? '/' : '/mancala'}>
+      {mancala ? 'Horses' : 'Mancala'}
+    </a>
   </StrictMode>,
 );
