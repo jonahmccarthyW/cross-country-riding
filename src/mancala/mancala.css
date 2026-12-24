@@ -258,6 +258,7 @@
 .spot.end {
   --ring: var(--landing);
   z-index: 2;
+  outline: calc(var(--u) * 0.06) solid var(--landing);
   animation: landing 0.8s ease-in-out infinite alternate;
 }
 
@@ -572,14 +573,26 @@
 
 /* On a card, which is wood itself: solid in the colour of its lettering, or only outlined in it */
 .mancala .big {
-  background: var(--ink);
+  --fill: var(--ink);
   color: var(--on-ink);
 }
 
 .mancala .secondary {
+  --fill: transparent;
   border: 2px solid var(--ink);
-  background: transparent;
   color: var(--ink);
+}
+
+/* Said for hovering too, or the horse game's hover colours would win */
+.mancala :is(.big, .secondary),
+.mancala :is(.big, .secondary):hover:enabled {
+  background: var(--fill);
+}
+
+@media (hover: hover) {
+  .mancala :is(.big, .secondary):hover:enabled {
+    filter: brightness(1.15);
+  }
 }
 
 /* On a menu: planks of the board's wood, all one width, with the lesser choices only outlined */
@@ -593,8 +606,8 @@
 }
 
 .mancala.menu .big {
+  --fill: var(--wood);
   border: 2px solid var(--wood-edge);
-  background: var(--wood);
   color: var(--ink);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
 }
@@ -632,8 +645,10 @@
   animation: fade 0.2s ease-out backwards;
 }
 
+/* Hidden at first, so that taps meant for the board don't press buttons nobody can see yet */
 @keyframes fade {
   from {
+    visibility: hidden;
     opacity: 0;
   }
 }
@@ -760,7 +775,8 @@
     animation: none !important;
   }
 
-  .shower {
+  .shower,
+  .end-tag.passing {
     display: none;
   }
 }

@@ -194,7 +194,12 @@ export function Board(props: {
           </b>
         )}
         {shown.act === 'snatch' && shown.hand === i && <span className="end-tag">Yoink!</span>}
-        {goAgain && !move && storeOf(mover) === i && <span className="end-tag passing">Go again!</span>}
+        {/* Hidden, not removed, while a move is shown: put back, it would play again */}
+        {goAgain && storeOf(mover) === i && (
+          <span className="end-tag passing" style={{ visibility: move ? 'hidden' : undefined }}>
+            Go again!
+          </span>
+        )}
         {move?.end === i && <span className="end-tag">{move.result === 'again' ? 'Go again' : move.result === 'capture' ? `Capture ${move.captured}` : 'Ends here'}</span>}
       </>
     );
