@@ -93,19 +93,14 @@ export function lie(a: Animal, def: AnimalDef, w: AnimalWorld, dt: number): void
   a.timer -= dt;
   a.alt = Math.max(0, a.alt - 9 * dt); // shot out of the air
   speedToward(a, 0, 5, dt); // through the air, then sliding to a stop
-  if (a.speed !== 0) {
-    if (a.water) {
-      a.x += Math.sin(a.heading) * a.speed * dt;
-      a.z += Math.cos(a.heading) * a.speed * dt;
-      keepInWater(a);
-    } else move(a, w, dt);
-  }
+  if (a.water) a.speed = 0; // where it was hit
+  if (a.speed !== 0) move(a, w, dt);
   if (def.staysDown || a.timer > -OUT_FOR) return;
   a.speed = 0;
   a.mode = 'idle';
   a.timer = 1;
   a.cooldown = SORE;
-  def.kicked?.(a, w);
+  (def.comesRound ?? def.kicked)?.(a, w);
 }
 
 export interface Travel {

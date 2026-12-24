@@ -113,6 +113,8 @@ export interface AnimalDef {
   calm?(a: Animal): void;
   /** Once knocked down it doesn't get up again. */
   staysDown?: boolean;
+  /** Up again after being knocked down (default: as if kicked). */
+  comesRound?(a: Animal): void;
   /** My horse kicked it (if it can be kicked away). */
   kicked?(a: Animal, w: AnimalWorld): void;
   /** My horse bumped into it (solid animals). */

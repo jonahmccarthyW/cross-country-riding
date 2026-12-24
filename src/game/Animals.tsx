@@ -147,7 +147,7 @@ const _forward = new THREE.Vector3();
 
 function place(actor: Actor, look: AnimalLook, course: Course, close: boolean, time: number, dt: number): void {
   const { animal: a, model } = actor;
-  const ground = a.water ? a.water.y : groundY(course, a.x, a.z);
+  const ground = a.water ? (a.mode === 'dead' ? Math.max(a.water.y, groundY(course, a.x, a.z)) : a.water.y) : groundY(course, a.x, a.z);
   let pitch = 0;
   if (close && !a.water) {
     // Along the slope it's on.

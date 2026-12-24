@@ -8,6 +8,13 @@ const FLY_HEIGHT = 7;
 
 export const duck: AnimalDef = {
   id: 'duck',
+  comesRound(a) {
+    // Back to its pond.
+    a.mode = 'fly';
+    a.timer = 0;
+    a.goalX = a.homeX;
+    a.goalZ = a.homeZ;
+  },
   radius: 0.2,
   solid: false,
   spawn: spotsInWater,

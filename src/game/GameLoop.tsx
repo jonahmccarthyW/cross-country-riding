@@ -72,8 +72,11 @@ function sendState(session: OnlineSession, race: RaceState): void {
   session.lastSent = race.time;
   const m = modeCode(race);
   const msg: ClientMsg = { t: 'state', rt: race.time, x: race.x, y: race.y, z: race.z, h: race.heading, s: race.speed, p: race.penalty, m };
-  if (race.mode !== 'ride' && race.thrown <= 0) Object.assign(msg, { hx: race.horseX, hy: race.horseY, hz: race.horseZ, hh: race.horseHeading });
-  else if (race.pulledOff) Object.assign(msg, race.mode === 'ride' ? { hx: race.x, hy: race.ground, hz: race.z, hh: race.heading } : { hx: race.horseX, hy: race.horseY, hz: race.horseZ, hh: race.horseHeading });
+  // Your horse waits: where you got off, or here if you've just been knocked off it.
+  if (race.pulledOff || (race.mode !== 'ride' && race.thrown <= 0)) {
+    const [hx, hy, hz, hh] = race.mode === 'ride' ? [race.x, race.ground, race.z, race.heading] : [race.horseX, race.horseY, race.horseZ, race.horseHeading];
+    Object.assign(msg, { hx, hy, hz, hh });
+  }
   session.send(msg);
 }
 

@@ -46,8 +46,8 @@ export function remount(s: RaceState): void {
   // The animals nearby settle back at their spots for a while, so you get a fair go at them again
   // instead of being caught over and over at the checkpoint.
   for (const a of s.animals) {
-    if (Math.abs(a.homeZ - s.z) > CALM_RANGE || a.mode === 'dead') continue;
     const def = ANIMALS[a.type];
+    if (Math.abs(a.homeZ - s.z) > CALM_RANGE || (a.mode === 'dead' && def.staysDown)) continue;
     if (def.calm) def.calm(a);
     else {
       a.x = a.homeX;
