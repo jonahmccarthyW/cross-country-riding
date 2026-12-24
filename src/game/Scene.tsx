@@ -43,7 +43,7 @@ export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, r
   const look = courseLook(course);
   return (
     // Remounts when the quality changes, so shadows and materials are set up fresh.
-    <Canvas key={quality} className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} camera={{ fov: 60, near: 0.1, far: 420, position: [0, 3.2, -7] }}>
+    <Canvas key={quality} className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} camera={{ fov: 60, near: 0.3, far: 420, position: [0, 3.2, -7] }}>
       <color attach="background" args={[look.haze]} />
       <fog attach="fog" args={[look.haze, ...look.fog]} />
       <Backdrop look={look} />

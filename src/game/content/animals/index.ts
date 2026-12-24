@@ -1,6 +1,7 @@
 // How each animal looks. To add one: put its model in public/models/animals and add it to a list here.
 import * as THREE from 'three';
 import type { Animal } from '../../../sim/content/animals';
+import { FALL_TIME } from '../../../sim/content/animals/people';
 import { SHIRT_COLOURS, SKIN_COLOURS } from '../props';
 import { addSign, moveSign } from './signs';
 import type { AnimalLook } from './types';
@@ -25,6 +26,10 @@ const named = <T extends THREE.Object3D>(o: T, name: string): T => {
   o.name = name;
   return o;
 };
+
+/** Tints for models that come in one colour. */
+const BOAR = new THREE.Color('#6b4a38');
+const WILD_COATS = ['#ffffff', '#8a5a3a', '#4a3a32', '#c79a68'].map((c) => new THREE.Color(c));
 
 const biting = (a: Animal) => a.mode === 'chase' && a.cooldown > 3.4;
 
@@ -78,9 +83,17 @@ const person = (model: string, size: number): AnimalLook => ({
   walkAt: 1.4,
   runAt: 4.5,
   variants: SHIRT_COLOURS.length,
-  clip: (a) => ((a.mode === 'cheer' || a.sign !== undefined) && a.speed < 0.2 ? 'cheer' : null),
+  clip: (a) => (a.mode === 'dead' ? 'idle' : (a.mode === 'cheer' || a.sign !== undefined) && a.speed < 0.2 ? 'cheer' : null),
   dress: (m, a, racers) => void (a.sign !== undefined && addSign(m, a.sign, racers)),
-  pose: moveSign,
+  pose(model, a) {
+    if (a.mode === 'dead') {
+      // Flat on their back.
+      const fall = 1 - Math.max(0, a.timer) / FALL_TIME;
+      model.rotation.x -= (Math.PI / 2) * fall;
+      model.position.y += 0.14 * fall;
+    }
+    moveSign(model);
+  },
   recolour(c, _x, _y, _z, variant) {
     if (c.r > 0.98 && c.g < 0.02 && c.b > 0.98) c.copy(SHIRT_COLOURS[variant]);
     else if (c.r < 0.02 && c.g > 0.98 && c.b > 0.98) c.copy(SKIN_COLOURS[(variant * 3) % SKIN_COLOURS.length]);
@@ -95,6 +108,24 @@ export const ANIMAL_LOOKS: Record<string, AnimalLook> = {
   fox: { model: 'fox', size: 0.7, walkAt: 1.2, runAt: 7 },
   cow: { model: 'cow', size: 1.65, walkAt: 0.8, runAt: 5 },
   sheep: { model: 'sheep', size: 1.05, walkAt: 0.8, runAt: 5 },
+  donkey: { model: 'donkey', size: 1.45, walkAt: 1.1, runAt: 7 },
+  alpaca: { model: 'alpaca', size: 1.6, walkAt: 1.1, runAt: 7 },
+  pig: { model: 'pig', size: 0.8, walkAt: 0.8, runAt: 5 },
+  boar: { model: 'pig', size: 0.9, walkAt: 0.9, runAt: 6, recolour: (c) => c.multiply(BOAR) },
+  wildhorse: { model: 'wildhorse', size: 2.05, walkAt: 1.4, runAt: 11, variants: WILD_COATS.length, recolour: (c, _x, _y, _z, variant) => c.multiply(WILD_COATS[variant]) },
+  husky: { model: 'husky', size: 0.85, walkAt: 1.2, runAt: 8 },
+  dog: { model: 'dog', size: 0.6, walkAt: 1.2, runAt: 7 },
+  zebra: { model: 'zebra', size: 1.55, walkAt: 1.2, runAt: 9 },
+  bull: {
+    model: 'bull',
+    size: 1.75,
+    walkAt: 0.9,
+    runAt: 9,
+    pose(model, a, t) {
+      // Head down, pawing the ground, before it charges.
+      if (a.mode === 'paw') model.rotation.x += 0.12 + Math.sin(t * 14) * 0.03;
+    },
+  },
   bear: {
     model: 'bear',
     size: 1.45,

@@ -140,18 +140,28 @@ export function Backdrop({ look }: { look: CourseLook }) {
 }
 
 /** Sun + sky light. The sun's shadow box is centred on the player so shadows stay sharp near them. */
-export function Sun({ raceRef, quality, look }: { raceRef: RefObject<RaceState>; quality: QualitySettings; look: CourseLook }) {
+export function Sun({ raceRef, quality, look }: { raceRef: RefObject<Pick<RaceState, 'x' | 'z' | 'ground'>>; quality: QualitySettings; look: CourseLook }) {
   const light = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   const sunDir = useMemo(() => new THREE.Vector3(...look.sunDir).normalize(), [look]);
+  // The shadow map's own right and up. It moves in whole pixels along them, so shadow edges don't crawl as you ride.
+  const across = useMemo(() => {
+    const right = new THREE.Vector3(0, 1, 0).cross(sunDir).normalize();
+    return [right, sunDir.clone().cross(right)];
+  }, [sunDir]);
+  const S = 30;
+  const pixel = (S * 2) / quality.shadowMapSize;
   useFrame(() => {
     const r = raceRef.current;
     if (!light.current) return;
     target.position.set(r.x, r.ground, r.z + 8);
+    for (const axis of across) {
+      const along = target.position.dot(axis);
+      target.position.addScaledVector(axis, Math.round(along / pixel) * pixel - along);
+    }
     light.current.position.copy(target.position).addScaledVector(sunDir, 80);
     target.updateMatrixWorld();
   });
-  const S = 30;
   return (
     <>
       <hemisphereLight args={[look.skyLight, look.groundLight, look.skyLightLevel]} />

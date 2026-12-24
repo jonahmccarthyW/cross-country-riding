@@ -1,7 +1,8 @@
-// Pick your horse and rider: a turning 3D preview, and arrows to flick through ready-made ones.
+// Pick your horse and rider: a turning 3D preview, arrows to flick through breeds and ready-made riders,
+// and a dot for each coat.
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { breedOf, coatOf, HORSE_PRESETS, type HorseChoice } from '../../shared/horses';
+import { BREEDS, breedOf, COATS, coatOf, type CoatId, type HorseChoice } from '../../shared/horses';
 import { RIDER_COLOURS, RIDER_PRESETS, sameRider, type RiderChoice } from '../../shared/riders';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from '../game/Horse';
 import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from '../game/Rider';
@@ -59,6 +60,24 @@ function Stepper({ label, name, index, count, onPick }: { label: string; name: s
   );
 }
 
+/** A dot for every coat: its body colour, with the mane's in the corner. */
+function CoatDots({ value, onPick }: { value: CoatId; onPick: (id: CoatId) => void }) {
+  return (
+    <div className="coat-dots">
+      {COATS.map((c) => (
+        <button
+          key={c.id}
+          className={c.id === value ? 'active' : undefined}
+          style={{ background: `linear-gradient(135deg, ${c.body} 65%, ${c.points} 65%)` }}
+          onClick={() => onPick(c.id)}
+          aria-label={c.name}
+          aria-pressed={c.id === value}
+        />
+      ))}
+    </div>
+  );
+}
+
 export interface CharacterProps {
   horse: HorseChoice;
   onHorse: (h: HorseChoice) => void;
@@ -66,13 +85,15 @@ export interface CharacterProps {
   onRider: (r: RiderChoice) => void;
 }
 
-export function CharacterPicker({ horse, onHorse, rider, onRider }: CharacterProps) {
-  const h = Math.max(0, HORSE_PRESETS.findIndex((p) => p.breed === horse.breed));
+/** `preview`: false where the horse can be seen already. */
+export function CharacterPicker({ horse, onHorse, rider, onRider, preview = true }: CharacterProps & { preview?: boolean }) {
+  const h = Math.max(0, BREEDS.findIndex((b) => b.id === horse.breed));
   const r = Math.max(0, RIDER_PRESETS.findIndex((p) => sameRider(p.rider, rider)));
   return (
     <div className="panel character">
-      <HorsePreview horse={horse} rider={rider} />
-      <Stepper label="horse" name={`${coatOf(horse.coat).name} ${breedOf(horse.breed).name}`} index={h} count={HORSE_PRESETS.length} onPick={(i) => onHorse(HORSE_PRESETS[i])} />
+      {preview && <HorsePreview horse={horse} rider={rider} />}
+      <Stepper label="horse" name={`${coatOf(horse.coat).name} ${breedOf(horse.breed).name}`} index={h} count={BREEDS.length} onPick={(i) => onHorse({ ...horse, breed: BREEDS[i].id })} />
+      <CoatDots value={horse.coat} onPick={(coat) => onHorse({ ...horse, coat })} />
       <Stepper label="rider" name={`${RIDER_PRESETS[r].name} rider`} index={r} count={RIDER_PRESETS.length} onPick={(i) => onRider(RIDER_PRESETS[i].rider)} />
     </div>
   );

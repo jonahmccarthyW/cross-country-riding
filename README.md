@@ -34,18 +34,27 @@ forwards the game connection to the server.
   obstacles, curves, hills and course number are under **More options**. Each Start makes a new random
   course. Its course number shows on the results: type it in to ride that same course again, or share
   it with a friend.
-- **Daily course:** one course a day, the same for everyone (it changes at midnight UTC). Your best
-  ride of the day goes on the leaderboard under your name. The server keeps the board in
+- **Daily course:** two races a day, **Short** (600 m) and **Medium** (1200 m), the same for everyone
+  (they change at midnight UTC). Your best ride in each goes on its own leaderboard under your name.
+  The server keeps the boards in
   `server/data/daily.json`; on Render's free plan that file is lost when the server sleeps or
   redeploys, and each player's best is sent again the next time they open the daily course. Times come
   from the players' own games, so only impossible ones are refused.
+- **Joust:** a tournament against four computer knights, each better than the last, in full plate armour.
+  A bout is three passes. Hit the helm for 3, the shield for 2 or the body for 1, but only if your lance
+  breaks, so ride fast. Knocking the other knight off wins the bout at once.
+  - **Spur** as the ring closes on the button to go faster; off the beat it only makes your lance shake.
+  - **Aim** with the stick (or arrow keys / WASD): the red dot on the target is your lance's point.
+  - **Brace** (once a pass) just before you meet, or you may be knocked off. Keys: Space spurs, B or Shift braces.
 - **Sky:** day, sunset, night, rain or fog. It only changes how a ride looks and sounds.
 - **Online:** enter your name and press **Host a race**. You're straight in your own lobby, as the
   host and a rider. It shows a 5-letter **room code** and a QR code. Friends scan the QR code (or
   open its link), or type the code on the menu and press **Join**. The host picks the course
   settings and presses Play, and everyone in the room races at the same time on the same course.
+  The host can remove a rider from the lobby list or the race menu (they can rejoin with the code).
   Several races can run on one server at once, each in its own room.
-- **Horse and rider:** use the arrows to flick through the ready-made ones. They only look different:
+- **Horse and rider:** use the arrows to flick through the breeds and the ready-made riders, and
+  tap a dot for your horse's colour. They only look different:
   every horse rides the same. Your choice is saved on your phone, and online everyone sees it.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
   its pace until you change it.
@@ -85,11 +94,11 @@ forwards the game connection to the server.
   | Biome | What's there |
   |---|---|
   | Meadow | open farmland, a few trees, barns and windmills; sheep, cows, deer, foxes, ducks |
-  | Forest | thick woods each side of the lane; deer, stags and foxes, wolves and the odd bear |
-  | Swamp | flat and wet: rivers right across the course, mud, reeds, dead trees; ducks, frogs, deer and crocodiles |
-  | Mountain | a narrow track along a cliff edge, steep hills, big boulders; sheep, stags, foxes and bears |
-  | Snow | snowy pines, icy patches; stags, foxes and wolves |
-  | Desert | sand, cacti and red rocks; stags, foxes, rattlesnakes and coyotes |
+  | Forest | thick woods each side of the lane; deer, stags, foxes, wild boar and wild horses, wolves and the odd bear |
+  | Swamp | flat and wet: rivers right across the course, mud, reeds, dead trees; ducks, frogs, deer, stags, wild boar and crocodiles |
+  | Mountain | a narrow track along a cliff edge, steep hills, big boulders; sheep, alpacas, donkeys, stags, foxes and bears |
+  | Snow | snowy pines, icy patches; stags, foxes, huskies, wild horses and wolves |
+  | Desert | sand, cacti and red rocks; stags, foxes, wild horses, donkeys, zebras, rattlesnakes and coyotes |
 
 - **Getting thrown:** some animals can throw you off. You lie on the ground a moment and start
   again, standing, from the last checkpoint (yellow posts each side of the lane, every 250 m).
@@ -97,9 +106,10 @@ forwards the game connection to the server.
   alone long enough to get past them.
 - **Animals (cross country):** they graze, stroll, rest and look about, each in its own time, until
   something frightens them or you look like dinner.
-  - **Deer, stags, sheep, cows and foxes** are harmless. They look up as you come near, then run, and
-    the fright spreads through the herd. Now and then one bolts across the lane. All but foxes are
-    solid: bump one and the horse spooks. They run from wolves, coyotes and bears too.
+  - **Deer, stags, sheep, cows, donkeys, alpacas, pigs, wild boar, wild horses, zebras, foxes, dogs and
+    huskies** are harmless. They look up as you come near, then run, and
+    the fright spreads through the herd. Now and then one bolts across the lane. All but foxes and
+    dogs are solid: bump one and the horse spooks. They run from wolves, coyotes and bears too.
   - **Ducks** take off from the water as you come; **frogs** hop out of the way.
   - **Wolves** roam in packs beside the lane. Come near and they run alongside, then go in one after
     another: faster than a canter, slower than a gallop. A bite slows you and makes the horse stumble;
@@ -108,6 +118,8 @@ forwards the game connection to the server.
   - **Bears** forage near the lane, often by the quick route of a route choice. Get within 15 m and
     one rears up, then charges: if it reaches you, you're thrown. Bears are solid and can't be
     kicked away: give them room.
+  - **Bulls** graze out in the meadows. Get within 13 m and one paws the ground, then charges like a bear,
+    but slower and turning wider.
   - **Crocodiles** swim in ponds, water jumps and rivers with their backs showing and a wake behind
     them. One turns to watch you from 24 m off. Go in the water near it and it hisses for a moment,
     then lunges in a straight line: get out of its way, or jump it. The first bite slows you; a
@@ -222,7 +234,7 @@ going to sleep also ends it.
 ## Credits
 
 - Horse: CC0, the sample rig from [afk.ai](https://afk.ai/auto-rig/quadruped).
-- Deer, stag, wolf, fox, cow, sheep, snake, frog, trees, plants, rocks, buildings and people:
+- Deer, stag, wolf, fox, cow, sheep, donkey, alpaca, pig, bull, wild horse, zebra, dog, husky, snake, frog, trees, plants, rocks, buildings and people:
   [Quaternius](https://poly.pizza/u/Quaternius) and other artists on [Poly Pizza](https://poly.pizza), CC0.
 - [Alligator](https://poly.pizza/m/152velOiyX) by Google Data Arts Team,
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); recoloured and made smaller.
@@ -230,6 +242,6 @@ going to sleep also ends it.
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); the bear was given moving legs, the duck
   recoloured.
 - Sounds: recordings from [Freesound](https://freesound.org) and
-  [OpenGameArt](https://opengameart.org), all CC0.
+  [OpenGameArt](https://opengameart.org), all CC0.  The lance, armour and trumpet sounds are made in code.
 
 Everything else (ground, fences, riders, the grandstand) is made in code.

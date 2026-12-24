@@ -82,6 +82,8 @@ export type ClientMsg =
   | { t: 'withdraw' }
   /** Host only: stop the race for everyone. */
   | { t: 'cancel' }
+  /** Host only: put this player out of the room, and out of the race if one is on. */
+  | { t: 'remove'; id: number }
   /** Online (Render) only: vote for a new host, or take the vote back. */
   | { t: 'vote-host' }
   | ({ t: 'state' } & Snapshot)
@@ -105,5 +107,5 @@ export type ServerMsg =
   | { t: 'cancelled' }
   /** For this player only, such as why the server ignored a button. */
   | { t: 'notice'; message: string }
-  /** The server turned this connection away (no such room, the room is full); it closes next. */
+  /** The server turned this connection away (no such room, the room is full, the host removed you); it closes next. */
   | { t: 'error'; message: string };

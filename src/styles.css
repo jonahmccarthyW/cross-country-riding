@@ -2,6 +2,13 @@
   box-sizing: border-box;
 }
 
+:root {
+  --green: #123528;
+  --cream: #f7f0de;
+  --brass: #e6b84a;
+  --display: Georgia, 'Times New Roman', serif;
+}
+
 html,
 body,
 #root {
@@ -235,7 +242,7 @@ body,
   gap: 8px;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   overflow-y: auto;
-  background: linear-gradient(rgba(10, 24, 18, 0.55), rgba(10, 24, 18, 0.8));
+  background: linear-gradient(rgba(12, 34, 26, 0.35), rgba(12, 34, 26, 0.8));
   text-align: center;
 }
 
@@ -246,13 +253,15 @@ body,
   gap: 8px;
   width: min(340px, 92vw);
   padding: 12px;
+  border: 1px solid rgba(247, 240, 222, 0.16);
   border-radius: 14px;
-  background: rgba(8, 18, 14, 0.7);
+  background: rgba(12, 38, 29, 0.86);
 }
 
 .panel h2 {
   margin: 0;
-  font-size: 16px;
+  font-family: var(--display);
+  font-size: 18px;
 }
 
 .panel p {
@@ -277,9 +286,6 @@ body,
   bottom: 0;
 }
 
-.menu-row.go .secondary {
-  background: rgba(8, 18, 14, 0.9);
-}
 
 .quiet {
   padding: 8px 12px;
@@ -303,6 +309,28 @@ body,
   height: 190px !important;
   border-radius: 10px;
   background: linear-gradient(#bfe3ff, #e6f4ff);
+}
+
+/* One dot per coat colour */
+.coat-dots {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  justify-items: center;
+}
+
+.coat-dots button {
+  width: 100%;
+  max-width: 36px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+}
+
+.coat-dots button.active {
+  border-color: #ffd84a;
+  box-shadow: 0 0 0 2px #ffd84a;
 }
 
 .stepper {
@@ -366,7 +394,12 @@ body,
 
 .overlay h1 {
   margin: 0;
-  font-size: 36px;
+  color: var(--cream);
+  font-family: var(--display);
+  font-size: 38px;
+  line-height: 1.05;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+  text-wrap: balance;
 }
 
 .overlay p {
@@ -384,8 +417,8 @@ body,
   padding: 14px 40px;
   border: none;
   border-radius: 12px;
-  background: #ffd84a;
-  color: #222;
+  background: var(--brass);
+  color: var(--green);
   font-size: 20px;
   font-weight: 800;
 }
@@ -517,16 +550,90 @@ body,
 
 .secondary {
   padding: 10px 28px;
-  border: 2px solid rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(247, 240, 222, 0.45);
   border-radius: 12px;
-  background: transparent;
-  color: #fff;
+  background: rgba(12, 38, 29, 0.86);
+  color: var(--cream);
   font-size: 16px;
   font-weight: 700;
 }
 
 button:disabled {
   opacity: 0.5;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.big:active,
+.secondary:active,
+.mode:active {
+  transform: scale(0.98);
+}
+
+/* Main menu: down the left on a wide screen, so the course shows beside it */
+.menu {
+  gap: 14px;
+}
+
+.menu .name-input,
+.menu .panel,
+.modes {
+  width: min(400px, 100%);
+  margin: 0;
+}
+
+/* The ways to play: a card each */
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 14px;
+  border: none;
+  border-radius: 14px;
+  background: var(--cream);
+  color: var(--green);
+  font: inherit;
+  text-align: left;
+}
+
+.mode strong {
+  font-family: var(--display);
+  font-size: 21px;
+}
+
+.mode span {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+@media (hover: hover) {
+  .mode:hover:enabled {
+    background: var(--brass);
+  }
+}
+
+@media (min-width: 760px) {
+  .menu {
+    align-items: flex-start;
+    padding-left: max(6vw, env(safe-area-inset-left));
+    background: linear-gradient(90deg, rgba(12, 34, 26, 0.85), rgba(12, 34, 26, 0.45) 45%, transparent 75%);
+    text-align: left;
+  }
+
+  .menu h1 {
+    max-width: 440px;
+    font-size: 54px;
+  }
 }
 
 .error {
@@ -635,39 +742,24 @@ button:disabled {
 /* Wrong-way warning (shown by the game loop) */
 .wrong-way {
   position: absolute;
-  top: 42%;
+  top: 30%;
   left: 50%;
-  transform: translate(-50%, -50%);
-  display: none;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 22px;
-  border-radius: 12px;
-  background: rgba(214, 47, 47, 0.85);
-  color: #fff;
-  font-size: 22px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffb3a8;
+  font-size: 14px;
+  font-weight: 700;
   white-space: nowrap;
   pointer-events: none;
-  animation: blink 0.8s ease-in-out infinite alternate;
+  opacity: 0;
 }
 
+/* Only once you've faced the wrong way for a moment, not at every sharp turn. */
 .wrong-way.show {
-  display: flex;
-}
-
-.wrong-way-icon {
-  font-size: 32px;
-}
-
-@keyframes blink {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.6;
-  }
+  opacity: 1;
+  transition: opacity 0.2s 1s;
 }
 
 /* Race menu (✕ during a race) */
@@ -693,6 +785,17 @@ button:disabled {
 
 .notice {
   color: #ffd84a;
+  font-weight: 700;
+}
+
+.player-list .remove {
+  margin-top: 6px;
+  padding: 6px 12px;
+  border: 1px solid #ff7a6a;
+  border-radius: 8px;
+  background: transparent;
+  color: #ffb3a8;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -804,8 +907,17 @@ button:disabled {
 
 /* A phone on its side */
 @media (max-height: 480px) {
-  .overlay h1 {
+  .overlay h1,
+  .menu h1 {
     font-size: 24px;
+  }
+
+  .menu {
+    gap: 8px;
+  }
+
+  .mode {
+    padding: 8px 12px;
   }
 
   .horse-preview {
@@ -825,4 +937,135 @@ button:disabled {
   color: rgba(255, 255, 255, 0.8);
   font: 600 11px system-ui, sans-serif;
   text-decoration: none;
+}
+
+/* Jousting */
+.joust-hud {
+  width: min(400px, 74vw);
+}
+
+.joust-hud .hud-gait {
+  flex: 1;
+}
+
+.joust-hud .hud-gait:last-child {
+  text-align: right;
+}
+
+/* The other knight, to aim at */
+.joust-target {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  width: min(190px, 34vh);
+  transform: translateX(-50%);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.joust-target svg {
+  display: block;
+  width: 100%;
+}
+
+.joust-target path,
+.joust-target circle {
+  fill: rgba(255, 255, 255, 0.22);
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 1.2;
+}
+
+.joust-target .shield {
+  fill: rgba(70, 120, 220, 0.6);
+}
+
+.joust-target[data-zone='helm'] .helm,
+.joust-target[data-zone='shield'] .shield,
+.joust-target[data-zone='body'] .body {
+  fill: rgba(76, 217, 100, 0.75);
+}
+
+.joust-target text {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-anchor: middle;
+}
+
+.joust-target .dot {
+  fill: #ff3b30;
+  stroke: none;
+}
+
+.joust-target .dot-ring {
+  fill: none;
+  stroke: #ff3b30;
+  stroke-width: 2;
+}
+
+.joust-word {
+  position: absolute;
+  bottom: 26%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 900;
+  white-space: pre-line;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.joust-stick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+}
+
+.joust-knob {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.joust-spur {
+  position: relative;
+}
+
+/* Closes on the button as each stride comes round */
+.joust-spur::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 3px solid #ffd84a;
+  border-radius: 50%;
+  transform: scale(var(--ring, 1));
+  pointer-events: none;
+}
+
+.joust-spur.now,
+.joust-brace.now {
+  background: rgba(255, 216, 74, 0.75);
+  color: #1b1b1b;
+}
+
+.joust-brace {
+  background: rgba(47, 111, 211, 0.55);
+}
+
+.joust-brace.used {
+  opacity: 0.35;
+}
+
+/* Keep the knight in view behind the menu */
+.joust-setup {
+  justify-content: space-between;
+  background: linear-gradient(rgba(10, 24, 18, 0.5), transparent 35%, transparent 60%, rgba(10, 24, 18, 0.6));
 }

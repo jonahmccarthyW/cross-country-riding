@@ -5,7 +5,7 @@
 import { type HorseModifiers, NO_MODIFIERS } from '../../../shared/horses';
 import { type Animal, type AnimalWorld } from '../content/animals';
 import { type PatchDef } from '../content/patches';
-import { type Course, groundY, routeHeading } from '../course';
+import { centerX, FINISH_HALF_WIDTH, type Course, groundY, routeHeading } from '../course';
 import { wrapAngle } from '../math';
 import { createRng, type Rng } from '../rng';
 
@@ -189,14 +189,32 @@ export interface RaceState {
   finishTime: number | null;
 }
 
-export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS): RaceState {
-  const ground = groundY(course, 0, 0);
+/** Room between horses lined up at the start: this if there's space, and never less than LINE_MIN (m). */
+const LINE_GAP = 1.7;
+const LINE_MIN = 1.2;
+const ROW_GAP = 4;
+
+/**
+ * Where racer `index` of `count` stands at the start: side by side across the start line. If they
+ * don't all fit between the rails, the rest line up in rows behind.
+ */
+export function startSpot(course: Course, index: number, count: number): { x: number; z: number } {
+  const width = 2 * (course.halfWidth - HORSE_HALF_WIDTH - 0.2);
+  const perRow = Math.floor(width / LINE_MIN) + 1;
+  const row = Math.floor(index / perRow);
+  const inRow = Math.min(perRow, count - row * perRow);
+  const gap = inRow > 1 ? Math.min(LINE_GAP, width / (inRow - 1)) : 0;
+  return { x: ((index % perRow) - (inRow - 1) / 2) * gap, z: -row * ROW_GAP };
+}
+
+export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS, start = startSpot(course, 0, 1)): RaceState {
+  const ground = groundY(course, start.x, start.z);
   return {
     course,
     mode: 'ride',
-    horseX: 0,
+    horseX: start.x,
     horseY: ground,
-    horseZ: 0,
+    horseZ: start.z,
     horseHeading: 0,
     carrier: -1,
     loaded: false,
@@ -204,9 +222,9 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
     mountName: '',
     mods,
     time: 0,
-    x: 0,
+    x: start.x,
     y: ground,
-    z: 0,
+    z: start.z,
     vy: 0,
     ground,
     slope: 0,
@@ -287,19 +305,32 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
   };
 }
 
+/** Went by the finish outside its posts: has to go back and through it. */
+export function pastFinish(s: RaceState): boolean {
+  return !s.finished && s.z >= s.course.length;
+}
+
 /** Facing more than ~100° away from the route direction: going the wrong way. */
 export function isWrongWay(s: RaceState): boolean {
+  if (pastFinish(s)) return false; // going back is right
   return Math.cos(wrapAngle(s.heading - routeHeading(s.course, s.z))) < -0.17;
 }
+
+/** From the end of the finish line to the inside of its post (m). */
+const POST_ROOM = 0.3;
+/** Past the finish the field stops here (m). */
+const OVERRUN = 70;
 
 /** Checkpoints passed, and the finish line. */
 export function passMarkers(s: RaceState, prevZ: number): void {
   for (const cz of s.course.checkpoints) if (prevZ < cz && s.z >= cz && cz > s.checkpoint) s.checkpoint = cz;
-  if (s.z >= s.course.length) {
+  const end = s.course.length;
+  if (prevZ < end && s.z >= end && Math.abs(s.x - centerX(s.course, end)) <= FINISH_HALF_WIDTH + POST_ROOM) {
     s.finished = true;
     s.finishTime = s.time;
     for (const a of s.animals) a.speed = 0; // the race stops here
   }
+  s.z = Math.min(s.z, end + OVERRUN);
 }
 
 /** The horse rests while you're off it. */

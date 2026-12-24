@@ -20,16 +20,16 @@ export function signFor(n: number, racers: Racer[]): { text: string; colour: str
   if (named.length === 0) return CHEERS[n % CHEERS.length];
   if (n % 4 === 3) return CHEERS[cheers % CHEERS.length];
   const r = named[(n - cheers) % named.length];
-  return { text: `GO ${r.name.trim().toUpperCase()}!`, colour: r.colour };
+  return { text: `GO ${r.name.trim().toUpperCase()}`, colour: r.colour };
 }
 
-const W = 256;
-const H = 160;
+const W = 480;
+const H = 300;
 /** Kept between races: everyone with the same sign shares it. */
-const pictures = new Map<string, THREE.MeshLambertMaterial>();
+const pictures = new Map<string, THREE.MeshBasicMaterial>();
 
-/** A white card with a coloured edge: a racing horse and rider over the words. */
-function picture(text: string, colour: string): THREE.MeshLambertMaterial {
+/** A board in the rider's colour: a racing horse and rider, and the words as big as they'll go. */
+function picture(text: string, colour: string): THREE.MeshBasicMaterial {
   const key = `${colour}|${text}`;
   const made = pictures.get(key);
   if (made) return made;
@@ -37,31 +37,40 @@ function picture(text: string, colour: string): THREE.MeshLambertMaterial {
   canvas.width = W;
   canvas.height = H;
   const g = canvas.getContext('2d')!;
-  g.fillStyle = '#fbfaf4';
+  g.fillStyle = colour;
   g.fillRect(0, 0, W, H);
-  g.strokeStyle = colour;
-  g.lineWidth = 14;
-  g.strokeRect(7, 7, W - 14, H - 14);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 16;
+  g.strokeRect(8, 8, W - 16, H - 16);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = '#1b1b1b';
-  g.font = '72px sans-serif';
-  g.fillText('🏇', W / 2, 58);
-  let size = 46;
+  g.lineJoin = 'round';
+  g.fillStyle = '#ffffff';
+  g.font = '110px sans-serif';
+  g.fillText('🏇', W / 2, 86);
+  let size = 130;
   do g.font = `900 ${size}px sans-serif`;
-  while (g.measureText(text).width > W - 36 && --size > 14);
-  g.fillText(text, W / 2, 118, W - 36);
+  while (g.measureText(text).width > W - 56 && --size > 30);
+  // Outlined, so it reads on a pale colour too.
+  g.strokeStyle = '#141414';
+  g.lineWidth = 16;
+  g.strokeText(text, W / 2, 208, W - 56);
+  g.fillText(text, W / 2, 208, W - 56);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  const material = new THREE.MeshLambertMaterial({ map });
+  const material = new THREE.MeshBasicMaterial({ map }); // as bright in the shade as in the sun
   pictures.set(key, material);
   return material;
 }
 
-const STICK = new THREE.CylinderGeometry(0.02, 0.02, 1.3, 6).translate(0, 0.5, 0);
-// High enough over the hand that the card clears their head even with the arm down.
-const CARD = new THREE.BoxGeometry(1.2, 0.75, 0.03).translate(0, 1.45, 0.03);
+/** Height of a hand hanging down (m). */
+const HAND_LOW = 0.8;
+/** The sign goes up and down by this much of what the hand does, so it's steady enough to read. */
+const BOB = 0.35;
+const STICK = new THREE.CylinderGeometry(0.025, 0.025, 1.7, 6).translate(0, 0.6, 0);
+// High enough that the board clears their head even with the arm down.
+const CARD = new THREE.BoxGeometry(2.4, 1.5, 0.04).translate(0, 1.8, 0.04);
 const WOOD = new THREE.MeshLambertMaterial({ color: '#b08a5a' });
 const PAPER = new THREE.MeshLambertMaterial({ color: '#e9e6da' });
 
@@ -79,5 +88,7 @@ export function addSign(model: THREE.Object3D, n: number, racers: Racer[]): void
 export function moveSign(model: THREE.Object3D): void {
   const sign = model.children.find((c) => c.name === 'sign');
   const hand = sign?.userData.hand as THREE.Object3D | undefined;
-  if (sign && hand) model.worldToLocal(hand.getWorldPosition(sign.position));
+  if (!sign || !hand) return;
+  model.worldToLocal(hand.getWorldPosition(sign.position));
+  sign.position.y = HAND_LOW + (sign.position.y - HAND_LOW) * BOB;
 }

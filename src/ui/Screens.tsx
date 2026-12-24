@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { total, type DailyBoard } from '../../shared/daily';
+import { useState, type ReactNode } from 'react';
+import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
 import { breedOf, coatOf } from '../../shared/horses';
 import { RIDER_COLOURS } from '../../shared/riders';
 import type { HostVote, PlayerInfo, ResultRow, ServerPhase } from '../../shared/protocol';
@@ -100,6 +100,16 @@ function NameInput({ name, onName }: { name: string; onName: (name: string) => v
   return <input className="name-input" placeholder="Your name" maxLength={16} value={name} onChange={(e) => onName(e.target.value)} />;
 }
 
+/** One way to play, on the main menu. */
+function ModeCard({ name, about, onPick, disabled }: { name: string; about: string; onPick: () => void; disabled: boolean }) {
+  return (
+    <button className="mode" onClick={onPick} disabled={disabled}>
+      <strong>{name}</strong>
+      <span>{about}</span>
+    </button>
+  );
+}
+
 export function Menu(props: {
   name: string;
   onName: (name: string) => void;
@@ -110,6 +120,7 @@ export function Menu(props: {
   onJoin: () => void;
   onSolo: () => void;
   onDaily: () => void;
+  onJoust: () => void;
   quality: Quality;
   onQuality: (q: Quality) => void;
   sound: SoundSetting;
@@ -119,26 +130,25 @@ export function Menu(props: {
 }) {
   // Came from a join link: joining is the main thing.
   const invited = props.joinCode.length === 5;
+  const join = (
+    <div className="panel">
+      <h2>Join a friend</h2>
+      <JoinRow {...props} big={invited} />
+    </div>
+  );
   return (
-    <div className="overlay">
+    <div className="overlay menu">
       <h1>Cross Country Riding</h1>
       <NameInput name={props.name} onName={props.onName} />
       {props.error && <p className="error">{props.error}</p>}
-      <div className="menu-row">
-        <button className={invited ? 'secondary' : 'big'} onClick={props.onSolo} disabled={props.connecting}>
-          Ride solo
-        </button>
-        <button className={invited ? 'secondary' : 'big'} onClick={props.onDaily} disabled={props.connecting}>
-          Daily course
-        </button>
+      {invited && join}
+      <div className="modes">
+        <ModeCard name="Ride solo" about="Any course, any weather" onPick={props.onSolo} disabled={props.connecting} />
+        <ModeCard name="Daily races" about="Two a day, same for everyone" onPick={props.onDaily} disabled={props.connecting} />
+        <ModeCard name="Joust" about="Four knights to unseat" onPick={props.onJoust} disabled={props.connecting} />
+        <ModeCard name="Host a race" about="Up to 16 friends" onPick={props.onHost} disabled={props.connecting} />
       </div>
-      <div className="panel">
-        <h2>With friends</h2>
-        <JoinRow {...props} big={invited} />
-        <button className="secondary" onClick={props.onHost} disabled={props.connecting}>
-          Host a race
-        </button>
-      </div>
+      {!invited && join}
       <div className="menu-row">
         <button className="quiet" onClick={() => props.onQuality(props.quality === 'high' ? 'low' : 'high')}>
           Graphics: {props.quality === 'high' ? 'High' : 'Low'}
@@ -197,8 +207,10 @@ export function SoloSetup(
 /** The day's leaderboard: undefined while it loads, null if the server can't be reached. */
 type Board = DailyBoard | null | undefined;
 
-/** Today's course, the same for everyone, and its leaderboard. */
+/** Today's two courses, the same for everyone, and their leaderboards. */
 export function DailySetup(props: {
+  race: DailyRace;
+  onRace: (race: DailyRace) => void;
   settings: CourseSettings;
   board: Board;
   /** This device's best total today (s), or null. */
@@ -211,7 +223,8 @@ export function DailySetup(props: {
   return (
     <div className="overlay">
       <h1>Daily course</h1>
-      <p>Same course for everyone. New one every day.</p>
+      <p>Same courses for everyone. New ones every day.</p>
+      <Choice ids={DAILY_RACES} names={DAILY_LABELS} value={props.race} onPick={props.onRace} />
       <div className="lobby-body">
         <CourseFacts settings={props.settings} />
         <Leaderboard board={props.board} />
@@ -251,6 +264,32 @@ function Leaderboard({ board }: { board: Board }) {
   );
 }
 
+/** Everyone in the room. `onRemove` (host only): a button to put each of the others out, tapped twice to be sure. */
+function PlayerList({ players, hostId, myId, onRemove }: { players: PlayerInfo[]; hostId: number | null; myId: number | null; onRemove?: (id: number) => void }) {
+  const [sure, setSure] = useState<number | null>(null);
+  return (
+    <ul className="player-list">
+      {players.map((p) => (
+        <li key={p.id}>
+          {p.name}
+          {p.id === hostId && <span className="tag">host</span>}
+          {p.id === myId && <span className="tag">you</span>}
+          <span className="player-horse">
+            <span className="coat-dot" style={{ background: RIDER_COLOURS[p.rider.silks], borderColor: RIDER_COLOURS[p.rider.accent] }} title="Silks" />
+            <span className="coat-dot" style={{ background: coatOf(p.horse.coat).body }} />
+            {breedOf(p.horse.breed).name} · {coatOf(p.horse.coat).name}
+          </span>
+          {onRemove && p.id !== myId && (
+            <button className="remove" onClick={() => (sure === p.id ? onRemove(p.id) : setSure(p.id))}>
+              {sure === p.id ? `Tap again to remove ${p.name}` : 'Remove'}
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Lobby(props: CharacterProps & {
   /** Room code ('' until the server has answered). */
   code: string;
@@ -265,6 +304,8 @@ export function Lobby(props: CharacterProps & {
   /** Online (Render) only: the vote for a new host; null when there is none. */
   vote: HostVote | null;
   onVoteHost: () => void;
+  /** Host only. */
+  onRemove: (id: number) => void;
   onLeave: () => void;
 }) {
   const isHost = props.myId !== null && props.myId === props.hostId;
@@ -278,20 +319,7 @@ export function Lobby(props: CharacterProps & {
       )}
       {props.notice && <p className="notice">{props.notice}</p>}
       <div className="lobby-body">
-        <ul className="player-list">
-          {props.players.map((p) => (
-            <li key={p.id}>
-              {p.name}
-              {p.id === props.hostId && <span className="tag">host</span>}
-              {p.id === props.myId && <span className="tag">you</span>}
-              <span className="player-horse">
-                <span className="coat-dot" style={{ background: RIDER_COLOURS[p.rider.silks], borderColor: RIDER_COLOURS[p.rider.accent] }} title="Silks" />
-                <span className="coat-dot" style={{ background: coatOf(p.horse.coat).body }} />
-                {breedOf(p.horse.breed).name} · {coatOf(p.horse.coat).name}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={isHost ? props.onRemove : undefined} />
         <CharacterPicker {...props} />
         {isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
         {props.code && <JoinQr code={props.code} />}
@@ -334,7 +362,7 @@ export function RaceMenuButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-/** Solo: paused, with restart / quit. Online: the race keeps going; leave it, or (host) cancel it for everyone. */
+/** Solo: paused, with restart / quit. Online: the race keeps going; leave it, or (host) cancel it for everyone or remove someone. */
 export function RaceMenu(props: {
   online: boolean;
   isHost: boolean;
@@ -342,6 +370,10 @@ export function RaceMenu(props: {
   onRestart: () => void;
   onQuit: () => void;
   onCancelAll: () => void;
+  players: PlayerInfo[];
+  hostId: number | null;
+  myId: number | null;
+  onRemove: (id: number) => void;
   vote: HostVote | null;
   onVoteHost: () => void;
 }) {
@@ -365,6 +397,7 @@ export function RaceMenu(props: {
           Cancel race for everyone
         </button>
       )}
+      {props.online && props.isHost && props.players.length > 1 && <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={props.onRemove} />}
       {props.online && <VoteHostButton vote={props.vote} onVote={props.onVoteHost} />}
     </div>
   );

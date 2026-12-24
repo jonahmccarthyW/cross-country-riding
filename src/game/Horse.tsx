@@ -50,7 +50,7 @@ export function horseDims(b: BreedBuild): HorseDims {
 // ---------- Model ----------
 
 /** One horse's copy of the model: its own skeleton, colours and animation mixer. */
-interface HorseModel {
+export interface HorseModel {
   scene: THREE.Object3D;
   mesh: THREE.SkinnedMesh;
   materials: THREE.Material[];
@@ -339,7 +339,7 @@ export function createHorseRig(): HorseRig {
 // ---------- Components ----------
 
 /** The loaded horse model for one rig (suspends while the file loads). */
-function HorseModelView({ rig, coat, cloth, ghost }: { rig: HorseRig; coat: CoatId; cloth: string; ghost: boolean }) {
+function HorseModelView({ rig, coat, cloth, ghost, dress }: { rig: HorseRig; coat: CoatId; cloth: string; ghost: boolean; dress?: Dress }) {
   const gltf = useGLTF(HORSE_URL) as unknown as GLTF;
   const model = useMemo(() => makeModel(gltf, ghost), [gltf, ghost]);
   useLayoutEffect(() => {
@@ -352,8 +352,12 @@ function HorseModelView({ rig, coat, cloth, ghost }: { rig: HorseRig; coat: Coat
   }, [rig, model]);
   useLayoutEffect(() => paintCoat(model, coatOf(coat)), [model, coat]);
   useLayoutEffect(() => void model.clothMat.color.set(cloth), [model, cloth]);
+  useLayoutEffect(() => dress?.(model), [model, dress]);
   return <primitive object={model.scene} />;
 }
+
+/** Puts something on the horse (armour); returns how to take it off. */
+export type Dress = (model: HorseModel) => () => void;
 
 interface HorseProps {
   rig: HorseRig;
@@ -362,10 +366,11 @@ interface HorseProps {
   cloth?: string;
   /** See-through opponent horse. */
   ghost?: boolean;
+  dress?: Dress;
   children?: ReactNode;
 }
 
-export function Horse({ rig, horse = DEFAULT_HORSE, cloth = '#1d2b55', ghost = false, children }: HorseProps) {
+export function Horse({ rig, horse = DEFAULT_HORSE, cloth = '#1d2b55', ghost = false, dress, children }: HorseProps) {
   const d = useMemo(() => horseDims(breedOf(horse.breed).build), [horse.breed]);
   rig.dims = d;
 
@@ -374,7 +379,7 @@ export function Horse({ rig, horse = DEFAULT_HORSE, cloth = '#1d2b55', ghost = f
       <group ref={(g) => { rig.body = g; }} position-y={d.pivotY}>
         <group position-y={d.lift - d.pivotY} scale={[d.scaleX, d.scale, d.scaleZ]}>
           <Suspense fallback={null}>
-            <HorseModelView rig={rig} coat={horse.coat} cloth={cloth} ghost={ghost} />
+            <HorseModelView rig={rig} coat={horse.coat} cloth={cloth} ghost={ghost} dress={dress} />
           </Suspense>
         </group>
       </group>

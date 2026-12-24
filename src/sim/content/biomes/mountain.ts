@@ -18,6 +18,8 @@ export const mountain: BiomeDef = {
       { type: 'stag', perKm: 1 },
       { type: 'sheep', perKm: 1 },
       { type: 'fox', perKm: 0.6 },
+      { type: 'alpaca', perKm: 1 },
+      { type: 'donkey', perKm: 0.7 },
     ],
     patches: [],
   },

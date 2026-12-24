@@ -1,6 +1,6 @@
 // Writes the race into the HUD every frame (straight to the page, no React state).
 import { liveGap, type OnlineSession } from '../net/session';
-import { FOOT_SPEED, isWrongWay, PENALTY_MISSED, PENALTY_REFUSAL, type JumpTiming, type RaceState } from '../sim/race';
+import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, PENALTY_REFUSAL, type JumpTiming, type RaceState } from '../sim/race';
 import { fenceCards } from './content/obstacles';
 import { formatTime, type HudRefs } from '../ui/Hud';
 
@@ -30,6 +30,7 @@ function showJump(el: HTMLElement, race: RaceState): void {
 function statusText(race: RaceState, session: OnlineSession | null): string {
   if (race.thrown > 0) return `${race.thrownCause}: THROWN OFF! BACK TO THE CHECKPOINT`;
   if (race.time - race.lastThrownTime < 4.5) return 'BACK ON: TAP ▲ TO GO';
+  if (pastFinish(race)) return 'MISSED THE FINISH: GO BACK THROUGH IT';
   if (race.time - race.lastRearTime < 1.5) return `${race.rearCause}: THE HORSE REARS!`;
   if (race.time - race.lastBiteTime < 1.2) return 'BITTEN!';
   if (race.spook > 0) return 'SPOOKED!';

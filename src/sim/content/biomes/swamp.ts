@@ -19,6 +19,8 @@ export const swamp: BiomeDef = {
       { type: 'duck', perKm: 1.5 },
       { type: 'frog', perKm: 2.5 },
       { type: 'deer', perKm: 0.8 },
+      { type: 'boar', perKm: 0.9 },
+      { type: 'stag', perKm: 0.5 },
     ],
     patches: [{ type: 'mud', perKm: 7, radius: [5, 9], near: 0, far: 30 }],
   },

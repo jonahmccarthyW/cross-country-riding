@@ -1,6 +1,6 @@
 import type { BiomeDef } from './types';
 
-/** Open green farmland: gentle, a few trees, sheep, cows and deer. */
+/** Open green farmland: gentle, a few trees, farm animals, deer and the odd bull. */
 export const meadow: BiomeDef = {
   id: 'meadow',
   features: {
@@ -19,6 +19,11 @@ export const meadow: BiomeDef = {
       { type: 'cow', perKm: 1 },
       { type: 'fox', perKm: 0.8 },
       { type: 'duck', perKm: 2 },
+      { type: 'pig', perKm: 0.7 },
+      { type: 'dog', perKm: 0.6 },
+      { type: 'donkey', perKm: 0.6 },
+      { type: 'wildhorse', perKm: 0.5 },
+      { type: 'bull', perKm: 0.5 },
     ],
     patches: [],
   },

@@ -32,6 +32,18 @@ export interface Layout {
   landmarks: Landmark[];
   flags: (Spot & { color: THREE.Color })[];
   marquees: Spot[];
+  /** The grandstand, on its floor's level. */
+  stand: Spot;
+}
+
+/** The grandstand stands level on the highest ground under it, however that slopes (its boarding hides the rest). */
+function placeStand(course: Course): Spot {
+  const at = standSpot(course);
+  const cos = Math.cos(at.rot);
+  const sin = Math.sin(at.rot);
+  let top = -Infinity;
+  for (let lx = -5.6; lx <= 0; lx += 1.4) for (let lz = -12; lz <= 12; lz += 2) top = Math.max(top, terrainY(course, at.x + lx * cos + lz * sin, at.z - lx * sin + lz * cos));
+  return { ...at, y: top - 0.2 };
 }
 
 const sideOf = (rng: Rng) => (rng() < 0.5 ? -1 : 1);
@@ -48,7 +60,7 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
   const hw = course.halfWidth;
   const z0 = -Z_BEFORE;
   const z1 = course.length + Z_AFTER;
-  const out: Layout = { placed: [], landmarks: [], flags: [], marquees: [] };
+  const out: Layout = { placed: [], landmarks: [], flags: [], marquees: [], stand: placeStand(course) };
   const blocked = (x: number, z: number, margin: number) => nearFence(course, x, z, margin) || inFinishArea(course, x, z);
   const add = (type: string, x: number, z: number, s: number, rot = rng() * Math.PI * 2, y = terrainY(course, x, z)) => {
     const def = PROPS[type];
@@ -177,7 +189,7 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
 
   // Spectators: in the grandstand, then (steeplechase) behind the rails along the run-in. The
   // cross-country run-in crowd moves about: it's with the animals (sim/content/animals/people).
-  const stand = standSpot(course);
+  const { stand } = out;
   const cos = Math.cos(stand.rot);
   const sin = Math.sin(stand.rot);
   const person = (x: number, z: number, faceX: number, faceZ: number, y?: number) => add('spectator', x, z, range(rng, 0.92, 1.08), Math.atan2(faceX, faceZ) + range(rng, -0.4, 0.4), y);

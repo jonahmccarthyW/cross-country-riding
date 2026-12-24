@@ -1,8 +1,8 @@
 // Horse breeds and coats players pick in the lobby. Shared by client and
 // server (runtime code, no imports, erasable TypeScript only).
 
-export type BreedId = 'tbx' | 'ish' | 'warmblood' | 'angloarab' | 'connemara' | 'welshd' | 'welshmtn';
-export type CoatId = 'bay' | 'darkbay' | 'chestnut' | 'grey' | 'black' | 'palomino' | 'pink';
+export type BreedId = 'tbx' | 'ish' | 'warmblood' | 'angloarab' | 'connemara' | 'welshd' | 'welshmtn' | 'arab' | 'friesian' | 'andalusian' | 'quarter' | 'shire' | 'shetland';
+export type CoatId = 'bay' | 'darkbay' | 'chestnut' | 'grey' | 'black' | 'palomino' | 'pink' | 'liver' | 'flaxen' | 'buckskin' | 'dun' | 'silver' | 'blueroan' | 'redroan' | 'cremello' | 'white' | 'red' | 'gold' | 'green' | 'blue' | 'purple';
 
 export interface HorseChoice {
   breed: BreedId;
@@ -34,6 +34,7 @@ export interface Breed {
   build: BreedBuild;
 }
 
+/** Any breed goes with any coat. They only look different: every horse rides the same. */
 export const BREEDS: Breed[] = [
   {
     id: 'tbx',
@@ -70,6 +71,36 @@ export const BREEDS: Breed[] = [
     name: 'Welsh Mountain Pony',
     build: { scale: 0.72, legLength: 0.88, bodyLength: 0.92, girth: 1.1, neckLength: 0.85, neckThick: 1.1, headSize: 0.9, refined: 0.9, tailLift: 0.35, bone: 1 },
   },
+  {
+    id: 'arab',
+    name: 'Arabian',
+    build: { scale: 0.9, legLength: 1, bodyLength: 0.92, girth: 0.92, neckLength: 1, neckThick: 0.9, headSize: 0.84, refined: 1, tailLift: 0.5, bone: 0.85 },
+  },
+  {
+    id: 'friesian',
+    name: 'Friesian',
+    build: { scale: 1.04, legLength: 1, bodyLength: 0.97, girth: 1.14, neckLength: 1.08, neckThick: 1.2, headSize: 1.02, refined: 0.1, tailLift: 0.3, bone: 1.12 },
+  },
+  {
+    id: 'andalusian',
+    name: 'Andalusian',
+    build: { scale: 1, legLength: 0.98, bodyLength: 0.95, girth: 1.12, neckLength: 1.02, neckThick: 1.2, headSize: 0.98, refined: 0.2, tailLift: 0.2, bone: 1.05 },
+  },
+  {
+    id: 'quarter',
+    name: 'Quarter Horse',
+    build: { scale: 0.97, legLength: 0.94, bodyLength: 1.03, girth: 1.16, neckLength: 0.95, neckThick: 1.1, headSize: 0.95, refined: 0.2, tailLift: 0, bone: 1.1 },
+  },
+  {
+    id: 'shire',
+    name: 'Shire',
+    build: { scale: 1.12, legLength: 1.02, bodyLength: 1.03, girth: 1.1, neckLength: 1.05, neckThick: 1.25, headSize: 1.12, refined: 0, tailLift: 0, bone: 1.35 },
+  },
+  {
+    id: 'shetland',
+    name: 'Shetland Pony',
+    build: { scale: 0.7, legLength: 0.82, bodyLength: 0.95, girth: 1.2, neckLength: 0.82, neckThick: 1.2, headSize: 0.98, refined: 0.2, tailLift: 0.1, bone: 1.15 },
+  },
 ];
 
 export interface Coat {
@@ -90,19 +121,23 @@ export const COATS: Coat[] = [
   { id: 'black', name: 'Black', body: '#1f1b19', points: '#0d0b0a', legs: '#0d0b0a' },
   { id: 'palomino', name: 'Palomino', body: '#d6a85a', points: '#f4ead0', legs: '#c9994c' },
   { id: 'pink', name: 'Pink', body: '#e88bb4', points: '#f7d3e4', legs: '#d9779f' },
+  { id: 'liver', name: 'Liver chestnut', body: '#5e2f1c', points: '#4a2415', legs: '#54291a' },
+  { id: 'flaxen', name: 'Flaxen chestnut', body: '#a3532a', points: '#ecd3a0', legs: '#984c26' },
+  { id: 'buckskin', name: 'Buckskin', body: '#c99a55', points: '#1e1610', legs: '#1e1610' },
+  { id: 'dun', name: 'Dun', body: '#b08a62', points: '#33241a', legs: '#3d2b1f' },
+  { id: 'silver', name: 'Silver dapple', body: '#4a3630', points: '#d9d3c8', legs: '#5a453c' },
+  { id: 'blueroan', name: 'Blue roan', body: '#77808c', points: '#1b1c20', legs: '#1b1c20' },
+  { id: 'redroan', name: 'Strawberry roan', body: '#c4897a', points: '#7d3b2a', legs: '#8a4431' },
+  { id: 'cremello', name: 'Cremello', body: '#f0dfc0', points: '#fbf4e4', legs: '#ecd9b8' },
+  { id: 'white', name: 'White', body: '#f4f2ee', points: '#ffffff', legs: '#ebe8e2' },
+  { id: 'red', name: 'Red', body: '#c8322b', points: '#5a1512', legs: '#8f211c' },
+  { id: 'gold', name: 'Gold', body: '#e0a81e', points: '#fff0b0', legs: '#b98514' },
+  { id: 'green', name: 'Green', body: '#4fa565', points: '#d2f0c4', legs: '#37804b' },
+  { id: 'blue', name: 'Blue', body: '#3f78cf', points: '#c9e2ff', legs: '#2c58a0' },
+  { id: 'purple', name: 'Purple', body: '#8250c0', points: '#e0c8ff', legs: '#623a97' },
 ];
 
-/** The horses players choose from: one of each breed. They only look different: every horse rides the same. */
-export const HORSE_PRESETS: HorseChoice[] = [
-  { breed: 'tbx', coat: 'bay' },
-  { breed: 'ish', coat: 'darkbay' },
-  { breed: 'warmblood', coat: 'black' },
-  { breed: 'angloarab', coat: 'chestnut' },
-  { breed: 'connemara', coat: 'grey' },
-  { breed: 'welshd', coat: 'palomino' },
-  { breed: 'welshmtn', coat: 'pink' },
-];
-export const DEFAULT_HORSE = HORSE_PRESETS[0];
+export const DEFAULT_HORSE: HorseChoice = { breed: 'tbx', coat: 'bay' };
 
 export function breedOf(id: BreedId): Breed {
   return BREEDS.find((b) => b.id === id) ?? BREEDS[0];

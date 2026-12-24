@@ -10,27 +10,28 @@ import { BUILD_SCALE, HAIR_COLOURS, HEIGHT_SCALE, RIDER_COLOURS, SKINS, type Pat
 
 // ---------- Body measurements (m, medium height) ----------
 
-const THIGH = 0.42;
-const SHIN = 0.41;
+export const THIGH = 0.42;
+export const SHIN = 0.41;
 /** Hip height standing: thigh + shin + boot sole. */
 const HIP_HEIGHT = THIGH + SHIN + 0.05;
-const TORSO = 0.48;
+export const TORSO = 0.48;
 
 // ---------- Silks ----------
 
 const silksCache = new Map<string, THREE.CanvasTexture>();
 
-/** Jacket texture: the main colour with the pattern in the accent colour. */
-function silksTexture(main: string, accent: string, pattern: Pattern): THREE.Texture | null {
-  const key = `${main}${accent}${pattern}`;
+/** Jacket texture: the main colour with the pattern in the accent colour. `sharp`: finely drawn, for big things (a shield, a banner). */
+export function silksTexture(main: string, accent: string, pattern: Pattern, sharp = false): THREE.Texture | null {
+  const key = `${main}${accent}${pattern}${sharp}`;
   const hit = silksCache.get(key);
   if (hit) return hit;
   if (typeof document === 'undefined') return null;
   const S = 64;
   const c = document.createElement('canvas');
-  c.width = c.height = S;
+  c.width = c.height = sharp ? S * 8 : S;
   const g = c.getContext('2d');
   if (!g) return null;
+  g.scale(c.width / S, c.width / S);
   g.fillStyle = main;
   g.fillRect(0, 0, S, S);
   g.fillStyle = accent;
@@ -80,7 +81,8 @@ function silksTexture(main: string, accent: string, pattern: Pattern): THREE.Tex
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = THREE.NearestFilter;
+  if (!sharp) tex.magFilter = THREE.NearestFilter;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   silksCache.set(key, tex);
   return tex;
 }
@@ -99,7 +101,7 @@ function star(g: CanvasRenderingContext2D, x: number, y: number, r: number): voi
 // ---------- Model ----------
 
 /** A soft, rounded shape filling `size`, `top` and `bottom` times as wide at its ends. */
-function soft([x, y, z]: [number, number, number], top = 1, bottom = 1): THREE.BufferGeometry {
+export function soft([x, y, z]: [number, number, number], top = 1, bottom = 1): THREE.BufferGeometry {
   const g = new RoundedBoxGeometry(x, y, z, 4, Math.min(x, y, z) * 0.46);
   const pos = g.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
@@ -112,7 +114,7 @@ function soft([x, y, z]: [number, number, number], top = 1, bottom = 1): THREE.B
 }
 
 /** An egg shape filling `size`. */
-const egg = ([x, y, z]: [number, number, number]) => new THREE.SphereGeometry(0.5, 16, 12).scale(x, y, z);
+export const egg = ([x, y, z]: [number, number, number]) => new THREE.SphereGeometry(0.5, 16, 12).scale(x, y, z);
 
 export interface RiderRig {
   /** Placed in the world: on the saddle, or standing on the ground (at hip height). */
@@ -133,7 +135,14 @@ export interface RiderRig {
   dispose: () => void;
 }
 
-export function buildRider(choice: RiderChoice, shadows = true): RiderRig {
+/** What a rider's clothes are fixed to, for `dress` (armour) to add to. Each part hangs from its joint. */
+export interface RiderParts extends Pick<RiderRig, 'torso' | 'head' | 'shoulders' | 'elbows' | 'hips' | 'knees'> {
+  part: (parent: THREE.Object3D, size: [number, number, number], m: THREE.Material | string, at: [number, number, number], geo?: THREE.BufferGeometry) => THREE.Mesh;
+  pivot: (parent: THREE.Object3D, at: [number, number, number]) => THREE.Group;
+}
+
+/** `dress`: puts something else on in place of the riding hat and hair. */
+export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: RiderParts) => void): RiderRig {
   const geos: THREE.BufferGeometry[] = [];
   const mats = new Map<string, THREE.Material>();
   const mat = (colour: string) => {
@@ -182,29 +191,31 @@ export function buildRider(choice: RiderChoice, shadows = true): RiderRig {
   part(head, [0, 0, 0], skin, [0, 0.11, 0.005], egg([0.18, 0.235, 0.205]));
   part(head, [0, 0, 0], skin, [0, 0.095, 0.108], egg([0.03, 0.045, 0.035])); // nose
   for (const s of [-1, 1]) part(head, [0, 0, 0], '#221a14', [s * 0.038, 0.118, 0.092], egg([0.022, 0.026, 0.016]));
-  // Helmet with a peak, in the helmet colour.
-  part(head, [0, 0, 0], RIDER_COLOURS[choice.helmet], [0, 0.15, 0], new THREE.SphereGeometry(0.128, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.55));
-  part(head, [0.17, 0.022, 0.11], RIDER_COLOURS[choice.helmet], [0, 0.152, 0.125]).rotation.x = 0.14;
-  // Hair (below the helmet at the back).
-  switch (choice.hairStyle) {
-    case 'short':
-      part(head, [0.19, 0.08, 0.05], hair, [0, 0.1, -0.095]);
-      break;
-    case 'ponytail':
-      part(head, [0.19, 0.08, 0.05], hair, [0, 0.1, -0.095]);
-      part(head, [0, 0, 0], hair, [0, 0.0, -0.15], soft([0.075, 0.24, 0.075], 1, 0.45)).rotation.x = 0.35;
-      break;
-    case 'plait':
-      part(head, [0.19, 0.08, 0.05], hair, [0, 0.1, -0.095]);
-      part(head, [0, 0, 0], hair, [0, -0.07, -0.13], soft([0.065, 0.34, 0.065], 1, 0.55)).rotation.x = 0.15;
-      break;
-    case 'bun':
-      part(head, [0.19, 0.08, 0.05], hair, [0, 0.1, -0.095]);
-      part(head, [0, 0, 0], hair, [0, 0.07, -0.14], egg([0.12, 0.12, 0.11]));
-      break;
-    case 'long':
-      part(head, [0.21, 0.3, 0.06], hair, [0, 0.0, -0.1]);
-      break;
+  if (!dress) {
+    // Helmet with a peak, in the helmet colour.
+    part(head, [0, 0, 0], RIDER_COLOURS[choice.helmet], [0, 0.15, 0], new THREE.SphereGeometry(0.128, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.55));
+    part(head, [0.17, 0.022, 0.11], RIDER_COLOURS[choice.helmet], [0, 0.152, 0.125]).rotation.x = 0.14;
+    // Hair (below the helmet at the back).
+    switch (choice.hairStyle) {
+      case 'short':
+        part(head, [0.19, 0.08, 0.05], hair, [0, 0.1, -0.095]);
+        break;
+      case 'ponytail':
+        part(head, [0.19, 0.08, 0.05], hair, [0, 0.1, -0.095]);
+        part(head, [0, 0, 0], hair, [0, 0.0, -0.15], soft([0.075, 0.24, 0.075], 1, 0.45)).rotation.x = 0.35;
+        break;
+      case 'plait':
+        part(head, [0.19, 0.08, 0.05], hair, [0, 0.1, -0.095]);
+        part(head, [0, 0, 0], hair, [0, -0.07, -0.13], soft([0.065, 0.34, 0.065], 1, 0.55)).rotation.x = 0.15;
+        break;
+      case 'bun':
+        part(head, [0.19, 0.08, 0.05], hair, [0, 0.1, -0.095]);
+        part(head, [0, 0, 0], hair, [0, 0.07, -0.14], egg([0.12, 0.12, 0.11]));
+        break;
+      case 'long':
+        part(head, [0.21, 0.3, 0.06], hair, [0, 0.0, -0.1]);
+        break;
+    }
   }
 
   const shoulders: THREE.Group[] = [];
@@ -230,6 +241,7 @@ export function buildRider(choice: RiderChoice, shadows = true): RiderRig {
     hips.push(hip);
     knees.push(knee);
   }
+  dress?.({ part, pivot, torso, head, shoulders, elbows, hips, knees });
 
   return {
     root,

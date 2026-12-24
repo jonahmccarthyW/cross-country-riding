@@ -13,6 +13,9 @@ const WARNING = 1.7;
 const TOO_CLOSE = 3;
 /** Room they leave each side of a horse's path (m). */
 const CLEAR = 2.8;
+/** Sign holders stand their ground so you can read the sign: they only move for a horse about to hit them. */
+const SIGN_WARNING = 0.7;
+const SIGN_CLEAR = 1.4;
 const RUN = 5.5;
 const WALK = 1.4;
 const CHEER_RANGE = 45;
@@ -20,15 +23,25 @@ const CHEER_RANGE = 45;
 const SIGN_RANGE = 90;
 const SIGN_EVERY = 45; // m
 
+/** The odd one doesn't see you coming: at speed you knock them down, and they stay down. */
+const OBLIVIOUS = 0.08;
+const KNOCK_SPEED = 6; // m/s
+/** Time they take to fall (s). */
+export const FALL_TIME = 0.35;
+
+/** Is this one of those? The same people every time on a course. */
+const oblivious = (a: Animal, course: Course) => (a.id * 0.618 + course.seed * 0.367) % 1 < OBLIVIOUS;
+
 /** Which way out of this horse's path: −1 or 1 across it, or 0 if they aren't in it. */
 function wayOut(a: Animal, h: SeenHorse): number {
+  const [warning, clear] = a.sign === undefined ? [WARNING, CLEAR] : [SIGN_WARNING, SIGN_CLEAR];
   const fx = Math.sin(h.heading);
   const fz = Math.cos(h.heading);
   const dx = a.x - h.x;
   const dz = a.z - h.z;
   const ahead = dx * fx + dz * fz;
   const across = dx * fz - dz * fx;
-  if (Math.abs(across) > CLEAR || ahead < -TOO_CLOSE || ahead > Math.max(TOO_CLOSE, h.speed * WARNING * a.nerve)) return 0;
+  if (Math.abs(across) > clear || ahead < -TOO_CLOSE || ahead > Math.max(TOO_CLOSE, h.speed * warning * a.nerve)) return 0;
   // To the side they're on already; right in the middle, each picks its own.
   if (Math.abs(across) < 0.2) return a.id % 2 ? 1 : -1;
   return Math.sign(across);
@@ -45,9 +58,22 @@ function squeezeOut(a: Animal, h: SeenHorse): void {
 
 function update(a: Animal, w: AnimalWorld, dt: number): void {
   a.timer -= dt;
+  if (a.mode === 'dead') {
+    speedToward(a, 0, 9, dt); // sliding to a stop
+    if (a.speed !== 0) move(a, w, dt);
+    return;
+  }
   // Steeplechase: they're safe behind the rails.
   if (w.course.kind === 'xc') for (const h of w.horses) {
     if (h.down) continue;
+    if (h.speed > KNOCK_SPEED && oblivious(a, w.course)) {
+      if (distToBody(a, h) > 0.9 || h.air > 1.2) continue;
+      a.mode = 'dead';
+      a.timer = FALL_TIME;
+      a.heading = h.heading + Math.PI; // facing the horse, thrown backwards
+      a.speed = -h.speed * 0.4;
+      return;
+    }
     const way = wayOut(a, h);
     if (way !== 0) {
       a.mode = 'dodge';

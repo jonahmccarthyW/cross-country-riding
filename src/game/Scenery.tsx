@@ -4,7 +4,6 @@ import { useFrame } from '@react-three/fiber';
 import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Course } from '../sim/course';
-import { standSpot } from '../sim/props';
 import type { BiomeLook } from './content/biomes';
 import { courseLook } from './content/skies';
 import { box, build, cyl, type Part } from './lowpoly';
@@ -15,20 +14,61 @@ import { Scatter } from './scenery/Scatter';
 
 // ---------- Shapes ----------
 
-/** Facing +x, 24 m long: four tiers, back wall, roof on posts. */
+/**
+ * Facing +x, 24 m long: white boarding down into the ground, four tiers with wooden benches, and a
+ * red-and-white striped canopy with a scalloped edge and flags. People stand on the tiers (layout.ts).
+ */
 function grandstand(): THREE.BufferGeometry {
+  const WHITE = '#f4f2ea';
+  const GREEN = '#2f6b4a';
+  const RED = '#cf3b35';
+  const WOOD = '#b98d5c';
+  const L = 24;
+  const DOWN = 12; // how far the boarding goes below its floor, for ground that falls away
   const parts: Part[] = [];
+  const add = (geo: THREE.BufferGeometry, color: string, at: Part['at'], rotZ?: number) => parts.push({ geo, color, at, rotZ });
+
+  // Boarding: white panels between green posts, along the front and both ends, with a green rail on top.
+  for (let k = 0; k < 12; k++) add(box(0.1, DOWN + 0.42, 1.8), WHITE, [0.08, (0.42 - DOWN) / 2, -L / 2 + 1 + k * 2]);
+  for (let k = 0; k <= 12; k++) add(box(0.16, DOWN + 0.5, 0.2), GREEN, [0.08, (0.5 - DOWN) / 2, -L / 2 + k * 2]);
+  for (const s of [-1, 1]) add(box(5.7, DOWN + 0.5, 0.12), WHITE, [-2.8, (0.5 - DOWN) / 2, s * (L / 2 + 0.02)]);
+  add(box(0.2, 0.08, L + 0.3), GREEN, [0.08, 0.5, 0]);
+
   for (let i = 0; i < 4; i++) {
-    parts.push({ geo: box(1.4, 0.5 * (i + 1), 24), color: '#c4bcac', at: [-i * 1.4 - 0.7, 0.25 * (i + 1), 0] });
+    const x = -i * 1.4;
+    const top = 0.5 * (i + 1);
+    add(box(1.4, top, L), '#d8cfbb', [x - 0.7, top / 2, 0]);
+    add(box(0.06, 0.12, L), GREEN, [x + 0.01, top - 0.06, 0]); // nosing
+    add(box(0.34, 0.06, L - 1), WOOD, [x - 1.14, top + 0.42, 0]); // bench
+    for (let z = -L / 2 + 1.5; z < L / 2; z += 3) add(box(0.26, 0.4, 0.08), WHITE, [x - 1.14, top + 0.2, z]);
+    // Handrail down each end, a post to a tier.
+    for (const s of [-1, 1]) add(box(0.07, 1, 0.07), WHITE, [x - 0.7, top + 0.5, s * (L / 2 - 0.08)]);
   }
-  parts.push({ geo: box(0.3, 4.6, 24.4), color: '#8c3b2e', at: [-5.75, 2.3, 0] });
-  for (const z of [-12, -12 + 8, 12 - 8, 12]) {
-    parts.push({ geo: box(0.18, 5.2, 0.18), color: '#f2f2f2', at: [0.1, 2.6, z] });
+  for (const s of [-1, 1]) add(box(4.5, 0.08, 0.08), GREEN, [-2.8, 2.25, s * (L / 2 - 0.08)], -Math.atan(0.5 / 1.4));
+
+  // Back: white boards with a gap under the canopy to let the light in.
+  add(box(0.12, DOWN + 3.4, L + 0.2), WHITE, [-5.72, (3.4 - DOWN) / 2, 0]);
+  add(box(0.18, 0.12, L + 0.3), GREEN, [-5.72, 3.44, 0]);
+
+  // Canopy: stripes sloping down to the back, on slim posts.
+  const TILT = 0.12;
+  const STRIPES = 16;
+  const wide = (L + 1.6) / STRIPES;
+  for (let k = 0; k < STRIPES; k++) {
+    const z = -(L + 1.6) / 2 + (k + 0.5) * wide;
+    const color = k % 2 ? WHITE : RED;
+    add(box(7.4, 0.1, wide), color, [-2.5, 5.25, z], TILT);
+    add(box(0.07, 0.4, wide), color, [1.17, 5.5, z]);
+    parts.push({ geo: cyl(wide / 2, wide / 2, 0.07, 12), color, at: [1.17, 5.3, z], rotZ: Math.PI / 2, scale: [0.45, 1, 1] }); // scallop
   }
-  parts.push({ geo: box(7.2, 0.22, 25.2), color: '#2f6b3a', at: [-2.6, 5.15, 0], rotZ: 0.12 });
-  parts.push({ geo: box(0.25, 0.6, 25.2), color: '#f2f2f2', at: [0.85, 5.3, 0] });
-  for (const z of [-12.4, 12.4]) parts.push({ geo: box(6, 4.6, 0.25), color: '#a8493a', at: [-2.9, 2.3, z] });
-  return build(parts, 0.04);
+  for (const z of [-L / 2, -L / 6, L / 6, L / 2]) {
+    add(cyl(0.07, 0.07, 5.5, 8), WHITE, [0.12, 2.75, z]);
+    add(cyl(0.07, 0.07, 4.9, 8), WHITE, [-5.6, 2.45, z]);
+    // Flag on the front edge.
+    add(cyl(0.03, 0.03, 1.5, 5), WHITE, [0.9, 6.4, z]);
+    add(box(0.03, 0.42, 0.75), z < 0 ? RED : GREEN, [0.9, 6.9, z + 0.4]);
+  }
+  return build(parts, 0.025);
 }
 
 /** Marquee: white walls and a red peaked roof. */
@@ -52,11 +92,11 @@ function pennant(): THREE.BufferGeometry {
   return geo;
 }
 
-const GEOMETRY = { stand: grandstand(), marquee: marquee(), pole: pole(), pennant: pennant() };
+export const GEOMETRY = { stand: grandstand(), marquee: marquee(), pole: pole(), pennant: pennant() };
 
 // ---------- Components ----------
 
-function Instances({ geometry, items, shadows, doubleSide = false }: { geometry: THREE.BufferGeometry; items: (Spot & { color?: THREE.Color })[]; shadows: boolean; doubleSide?: boolean }) {
+export function Instances({ geometry, items, shadows, doubleSide = false }: { geometry: THREE.BufferGeometry; items: (Spot & { color?: THREE.Color })[]; shadows: boolean; doubleSide?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -127,7 +167,7 @@ export function Scenery({ course, quality }: { course: Course; quality: QualityS
   const look = courseLook(course);
   const items = useMemo(() => layout(course, quality, look), [course, quality, look]);
   const poles = useMemo(() => items.flags.map(({ color: _, ...spot }) => spot), [items]);
-  const stand = standSpot(course);
+  const { stand } = items;
   const sh = quality.shadows;
   return (
     <group>

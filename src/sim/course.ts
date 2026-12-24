@@ -128,6 +128,8 @@ function typesFor(kind: CourseKind): string[] {
 }
 
 const STEEPLE_HALF_WIDTH = 5;
+/** The finish line reaches this far each side of the middle (m), with a post just outside each end. You have to go between them. */
+export const FINISH_HALF_WIDTH = 5;
 
 export const DEFAULT_SEED = 1337;
 

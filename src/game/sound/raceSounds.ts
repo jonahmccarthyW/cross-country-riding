@@ -45,6 +45,11 @@ const ON_MODE: Record<string, { sound: SoundName; gain: number }> = {
   'crocodile:windup': { sound: 'hiss', gain: 1 },
   'rattlesnake:rattle': { sound: 'rattle', gain: 0.8 },
   'rattlesnake:struck': { sound: 'hiss', gain: 0.8 },
+  'bull:paw': { sound: 'cow', gain: 1 },
+  'bull:charge': { sound: 'growl', gain: 0.7 },
+  'wildhorse:flee': { sound: 'snort1', gain: 0.7 },
+  'dog:look': { sound: 'growl', gain: 0.25 },
+  'husky:look': { sound: 'growl', gain: 0.25 },
   'sheep:flee': { sound: 'sheep', gain: 0.5 },
 };
 /** The same call isn't made again this soon (s): a pack howls once, not four times over. */
@@ -55,10 +60,15 @@ const CROWD_AFTER = 12; // s it takes to quieten once you've finished
 
 const between = (a: number, b: number) => a + (b - a) * Math.random();
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
-const HOOVES = ['hoof1', 'hoof2', 'hoof3', 'hoof4'] as const;
+export const HOOVES = ['hoof1', 'hoof2', 'hoof3', 'hoof4'] as const;
 const SPLASHES = ['splash1', 'splash2'] as const;
 const BREATHS = ['breath1', 'breath2', 'breath3'] as const;
 const SNORTS = ['snort1', 'snort2'] as const;
+
+/** Hooves: calls `strike` for each one that came down as the stride went from `before` to `now` (0..1). */
+export function eachHoof(before: number, now: number, speed: number, strike: () => void): void {
+  for (const at of hoofFalls(speed)) if (before <= now ? at > before && at <= now : at > before || at <= now) strike();
+}
 
 export class RaceSounds {
   private race: RaceState | null = null;
@@ -99,17 +109,14 @@ export class RaceSounds {
   }
 
   private horse(race: RaceState, rig: HorseRig, place: (typeof PLACES)[BiomeId], dt: number): void {
-    // Hooves: each one as it comes down in the horse's stride.
     const before = this.cycle;
     this.cycle = rig.cycle;
     if (race.grounded && race.speed > 0.4) {
       const loud = 0.25 + 0.6 * Math.min(1, race.speed / SPEED.gallop);
-      for (const at of hoofFalls(race.speed)) {
-        const passed = before <= this.cycle ? at > before && at <= this.cycle : at > before || at <= this.cycle;
-        if (!passed) continue;
+      eachHoof(before, this.cycle, race.speed, () => {
         if (race.inWater) play(pick(SPLASHES), { gain: loud * 0.5, rate: between(0.95, 1.3), pan: between(-0.2, 0.2) });
         else play(pick(HOOVES), { gain: loud * place.hoof * between(0.8, 1), rate: place.pitch * between(0.93, 1.07), pan: between(-0.15, 0.15) });
-      }
+      });
     }
 
     // Landing from a jump: harder from higher.

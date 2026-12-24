@@ -7,7 +7,7 @@ export const soundSetting = stored<SoundSetting>('steeplechase.sound', ['on', 'o
 
 const NAMES = [
   'hoof1', 'hoof2', 'hoof3', 'hoof4', 'land', 'splash1', 'splash2', 'breath1', 'breath2', 'breath3', 'snort1', 'snort2', 'crowd', 'cheer',
-  'birds', 'swamp', 'wind', 'duck', 'frog', 'cow', 'sheep', 'bear', 'growl', 'howl', 'rattle', 'hiss',
+  'birds', 'swamp', 'wind', 'duck', 'frog', 'cow', 'sheep', 'bear', 'growl', 'howl', 'rattle', 'hiss', 'clang', 'crack', 'fanfare',
 ] as const;
 /** Rain is made here rather than loaded. */
 export type SoundName = (typeof NAMES)[number] | 'rain';

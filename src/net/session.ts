@@ -5,6 +5,8 @@ import type { HorseChoice } from '../../shared/horses';
 import type { RiderChoice } from '../../shared/riders';
 import type { HorseRig } from '../game/Horse';
 import type { ClientMsg, PlayerInfo, Snapshot } from '../../shared/protocol';
+import { groundY, type Course } from '../sim/course';
+import { startSpot } from '../sim/race';
 
 export const SEND_INTERVAL = 1 / 15; // s of race time between state messages
 /**
@@ -48,7 +50,7 @@ export interface OnlineSession {
   myId: number;
   opponents: Map<number, Opponent>;
   /** Everyone in the race, me too, as the server names them. */
-  racers: { name: string; rider: RiderChoice }[];
+  racers: PlayerInfo[];
   /** My own furthest-distance history (only grows). */
   mine: { rt: number; z: number }[];
   lastSent: number;
@@ -86,6 +88,17 @@ export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSe
       });
   }
   return { myId, opponents, racers, mine: [], lastSent: -Infinity, kickedBy: '', doubles: new Map(), rigs: new Map(), send };
+}
+
+/** Put everyone in their place on the start line, to be seen from the countdown on. Returns mine. */
+export function lineUp(session: OnlineSession, course: Course): { x: number; z: number } {
+  const spots = session.racers.map((_, i) => startSpot(course, i, session.racers.length));
+  session.racers.forEach((r, i) => {
+    const { x, z } = spots[i];
+    // Before the race's first moment, so whatever they send first comes after it.
+    session.opponents.get(r.id)?.snaps.push({ rt: -1, x, y: groundY(course, x, z), z, h: 0, s: 0, p: 0 });
+  });
+  return spots[session.racers.findIndex((r) => r.id === session.myId)] ?? startSpot(course, 0, 1);
 }
 
 /** Samples kept per horse: a few seconds is plenty to draw from (the gap uses `progress`). */

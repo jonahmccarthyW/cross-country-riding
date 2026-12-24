@@ -1,11 +1,16 @@
-// The daily course: one course a day, the same for everyone, worked out from the date alone. And its
-// leaderboard's messages. Shared by client and server (runtime code, erasable TypeScript only).
+// The daily courses: a short and a medium one each day, the same for everyone, worked out from the date
+// alone. And their leaderboards' messages. Shared by client and server (runtime code, erasable TypeScript only).
 import { BIOME_IDS, SKY_IDS, type CourseSettings } from './settings.ts';
 
 /** The day (UTC, YYYY-MM-DD) at `ms` since 1970: everyone's course changes at the same moment. */
 export function dayOf(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
+
+export const DAILY_RACES = ['short', 'medium'] as const;
+export type DailyRace = (typeof DAILY_RACES)[number];
+export const DAILY_LABELS: Record<DailyRace, string> = { short: 'Short', medium: 'Medium' };
+const DAILY_LENGTH: Record<DailyRace, number> = { short: 600, medium: 1200 }; // m
 
 /** A whole number from 0 up to (not including) `n`, always the same for a day and what it's for. */
 function roll(day: string, what: string, n: number): number {
@@ -16,12 +21,13 @@ function roll(day: string, what: string, n: number): number {
   return ((h ^ (h >>> 16)) >>> 0) % n;
 }
 
-export function dailyCourse(day: string): { seed: number; settings: CourseSettings } {
+export function dailyCourse(date: string, race: DailyRace): { seed: number; settings: CourseSettings } {
+  const day = `${race}:${date}`; // each race has its own course
   return {
     seed: 1 + roll(day, 'seed', 999_999),
     settings: {
       kind: roll(day, 'kind', 5) === 0 ? 'steeplechase' : 'xc',
-      length: 1000 + 200 * roll(day, 'length', 4),
+      length: DAILY_LENGTH[race],
       obstacles: 2 + roll(day, 'obstacles', 3),
       curves: 1 + roll(day, 'curves', 3),
       hills: 1 + roll(day, 'hills', 3),
@@ -37,6 +43,7 @@ export const total = (r: { time: number; penalty: number }): number => r.time + 
 /** A finished ride, sent for the leaderboard. */
 export interface DailyRide {
   day: string;
+  race: DailyRace;
   /** Made up on each device and never shown to anyone, so a better ride replaces that device's last one. */
   id: string;
   name: string;
@@ -52,9 +59,10 @@ export interface DailyRow {
   you: boolean;
 }
 
-/** The best rides of the day, and yours if it isn't among them. */
+/** The best rides of one of the day's races, and yours if it isn't among them. */
 export interface DailyBoard {
   day: string;
+  race: DailyRace;
   riders: number;
   rows: DailyRow[];
 }

@@ -20,6 +20,8 @@ export const forest: BiomeDef = {
       { type: 'fox', perKm: 1 },
       { type: 'bear', perKm: 0.4 },
       { type: 'duck', perKm: 1.5 },
+      { type: 'boar', perKm: 1.1 },
+      { type: 'wildhorse', perKm: 0.5 },
     ],
     patches: [],
   },

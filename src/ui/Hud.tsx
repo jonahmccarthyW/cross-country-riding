@@ -44,8 +44,7 @@ export function Hud({ refs }: { refs: HudRefs }) {
   return (
     <>
     <div className="wrong-way" ref={(e) => { refs.wrongWay = e; }}>
-      <span className="wrong-way-icon">↻</span>
-      <span>WRONG WAY — TURN AROUND</span>
+      ↻ Wrong way
     </div>
     <div className="jump-timing" ref={(e) => { refs.jump = e; }} />
     <div className="hud">

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { ThreeElements } from '@react-three/fiber';
 import * as THREE from 'three';
-import { centerX, terrainY, type Course } from '../sim/course';
+import { centerX, FINISH_HALF_WIDTH, terrainY, type Course } from '../sim/course';
 import type { QualitySettings } from './quality';
 import type { BiomeLook } from './content/biomes';
 import { courseLook } from './content/skies';
@@ -17,6 +18,48 @@ const Z_AFTER = 80;
 /** Metres per repeat of the ground textures. */
 const GRASS_TILE = 6;
 const DIRT_TILE = 5;
+
+/** Stops the ground repeating like tiles: mixes in the same picture bigger and turned, more so further off. */
+const unrepeat: THREE.Material['onBeforeCompile'] = (s) => {
+  s.fragmentShader = s.fragmentShader.replace(
+    '#include <map_fragment>',
+    `#ifdef USE_MAP
+      vec4 closeUp = texture2D(map, vMapUv);
+      vec4 broad = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.31);
+      diffuseColor *= mix(closeUp, broad, 0.3 + 0.35 * smoothstep(12.0, 70.0, vViewPosition.z));
+    #endif`,
+  );
+};
+
+/**
+ * The material of every ground surface. `layer`: how many surfaces lie under it. Each layer is drawn as
+ * if a touch nearer, so they never flicker through each other.
+ */
+export function GroundMaterial({ layer = 0, ...props }: { layer?: number } & ThreeElements['meshLambertMaterial']) {
+  return <meshLambertMaterial onBeforeCompile={unrepeat} polygonOffset={layer > 0} polygonOffsetFactor={-layer} polygonOffsetUnits={-layer * 4} {...props} />;
+}
+
+/** A thin band on the ground from (x0, z) to (x1, z), `depth` along the course. Adds to `positions` and `indices`. */
+export function bandAcross(course: Course, x0: number, x1: number, z: number, depth: number, positions: number[], indices: number[]): void {
+  const n = Math.max(2, Math.ceil(Math.abs(x1 - x0)));
+  const first = positions.length / 3;
+  for (let k = 0; k <= n; k++) {
+    const x = x0 + ((x1 - x0) * k) / n;
+    for (const dz of [-depth / 2, depth / 2]) positions.push(x, terrainY(course, x, z + dz) + 0.06, z + dz);
+    if (k > 0) {
+      const a = first + (k - 1) * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+}
+
+export function bandGeometry(positions: number[], indices: number[]): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 /**
  * Strip along the centreline: one vertex per lateral offset per sample, each lifted `lift` above the
@@ -164,24 +207,26 @@ function Posts({ course, off, height, color, map, shadows }: { course: Course; o
 }
 
 function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: number; shadows: boolean }) {
-  const startY = terrainY(course, 0, 0);
   const fz = course.length;
   const fx = centerX(course, fz);
+  const lines = useMemo(() => {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    bandAcross(course, -halfSpan, halfSpan, 0, 0.4, positions, indices);
+    bandAcross(course, fx - halfSpan, fx + halfSpan, fz, 0.6, positions, indices);
+    return bandGeometry(positions, indices);
+  }, [course, halfSpan, fx, fz]);
   const fy = terrainY(course, fx, fz);
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[0, startY + 0.06, 0]}>
-        <planeGeometry args={[halfSpan * 2, 0.4]} />
-        <meshLambertMaterial color="#ffffff" />
+      <mesh geometry={lines}>
+        <GroundMaterial layer={3} color="#ffffff" />
       </mesh>
       <group position={[fx, fy, fz]}>
-        <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, 0]}>
-          <planeGeometry args={[halfSpan * 2, 0.6]} />
-          <meshLambertMaterial color="#ffffff" />
-        </mesh>
         {[-1, 1].map((side) => (
-          <mesh key={side} position={[side * (halfSpan + 0.45), 1.75, 0]} castShadow={shadows}>
-            <boxGeometry args={[0.25, 3.5, 0.25]} />
+          <mesh key={side} position={[side * (halfSpan + 0.45), 0.75, 0]} castShadow={shadows}>
+            {/* Down into the ground, wherever it slopes to. */}
+            <boxGeometry args={[0.25, 5.5, 0.25]} />
             <meshLambertMaterial color="#222222" />
           </mesh>
         ))}
@@ -239,7 +284,7 @@ function Patches({ course }: { course: Course }) {
         if (!look) return null;
         return (
           <mesh key={i} geometry={geo} receiveShadow>
-            <meshPhongMaterial color={look.colour} shininess={look.shininess} transparent opacity={look.opacity} depthWrite={false} />
+            <meshPhongMaterial color={look.colour} shininess={look.shininess} transparent opacity={look.opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-8} />
           </mesh>
         );
       })}
@@ -316,14 +361,14 @@ function SteeplechaseTrack({ course, quality }: { course: Course; quality: Quali
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, course.length / 2]} receiveShadow={sh}>
         <planeGeometry args={[640, groundLength]} />
-        <meshLambertMaterial map={tex('grass', 640 / GRASS_TILE, groundLength / GRASS_TILE)} />
+        <GroundMaterial map={tex('grass', 640 / GRASS_TILE, groundLength / GRASS_TILE)} />
       </mesh>
       <mesh geometry={geos.surface} receiveShadow={sh}>
-        <meshLambertMaterial map={tex('dirt')} />
+        <GroundMaterial layer={1} map={tex('dirt')} />
       </mesh>
       {geos.edges.map((g, i) => (
         <mesh key={i} geometry={g} receiveShadow={sh}>
-          <meshLambertMaterial map={tex('dirt')} vertexColors transparent depthWrite={false} />
+          <GroundMaterial layer={1} map={tex('dirt')} vertexColors transparent depthWrite={false} />
         </mesh>
       ))}
       {geos.rails.map((g, i) => (
@@ -332,7 +377,7 @@ function SteeplechaseTrack({ course, quality }: { course: Course; quality: Quali
         </mesh>
       ))}
       <Posts course={course} off={railX} height={1.1} color="#e8e8e8" shadows={sh} />
-      <StartFinish course={course} halfSpan={hw} shadows={sh} />
+      <StartFinish course={course} halfSpan={FINISH_HALF_WIDTH} shadows={sh} />
     </group>
   );
 }
@@ -348,15 +393,21 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
     const light = look.laneLight;
     const dark = look.laneDark;
     const border = look.laneBorder;
+    const middle = light.map((v, i) => (v + dark[i]) / 2) as [number, number, number];
     return {
       terrain: terrainGeometry(course, look),
       lane: strip(
         course,
         [
+          // A column wherever the field has one, or its bumps would come through.
           { off: -4, color: dark, alpha: 1 },
+          { off: -3, color: middle, alpha: 1 },
           { off: -2, color: light, alpha: 1 },
+          { off: -1, color: middle, alpha: 1 },
           { off: 0, color: dark, alpha: 1 },
+          { off: 1, color: middle, alpha: 1 },
           { off: 2, color: light, alpha: 1 },
+          { off: 3, color: middle, alpha: 1 },
           { off: 4, color: dark, alpha: 1 },
         ],
         0.04,
@@ -373,14 +424,14 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
   return (
     <group>
       <mesh geometry={geos.terrain} receiveShadow={sh}>
-        <meshLambertMaterial map={tex(ground)} vertexColors />
+        <GroundMaterial map={tex(ground)} vertexColors />
       </mesh>
       <mesh geometry={geos.lane} receiveShadow={sh}>
-        <meshLambertMaterial map={tex(ground)} vertexColors />
+        <GroundMaterial layer={1} map={tex(ground)} vertexColors />
       </mesh>
       {geos.laneEdges.map((g, i) => (
         <mesh key={i} geometry={g} receiveShadow={sh}>
-          <meshLambertMaterial map={tex(ground)} vertexColors transparent depthWrite={false} />
+          <GroundMaterial layer={1} map={tex(ground)} vertexColors transparent depthWrite={false} />
         </mesh>
       ))}
       {geos.rails.map((g, i) => (
@@ -389,7 +440,7 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
         </mesh>
       ))}
       {course.cliffSide === 0 && <Posts course={course} off={edge} height={1.2} color="#8a6a4a" map={tex('bark')} shadows={sh} />}
-      <StartFinish course={course} halfSpan={5} shadows={sh} />
+      <StartFinish course={course} halfSpan={FINISH_HALF_WIDTH} shadows={sh} />
       <Checkpoints course={course} shadows={sh} />
       <Patches course={course} />
     </group>

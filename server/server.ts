@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol.ts';
-import { dayOf, type DailyRide } from '../shared/daily.ts';
+import { DAILY_RACES, dayOf, type DailyRace, type DailyRide } from '../shared/daily.ts';
 import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
 import { clampRider, sameRider, type RiderChoice } from '../shared/riders.ts';
@@ -61,7 +61,7 @@ const JOIN_TIMEOUT_MS = 10_000; // a connection must join within this
 const HEARTBEAT_MS = 30_000; // connections that don't answer a ping within this are dropped
 const MSG_RATE = 60; // messages per second a connection may send on average...
 const MSG_BURST = 120; // ...with bursts up to this many; more closes the connection
-const LOBBY_RATE = 3; // vote, start and cancel: per second on average...
+const LOBBY_RATE = 3; // vote, start, cancel and remove: per second on average...
 const LOBBY_BURST = 10; // ...with bursts up to this many; more are ignored
 const HORSE_RATE = 4; // horse changes (the game sends at most 3 a second)
 const HORSE_BURST = 10;
@@ -288,7 +288,9 @@ const SECURITY_HEADERS = {
 
 const daily = new DailyBoards(DAILY_FILE);
 
-/** GET ?id=...: today's board. POST a DailyRide: put it on its day's board and answer with that. */
+const isDailyRace = (v: unknown): v is DailyRace => (DAILY_RACES as readonly unknown[]).includes(v);
+
+/** GET ?race=...&id=...: today's board for that race. POST a DailyRide: put it on its board and answer with that. */
 function serveDaily(req: IncomingMessage, res: ServerResponse, headers: Record<string, string>): void {
   const answer = (status: number, body: unknown) => {
     if (res.headersSent) return;
@@ -299,8 +301,10 @@ function serveDaily(req: IncomingMessage, res: ServerResponse, headers: Record<s
   if (!dailyRequests.left(net) || !withinDailyRate()) return answer(429, {});
   dailyRequests.spend(net);
   if (req.method !== 'POST') {
-    const id = new URLSearchParams((req.url ?? '').split('?')[1]).get('id') ?? '';
-    return answer(200, daily.board(dayOf(Date.now()), id));
+    const query = new URLSearchParams((req.url ?? '').split('?')[1]);
+    const race = query.get('race');
+    if (!isDailyRace(race)) return answer(400, {});
+    return answer(200, daily.board(dayOf(Date.now()), race, query.get('id') ?? ''));
   }
   let text = '';
   req.setEncoding('utf8');
@@ -318,10 +322,10 @@ function serveDaily(req: IncomingMessage, res: ServerResponse, headers: Record<s
     } catch {
       // answered below
     }
-    const { day, id, time, penalty } = ride ?? {};
-    if (typeof day !== 'string' || typeof id !== 'string' || !/^[\w-]{16,64}$/.test(id) || !inRange(time, 0, MAX_RACE_SECONDS) || !inRange(penalty, 0, MAX_PENALTY)) return answer(400, {});
-    if (!daily.add({ day, id, name: cleanName(ride?.name, daily.names(day, id)), time, penalty }, net)) return answer(422, {});
-    answer(200, daily.board(day, id));
+    const { day, race, id, time, penalty } = ride ?? {};
+    if (typeof day !== 'string' || !isDailyRace(race) || typeof id !== 'string' || !/^[\w-]{16,64}$/.test(id) || !inRange(time, 0, MAX_RACE_SECONDS) || !inRange(penalty, 0, MAX_PENALTY)) return answer(400, {});
+    if (!daily.add({ day, race, id, name: cleanName(ride?.name, daily.names(day, race, id)), time, penalty }, net)) return answer(422, {});
+    answer(200, daily.board(day, race, id));
   });
 }
 
@@ -665,6 +669,29 @@ function outOfRace(room: Room, r: Racer): void {
 
 function checkRaceOver(room: Room): void {
   if (room.phase === 'racing' && room.racers.every((r) => r.time !== null || r.left)) endRace(room);
+}
+
+/** A player is gone: out of the room, and out of the race if they were still riding. Does nothing the second time. */
+function leaveRoom(p: Player): void {
+  const room = p.room;
+  const i = room.players.indexOf(p);
+  if (i < 0) return;
+  room.players.splice(i, 1);
+  if (room.players.length === 0) {
+    dropRoom(room);
+    return;
+  }
+  room.hostVoters.delete(p.id);
+  checkHostVote(room);
+  const racer = room.racers.find((r) => r.id === p.id);
+  if (room.phase === 'racing' && racer && racer.time === null && !racer.left) {
+    racer.left = true;
+    outOfRace(room, racer);
+    broadcast(room, { t: 'results', results: results(room) });
+  }
+  console.log(`Room ${room.code}: ${p.name} left (${room.players.length} in room)`);
+  broadcastLobby(room);
+  checkRaceOver(room);
 }
 
 // ---------- Checking what clients send ----------
@@ -1015,6 +1042,15 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         if (!isHost || !withinLobbyRate() || now - room.raceStartedAt < COUNTDOWN_MS) break;
         cancelRace(room);
         break;
+      case 'remove': {
+        if (!isHost || !withinLobbyRate()) break;
+        const out = room.players.find((p) => p.id === msg.id);
+        if (!out || out === me) break;
+        leaveRoom(out); // straight away, whether or not their phone answers the close
+        send(out.ws, { t: 'error', message: 'The host removed you from the race.' });
+        out.ws.close(1000);
+        break;
+      }
       case 'state':
         if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
         if (now - lastStateAt < STATE_MIN_GAP_MS) break;
@@ -1087,25 +1123,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
   });
 
   ws.on('close', () => {
-    if (!me) return;
-    const room = me.room;
-    const i = room.players.indexOf(me);
-    if (i >= 0) room.players.splice(i, 1);
-    if (room.players.length === 0) {
-      dropRoom(room);
-      return;
-    }
-    room.hostVoters.delete(me.id);
-    checkHostVote(room);
-    const racer = room.racers.find((r) => r.id === me!.id);
-    if (room.phase === 'racing' && racer && racer.time === null && !racer.left) {
-      racer.left = true;
-      outOfRace(room, racer);
-      broadcast(room, { t: 'results', results: results(room) });
-    }
-    console.log(`Room ${room.code}: ${me.name} left (${room.players.length} in room)`);
-    broadcastLobby(room);
-    checkRaceOver(room);
+    if (me) leaveRoom(me);
   });
 });
 

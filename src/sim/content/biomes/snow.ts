@@ -17,6 +17,8 @@ export const snow: BiomeDef = {
       { type: 'wolf', perKm: 1.1 },
       { type: 'stag', perKm: 1.4 },
       { type: 'fox', perKm: 1 },
+      { type: 'husky', perKm: 1 },
+      { type: 'wildhorse', perKm: 0.6 },
     ],
     patches: [{ type: 'ice', perKm: 8, radius: [6, 10], near: 0, far: 25 }],
   },

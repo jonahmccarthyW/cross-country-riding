@@ -39,7 +39,7 @@ export function standSpot(course: Course) {
   const z = course.length - 12;
   const off = course.kind === 'xc' ? 18 : course.halfWidth + 13;
   const cx = centerX(course, z);
-  return { x: cx - off, z, y: terrainY(course, cx - off, z) - 0.2, rot: routeHeading(course, z) };
+  return { x: cx - off, z, rot: routeHeading(course, z) };
 }
 
 export function inFinishArea(course: Course, x: number, z: number): boolean {

@@ -95,7 +95,7 @@ const SKIES: Record<SkyId, (l: BiomeLook) => CourseLook> = {
 const made = new Map<string, CourseLook>();
 
 /** How this course looks (the same object every time, so it's safe to build things from). */
-export function courseLook(course: Course): CourseLook {
+export function courseLook(course: Pick<Course, 'biome' | 'sky'>): CourseLook {
   const key = `${course.biome}:${course.sky}`;
   let look = made.get(key);
   if (!look) made.set(key, (look = SKIES[course.sky](BIOME_LOOKS[course.biome])));

@@ -76,13 +76,15 @@ function speckles(ctx: Ctx, size: number, count: number, rMax: number, colour: (
 
 const PAINTERS: Record<TextureName, { size: number; paint: (ctx: Ctx, s: number) => void; srgb?: boolean }> = {
   grass: {
-    size: 512,
+    size: 1024,
     paint(ctx, s) {
-      ctx.fillStyle = hsl(95, 42, 34);
+      ctx.fillStyle = hsl(95, 42, 33);
       ctx.fillRect(0, 0, s, s);
-      blotches(ctx, s, 40, 40, 110, () => hsl(between(80, 110), 45, between(26, 42), 0.35));
-      strokes(ctx, s, 9000, [3, 9], [-Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5], 1.4, () => hsl(between(78, 112), between(35, 60), between(22, 48), 0.9));
-      speckles(ctx, s, 300, 1.6, () => hsl(between(40, 60), 40, between(35, 55), 0.6));
+      blotches(ctx, s, 60, 60, 200, () => hsl(between(80, 110), 45, between(27, 40), 0.3));
+      // Blades: shaded ones underneath, sunlit ones on top.
+      strokes(ctx, s, 9000, [6, 16], [-Math.PI / 2 - 0.9, -Math.PI / 2 + 0.9], 2, () => hsl(between(88, 112), between(38, 52), between(22, 31), 0.7));
+      strokes(ctx, s, 9000, [5, 14], [-Math.PI / 2 - 0.7, -Math.PI / 2 + 0.7], 1.6, () => hsl(between(78, 104), between(38, 56), between(33, 46), 0.7));
+      speckles(ctx, s, 350, 2.2, () => hsl(between(44, 62), 42, between(38, 54), 0.5));
     },
   },
   sand: {
