@@ -7,6 +7,7 @@
   --cream: #f7f0de;
   --brass: #f4c63f;
   --plate: rgba(9, 32, 24, 0.74);
+  --sky: linear-gradient(#bfe3ff, #e6f4ff);
   --display: Georgia, 'Times New Roman', serif;
 }
 
@@ -319,7 +320,7 @@ body,
   width: 100% !important;
   height: clamp(190px, 32vh, 300px) !important;
   border-radius: 10px;
-  background: linear-gradient(#bfe3ff, #e6f4ff);
+  background: var(--sky);
 }
 
 /* What you ride, under its picture: opens the stable */
@@ -393,8 +394,9 @@ body,
   font: 700 30px/1.05 var(--display);
 }
 
-.stable-name p {
+.stable .stable-name p {
   margin: 4px 0 0;
+  opacity: 1;
   font-weight: 600;
 }
 
@@ -414,6 +416,7 @@ body,
   flex: 1;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 8px;
   min-height: 0;
@@ -444,7 +447,7 @@ body,
 .tile-picture {
   width: 100%;
   aspect-ratio: 4 / 3;
-  background: linear-gradient(#bfe3ff, #e6f4ff);
+  background: var(--sky);
 }
 
 .tile-picture img,
@@ -726,8 +729,7 @@ button:disabled {
 }
 
 button:focus-visible,
-input:focus-visible,
-select:focus-visible {
+input:focus-visible {
   outline: 3px solid var(--brass);
   outline-offset: 2px;
 }

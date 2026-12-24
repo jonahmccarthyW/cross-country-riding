@@ -28,6 +28,7 @@ export function remount(s: RaceState): void {
   s.z = s.checkpoint;
   s.x = centerX(course, s.z);
   s.heading = routeHeading(course, s.z);
+  s.turning = 0;
   s.y = s.ground = groundY(course, s.x, s.z);
   s.feature = groundHit.index;
   s.vy = 0;

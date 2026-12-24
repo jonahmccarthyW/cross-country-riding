@@ -57,7 +57,7 @@ export function HorseMenu({ horse, onHorse, rider, onRider, onClose }: Character
               </Tile>
             ))}
         </div>
-        <button className="big" onClick={onClose}>
+        <button className="big" onClick={(e) => e.currentTarget.closest('dialog')?.close()}>
           Done
         </button>
       </div>

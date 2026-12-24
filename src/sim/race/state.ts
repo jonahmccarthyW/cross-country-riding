@@ -340,6 +340,7 @@ export function passMarkers(s: RaceState, prevZ: number): void {
 
 /** The horse rests while you're off it. */
 export function restHorse(s: RaceState, dt: number): void {
+  s.turning = 0;
   s.stamina = Math.min(STAMINA_MAX, s.stamina + STAMINA_RATE.halt * dt);
   if (s.blown && s.stamina >= BLOWN_RECOVER) s.blown = false;
 }

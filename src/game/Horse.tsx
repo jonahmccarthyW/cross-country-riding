@@ -78,7 +78,6 @@ export interface HorseModel {
   /** Bucking (rider thrown) and rearing (frightened). */
   buck: THREE.AnimationAction;
   rear: THREE.AnimationAction;
-  /** Stepping round on the spot, left and right. */
   /** What it does when it's stood about a while. */
   fidgets: THREE.AnimationAction[];
   hips: THREE.Bone;
