@@ -1,4 +1,4 @@
-// The horse: a rigged, animated model (public/models/horse.glb; see the README's credits). It faces +z with its
+// The horse: a rigged, animated model (public/models/horses.glb; see the README's credits). It faces +z with its
 // hooves at y = 0. The breed scales the model and some of its bones and shapes its muscles, and the coat paints it.
 // The game loop animates it through HorseRig (no React state per frame).
 import { useGLTF } from '@react-three/drei';
@@ -15,7 +15,7 @@ import { blown, coatMaterial, createWind, fix, setMarks, wear, type Wind } from 
 import { tackUp, type Tack } from './horseTack';
 import { Ready } from './WarmUp';
 
-export const HORSE_URL = '/models/horse.glb';
+export const HORSE_URL = '/models/horses.glb';
 useGLTF.preload(HORSE_URL);
 
 // ---------- Model measurements (model units, rest pose) ----------
