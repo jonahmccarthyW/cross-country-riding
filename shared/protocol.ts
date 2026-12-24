@@ -1,6 +1,7 @@
 // Network messages shared by client and server. Types only (no runtime code),
 // so Node can run the server with native type stripping.
 import type { HorseChoice } from './horses.ts';
+import type { Blow, Riding } from './joust.ts';
 import type { RiderChoice } from './riders.ts';
 import type { CourseSettings } from './settings.ts';
 
@@ -46,6 +47,9 @@ export interface ResultRow {
   left: boolean;
 }
 
+/** What a room is for. */
+export type RoomGame = 'race' | 'joust';
+
 export type ServerPhase = 'lobby' | 'racing';
 
 /**
@@ -65,7 +69,7 @@ export interface HostVote {
 
 export type ClientMsg =
   /** Make a new room and be its host (and a player in it). */
-  | { t: 'create'; name: string; horse: HorseChoice; rider: RiderChoice }
+  | { t: 'create'; game: RoomGame; name: string; horse: HorseChoice; rider: RiderChoice }
   /** Join the room with this code. */
   | { t: 'join'; code: string; name: string; horse: HorseChoice; rider: RiderChoice }
   /** Pick a different horse (used from the next race). */
@@ -89,11 +93,15 @@ export type ClientMsg =
   | ({ t: 'state' } & Snapshot)
   /** I kicked this racer (my game found them in reach; the server checks it too). */
   | { t: 'kick'; target: number }
-  | { t: 'finish'; time: number; penalty: number };
+  | { t: 'finish'; time: number; penalty: number }
+  /** Jousting: where my knight is this pass... */
+  | ({ t: 'ride'; pass: number } & Riding)
+  /** ...and as my lance lands. */
+  | ({ t: 'strike'; pass: number } & Riding);
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; code: string }
-  | { t: 'lobby'; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote | null }
+  | { t: 'lobby'; game: RoomGame; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote | null }
   | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[] }
   | ({ t: 'state'; id: number } & Snapshot)
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
@@ -103,6 +111,13 @@ export type ServerMsg =
   /** Racer `id` got off (or fell off) the horse they were riding double on. */
   | { t: 'dismount'; id: number }
   | { t: 'results'; results: ResultRow[] }
+  /** Jousting: line up for this pass (1: a new bout). */
+  | { t: 'joust'; pass: number; knights: PlayerInfo[] }
+  | ({ t: 'ride'; id: number; pass: number } & Riding)
+  /** What each knight's lance did, and their score now. */
+  | { t: 'blows'; pass: number; blows: { id: number; points: number; blow: Blow }[] }
+  /** `left`: the other player has gone. */
+  | { t: 'joust-over'; winner: number; left: boolean }
   /** The host cancelled the race: everyone back to the lobby. */
   | { t: 'cancelled' }
   /** For this player only, such as why the server ignored a button. */

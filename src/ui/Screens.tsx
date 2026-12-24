@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
 import { breedOf, coatOf } from '../../shared/horses';
 import { RIDER_COLOURS } from '../../shared/riders';
-import type { HostVote, PlayerInfo, ResultRow, ServerPhase } from '../../shared/protocol';
+import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerPhase } from '../../shared/protocol';
 import {
   BIOME_IDS,
   BIOME_LABELS,
@@ -145,7 +145,7 @@ export function Menu(props: {
       <div className="modes">
         <ModeCard name="Ride solo" about="Any course, any weather" onPick={props.onSolo} disabled={props.connecting} />
         <ModeCard name="Daily races" about="Two a day, same for everyone" onPick={props.onDaily} disabled={props.connecting} />
-        <ModeCard name="Joust" about="Four knights to unseat" onPick={props.onJoust} disabled={props.connecting} />
+        <ModeCard name="Joust" about="Beat four knights, or a friend" onPick={props.onJoust} disabled={props.connecting} />
         <ModeCard name="Host a race" about="Up to 16 friends" onPick={props.onHost} disabled={props.connecting} />
       </div>
       {!invited && join}
@@ -291,6 +291,7 @@ function PlayerList({ players, hostId, myId, onRemove }: { players: PlayerInfo[]
 }
 
 export function Lobby(props: CharacterProps & {
+  game: RoomGame;
   /** Room code ('' until the server has answered). */
   code: string;
   players: PlayerInfo[];
@@ -309,9 +310,10 @@ export function Lobby(props: CharacterProps & {
   onLeave: () => void;
 }) {
   const isHost = props.myId !== null && props.myId === props.hostId;
+  const joust = props.game === 'joust';
   return (
     <div className="overlay">
-      <h1>Lobby</h1>
+      <h1>{joust ? 'Joust a friend' : 'Lobby'}</h1>
       {props.code && (
         <p className="room-code">
           Room code <strong>{props.code}</strong>
@@ -321,11 +323,13 @@ export function Lobby(props: CharacterProps & {
       <div className="lobby-body">
         <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={isHost ? props.onRemove : undefined} />
         <CharacterPicker {...props} />
-        {isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
+        {joust ? null : isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
         {props.code && <JoinQr code={props.code} />}
       </div>
       {props.phase === 'racing' ? (
-        <p>Race in progress. You'll be in the next one.</p>
+        <p>{joust ? 'Finishing the last joust…' : "Race in progress. You'll be in the next one."}</p>
+      ) : joust && props.players.length < 2 ? (
+        <p>Send your friend the room code. You can start once they're here.</p>
       ) : isHost ? (
         <button className="big" onClick={props.onPlay}>
           Play

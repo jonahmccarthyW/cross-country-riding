@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyCourse, dayOf, total, type DailyBoard, type DailyRace } from '../shared/daily';
-import type { HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol';
+import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase } from '../shared/protocol';
 import { clampHorse, type HorseChoice } from '../shared/horses';
 import { clampRider, DEFAULT_RIDER, RIDER_COLOURS, RIDER_PRESETS, sameRider, type RiderChoice } from '../shared/riders';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
@@ -17,12 +17,13 @@ import { addSnapshot, clock, createSession, lineUp, type OnlineSession } from '.
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
 import { createInput, createRace, joinDouble, kicked, leaveDouble } from './sim/race';
 import { storedJson } from './stored';
-import { Joust } from './joust/Joust';
+import { createDuel, hear, type Duel } from './joust/duel';
+import { Joust, JoustDuel } from './joust/Joust';
 import { Controls } from './ui/Controls';
 import { createHudRefs, Hud } from './ui/Hud';
 import { Countdown, DailySetup, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, SoloSetup } from './ui/Screens';
 
-type Phase = 'menu' | 'joust' | 'soloSetup' | 'daily' | 'lobby' | 'countdown' | 'racing' | 'finished';
+type Phase = 'menu' | 'joust' | 'duel' | 'soloSetup' | 'daily' | 'lobby' | 'countdown' | 'racing' | 'finished';
 
 const savedHorse = storedJson<HorseChoice>('steeplechase.horse', clampHorse);
 // Only the ready-made riders can be picked, so anything else saved becomes the default one.
@@ -78,6 +79,7 @@ interface SoloRide {
 }
 
 interface LobbyState {
+  game: RoomGame;
   code: string;
   players: PlayerInfo[];
   hostId: number | null;
@@ -130,7 +132,10 @@ export function App() {
   const myIdRef = useRef<number | null>(null);
   const sessionRef = useRef<OnlineSession | null>(null);
   const [session, setSession] = useState<OnlineSession | null>(null);
-  const [lobby, setLobby] = useState<LobbyState>({ code: '', players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, vote: null });
+  const [lobby, setLobby] = useState<LobbyState>({ game: 'race', code: '', players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, vote: null });
+  /** A joust against another player. */
+  const duelRef = useRef<Duel | null>(null);
+  const [duel, setDuel] = useState<Duel | null>(null);
   const [results, setResults] = useState<ResultRow[]>([]);
 
   // Solo
@@ -191,6 +196,8 @@ export function App() {
   const clearSession = () => {
     sessionRef.current = null;
     setSession(null);
+    duelRef.current = null;
+    setDuel(null);
   };
 
   const onMessage = (msg: ServerMsg) => {
@@ -202,7 +209,7 @@ export function App() {
         history.replaceState(null, '', `/j/${msg.code}`);
         break;
       case 'lobby':
-        setLobby({ code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote ?? null });
+        setLobby({ game: msg.game, code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote ?? null });
         break;
       case 'countdown': {
         const conn = connRef.current;
@@ -215,6 +222,23 @@ export function App() {
         beginRace(c, lineUp(s, c));
         break;
       }
+      case 'joust': {
+        const conn = connRef.current;
+        if (msg.pass === 1 && conn && myIdRef.current !== null) {
+          duelRef.current = createDuel(myIdRef.current, msg.knights, conn.send);
+          setDuel(duelRef.current);
+          setNotice('');
+          setPhase('duel');
+          break;
+        }
+        if (duelRef.current) hear(duelRef.current, msg);
+        break;
+      }
+      case 'ride':
+      case 'blows':
+      case 'joust-over':
+        if (duelRef.current) hear(duelRef.current, msg);
+        break;
       case 'state': {
         const o = sessionRef.current?.opponents.get(msg.id);
         if (o) addSnapshot(o, { rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p, m: msg.m, hx: msg.hx, hy: msg.hy, hz: msg.hz, hh: msg.hh, c: msg.c });
@@ -287,8 +311,8 @@ export function App() {
     setPhase('menu');
   };
 
-  /** Online: make a new room (code === null) and host it, or join the room with this code. */
-  const playOnline = async (code: string | null) => {
+  /** Online: make a new room (code === null) for this game and host it, or join the room with this code. */
+  const playOnline = async (code: string | null, game: RoomGame = 'race') => {
     setError('');
     if (code !== null && !/^[A-Za-z]{5}$/.test(code.trim())) {
       setError('A room code is 5 letters.');
@@ -298,11 +322,12 @@ export function App() {
     try {
       const conn = await connect(onMessage, onDisconnect);
       connRef.current = conn;
-      if (code === null) conn.send({ t: 'create', name, horse: horseRef.current, rider: riderRef.current });
+      if (code === null) conn.send({ t: 'create', game, name, horse: horseRef.current, rider: riderRef.current });
       else conn.send({ t: 'join', code: code.trim().toUpperCase(), name, horse: horseRef.current, rider: riderRef.current });
       setPhase('lobby');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not connect.');
+      setPhase('menu');
     } finally {
       setConnecting(false);
     }
@@ -403,7 +428,8 @@ export function App() {
     return lastRacers.current; // kept afterwards, so the crowd isn't made again as you leave
   }, [riding, session]);
 
-  if (phase === 'joust') return <Joust horse={horse} onHorse={changeHorse} rider={rider} onRider={changeRider} quality={quality} onQuit={() => setPhase('menu')} />;
+  if (phase === 'joust') return <Joust horse={horse} onHorse={changeHorse} rider={rider} onRider={changeRider} quality={quality} onFriend={() => playOnline(null, 'joust')} connecting={connecting} onQuit={() => setPhase('menu')} />;
+  if (phase === 'duel' && duel) return <JoustDuel key={duel.startedAt} duel={duel} horse={horse} rider={rider} quality={quality} onLobby={backToLobby} onLeave={withdraw} />;
 
   return (
     <div className="app">
@@ -482,6 +508,7 @@ export function App() {
       )}
       {phase === 'lobby' && (
         <Lobby
+          game={lobby.game}
           code={lobby.code}
           players={lobby.players}
           hostId={lobby.hostId}

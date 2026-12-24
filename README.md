@@ -46,6 +46,9 @@ forwards the game connection to the server.
   - **Spur** as the ring closes on the button to go faster; off the beat it does little but make your lance shake.
   - **Aim** with the stick (or arrow keys / WASD): the red dot on the target is your lance's point.
   - **Brace** (once a pass) just before you meet, or you may be knocked off. Keys: Space spurs, B or Shift braces.
+  - **Joust a friend:** tap Joust, then Play a friend, and send them the room code. They join the same way as
+    for a race. Each player's own game rides their knight; the server judges the blows (`server/joust.ts`).
+- **On a computer** each button shows the key that does the same.
 - **Sky:** day, sunset, night, rain or fog. It only changes how a ride looks and sounds.
 - **Online:** enter your name and press **Host a race**. You're straight in your own lobby, as the
   host and a rider. It shows a 5-letter **room code** and a QR code. Friends scan the QR code (or

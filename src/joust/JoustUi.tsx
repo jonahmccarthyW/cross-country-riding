@@ -1,12 +1,13 @@
 // The joust's screens: who you're riding against, the target to aim at, the controls, and how it went.
-import { useEffect, useRef, type PointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
+import { PASSES, strike, TARGET, TOP_SPEED, ZONE_POINTS, type Zone } from '../../shared/joust';
 import { setText } from '../game/hudText';
 import { CharacterPicker, type CharacterProps } from '../ui/CharacterPicker';
 import { TapButton } from '../ui/Controls';
 import { PauseMenu, RaceMenuButton } from '../ui/Screens';
 import { listenKeys } from '../ui/useKeyboard';
-import { OPPONENTS, type Opponent } from './knights';
-import { BEAT, gapOf, offBeat, PASSES, SPUR_WINDOW, strike, TARGET, TOP_SPEED, ZONE_POINTS, type Bout, type JoustInput, type Side, type Zone } from './sim';
+import { OPPONENTS } from './knights';
+import { BEAT, gapOf, offBeat, SPUR_WINDOW, type Bout, type JoustInput, type Side } from './sim';
 
 /** Written by the game loop every frame, with no React state. */
 export interface JoustHudRefs {
@@ -33,7 +34,7 @@ function blowText(s: Side): string {
 }
 
 function wordFor(b: Bout): string {
-  if (b.phase === 'past' || b.phase === 'over') return `You ${blowText(b.me)}\nThey ${blowText(b.foe)}`;
+  if (b.phase === 'past' || b.phase === 'over') return !b.me.blow ? '' : `You ${blowText(b.me)}\nThey ${blowText(b.foe)}`;
   if (b.phase === 'salute') return b.pass > PASSES ? 'All square! Ride again' : b.t > 1.2 ? 'Get ready' : '';
   if (b.me.brace > 0) return 'BRACED';
   if (b.spur && b.t - b.spur.at < 0.45) return b.spur.good ? 'GOOD SPUR!' : 'OFF THE BEAT';
@@ -85,14 +86,14 @@ function Target({ refs }: { refs: JoustHudRefs }) {
   );
 }
 
-export function JoustHud({ refs, foe }: { refs: JoustHudRefs; foe: Opponent }) {
+export function JoustHud({ refs, foe }: { refs: JoustHudRefs; foe: string }) {
   return (
     <>
       <div className="hud joust-hud">
         <div className="hud-row">
           <span className="hud-gait">You</span>
           <span className="hud-time" ref={(e) => { refs.score = e; }} />
-          <span className="hud-gait">{foe.name}</span>
+          <span className="hud-gait">{foe}</span>
         </div>
         <div className="stamina-row">
           <span className="stamina-label" ref={(e) => { refs.pass = e; }} />
@@ -169,14 +170,17 @@ export function JoustControls({ input, refs, onPause }: { input: JoustInput; ref
           onPointerCancel={letGo}
           onLostPointerCapture={letGo}
         >
-          <span>AIM</span>
+          <span>
+            AIM
+            <kbd>Arrows</kbd>
+          </span>
           <div className="joust-knob" ref={knob} />
         </div>
         <div className="controls-actions">
-          <TapButton input={input} k="brace" className="ctl-jump joust-brace" ref={(e) => { refs.brace = e; }}>
+          <TapButton input={input} k="brace" keyName="B" className="ctl-jump joust-brace" ref={(e) => { refs.brace = e; }}>
             BRACE
           </TapButton>
-          <TapButton input={input} k="spur" className="ctl-jump joust-spur" ref={(e) => { refs.spur = e; }}>
+          <TapButton input={input} k="spur" keyName="Space" className="ctl-jump joust-spur" ref={(e) => { refs.spur = e; }}>
             SPUR
           </TapButton>
         </div>
@@ -185,12 +189,12 @@ export function JoustControls({ input, refs, onPause }: { input: JoustInput; ref
   );
 }
 
-export function JoustSetup({ onStart, onBack, ...character }: CharacterProps & { onStart: () => void; onBack: () => void }) {
+export function JoustSetup({ onStart, onFriend, connecting, onBack, ...character }: CharacterProps & { onStart: () => void; onFriend: () => void; connecting: boolean; onBack: () => void }) {
   return (
     <div className="overlay joust-setup">
       <h1>Joust</h1>
       <div className="panel">
-        <p>Beat all {OPPONENTS.length} knights to win the tournament.</p>
+        <p>Beat all {OPPONENTS.length} knights to win the tournament, or joust a friend online.</p>
         <p>
           <strong>Spur</strong> in time with the ring to go faster. <strong>Aim</strong> your lance. <strong>Brace</strong> just before you meet, or you may be knocked off.
         </p>
@@ -200,6 +204,9 @@ export function JoustSetup({ onStart, onBack, ...character }: CharacterProps & {
         <button className="secondary" onClick={onBack}>
           Back
         </button>
+        <button className="secondary" onClick={onFriend} disabled={connecting}>
+          {connecting ? 'Connecting…' : 'Play a friend'}
+        </button>
         <button className="big" onClick={onStart}>
           Start
         </button>
@@ -208,36 +215,29 @@ export function JoustSetup({ onStart, onBack, ...character }: CharacterProps & {
   );
 }
 
-export function JoustPaused({ onResume, onQuit }: { onResume: () => void; onQuit: () => void }) {
+export function JoustPaused({ online, onResume, onQuit }: { online?: boolean; onResume: () => void; onQuit: () => void }) {
   return (
-    <PauseMenu resume="Keep jousting" onResume={onResume}>
+    <PauseMenu title={online ? 'Menu' : 'Paused'} resume="Keep jousting" onResume={onResume}>
+      {online && <p>The joust keeps going while this is open.</p>}
       <button className="secondary" onClick={onQuit}>
-        Leave the tournament
+        {online ? 'Give up (back to lobby)' : 'Leave the tournament'}
       </button>
     </PauseMenu>
   );
 }
 
-export function JoustOver({ won, round, me, foe, onNext, onQuit }: { won: boolean; round: number; me: Side; foe: Side; onNext: () => void; onQuit: () => void }) {
-  const them = OPPONENTS[round];
-  const champion = won && round === OPPONENTS.length - 1;
+/** How the bout ended; what to do next is its children. `left`: the other player went. */
+export function JoustOver({ title, won, left, them, bout: { me, foe }, children }: { title?: string; won: boolean; left?: boolean; them: string; bout: Bout; children: ReactNode }) {
   const fall = won ? me.blow?.unhorsed : foe.blow?.unhorsed;
+  const how = left ? `${them} left.` : !fall ? `${won ? 'You' : them} broke the better lances.` : won ? `${them} was knocked off.` : `${them} knocked you off.`;
   return (
     <div className="overlay joust-setup">
-      <h1>{champion ? 'Champion!' : won ? 'You won!' : 'You lost'}</h1>
+      <h1>{title ?? (won ? 'You won!' : 'You lost')}</h1>
       <p className="result-time">
         {me.points} – {foe.points}
       </p>
-      <p>{fall ? (won ? `${them.name} was knocked off.` : `${them.name} knocked you off.`) : `${won ? 'You' : them.name} broke the better lances.`}</p>
-      {won && !champion && <p>Next: {OPPONENTS[round + 1].name}</p>}
-      {!champion && (
-        <button className="big" onClick={onNext}>
-          {won ? 'Next knight' : 'Try again'}
-        </button>
-      )}
-      <button className={champion ? 'big' : 'secondary'} onClick={onQuit}>
-        {champion ? 'Finish' : 'Leave the tournament'}
-      </button>
+      <p>{how}</p>
+      {children}
     </div>
   );
 }
