@@ -49,7 +49,7 @@ forwards the game connection to the server.
   settings and presses Play, and everyone in the room races at the same time on the same course.
   The host can remove a rider from the lobby list or the race menu (they can rejoin with the code).
   Several races can run on one server at once, each in its own room.
-- **Horse and rider:** press **Change** to pick one of the 20 breeds, 27 coats and 6 riders from
+- **Horse and rider:** press **Change** to pick one of the 21 breeds, 27 coats and 6 riders from
   their pictures. They only look different:
   every horse rides the same. Your choice is saved on your phone, and online everyone sees it.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps

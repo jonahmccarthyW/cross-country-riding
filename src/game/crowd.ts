@@ -2,7 +2,7 @@
 // that stand still are made in a pose; the ones that move wear the same clothes on a model file's bones.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ARM, BREECHES, FOOT, FOREARM, HAIR, HAIR_BACK, HEAD, SHIN_SHAPE, THIGH_SHAPE } from './body';
+import { ARM, BREECHES, FOOT, FOREARM, HAIR, HAIR_BACK, HEAD, SHIN, SHIN_SHAPE, THIGH, THIGH_SHAPE } from './body';
 import { egg, loft, paint, type Ring } from './lowpoly';
 
 type Limb = 'arm' | 'fore' | 'leg' | 'shin' | 'foot';
@@ -81,8 +81,10 @@ function wardrobe(o: Outfit, far: boolean): Piece[] {
   if (o.hat) {
     const { kind, colour } = o.hat;
     put('head', '', new THREE.SphereGeometry(1, far ? 6 : 10, far ? 2 : 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.093, 0.098, 0.113).translate(0, 0.145, -0.004), colour);
-    if (kind === 'brim') shape('head', '', [[0.128, 0.19, 0.205], [0.134, 0.19, 0.205], [0.15, 0.09, 0.108]], 12, [[0, 1, 2], [0, 2]], colour);
-    else shape('head', '', [[0.136, 0.06, 0.05, 0.125], [0.142, 0.07, 0.06, 0.12], [0.154, 0.07, 0.06, 0.095]], 8, [[0, 1, 2], [0, 2]], colour);
+    if (kind === 'brim') {
+      shape('head', '', [[0.128, 0.19, 0.205], [0.134, 0.19, 0.205], [0.15, 0.09, 0.108]], 12, [[0, 1, 2], [0, 2]], colour);
+      shape('head', '', [[0.127, 0.08, 0.095], [0.128, 0.19, 0.205]], 12, [[0, 1], [0, 1]], colour); // seen from below
+    } else shape('head', '', [[0.136, 0.06, 0.05, 0.125], [0.142, 0.07, 0.06, 0.12], [0.154, 0.07, 0.06, 0.095]], 8, [[0, 1, 2], [0, 2]], colour);
   }
 
   // Trousers hang straighter than boots; bare legs are slimmer.
@@ -100,8 +102,6 @@ function wardrobe(o: Outfit, far: boolean): Piece[] {
 
 // ---------- Standing still ----------
 
-const THIGH = 0.42;
-const SHIN = 0.41;
 /** Heights off the ground of the ankle and the hips. */
 const ANKLE = 0.045;
 const HIPS = ANKLE + SHIN + THIGH - 0.04;

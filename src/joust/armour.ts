@@ -3,8 +3,9 @@
 import type { ArmourId } from '../../shared/kit';
 import * as THREE from 'three';
 import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
+import { SHIN, THIGH } from '../game/body';
 import { edge, egg, soft } from '../game/lowpoly';
-import { buildRider, placeOnSeat, SHIN, silksTexture, THIGH, TORSO, type RiderParts, type RiderRig } from '../game/Rider';
+import { buildRider, placeOnSeat, silksTexture, TORSO, type RiderParts, type RiderRig } from '../game/Rider';
 import { shine } from '../game/shine';
 
 // ---------- Metals ----------

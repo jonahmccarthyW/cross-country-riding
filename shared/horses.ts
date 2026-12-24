@@ -1,7 +1,7 @@
 // Horse breeds and coats players pick in the lobby. Shared by client and
 // server (runtime code, no imports, erasable TypeScript only).
 
-export type BreedId = 'tbx' | 'ish' | 'warmblood' | 'angloarab' | 'connemara' | 'welshd' | 'welshmtn' | 'arab' | 'friesian' | 'andalusian' | 'quarter' | 'shire' | 'shetland' | 'clydesdale' | 'percheron' | 'akhalteke' | 'fjord' | 'icelandic' | 'mustang' | 'haflinger';
+export type BreedId = 'tbx' | 'ish' | 'warmblood' | 'angloarab' | 'connemara' | 'welshd' | 'welshmtn' | 'arab' | 'friesian' | 'andalusian' | 'lipizzaner' | 'quarter' | 'shire' | 'shetland' | 'clydesdale' | 'percheron' | 'akhalteke' | 'fjord' | 'icelandic' | 'mustang' | 'haflinger';
 export type CoatId = 'bay' | 'darkbay' | 'chestnut' | 'grey' | 'black' | 'palomino' | 'pink' | 'liver' | 'flaxen' | 'buckskin' | 'dun' | 'silver' | 'blueroan' | 'redroan' | 'cremello' | 'white' | 'red' | 'gold' | 'green' | 'blue' | 'purple' | 'dapplegrey' | 'baypinto' | 'blackpinto' | 'leopard' | 'blanket' | 'bald' | 'blackwhite';
 
 export interface HorseChoice {
@@ -137,6 +137,15 @@ export const BREEDS: Breed[] = [
     build: { scale: 1.014, legLength: 0.98, bodyLength: 0.94, girth: 1.12, neckLength: 1.02, neckThick: 1.27, headSize: 1, tailLift: 0.1, bone: 1.04, ears: 0.95 },
     hair: { mane: 1, feather: 0, wavy: true },
     muscle: { crest: 0.05, chest: 0.04, shoulder: 0.024, croup: 0.03, rump: 0.034, belly: 0.016, nose: 0.016, brow: 0.004 },
+  },
+  {
+    // Compact and deep, on short strong legs: low withers, a high arched neck, a long head with a Roman nose, small ears.
+    id: 'lipizzaner',
+    name: 'Lipizzaner',
+    coat: 'white',
+    build: { scale: 1.039, legLength: 0.93, bodyLength: 0.98, girth: 1.17, neckLength: 0.98, neckThick: 1.24, headSize: 1.05, tailLift: 0.14, bone: 1.08, ears: 0.84 },
+    hair: { mane: 0.7, feather: 0 },
+    muscle: { withers: -0.006, crest: 0.046, chest: 0.034, shoulder: 0.026, croup: 0.022, rump: 0.04, gaskin: 0.012, belly: 0.02, jowl: 0.008, nose: 0.024 },
   },
   {
     id: 'quarter',

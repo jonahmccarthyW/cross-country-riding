@@ -8,7 +8,7 @@ import type { WeaponId } from '../../shared/kit';
 import { FALL_OUT } from '../sim/race';
 import { seatOf, type HorseRig } from './Horse';
 import { clamp01, ease } from '../sim/math';
-import { ARM, BELT, BREECHES, face, FOOT, FOREARM, HAIR, HAIR_BACK, SHIN_SHAPE, SHIRT, THIGH_SHAPE } from './body';
+import { ARM, BELT, BREECHES, face, FOOT, FOREARM, HAIR, HAIR_BACK, SHIN, SHIN_SHAPE, SHIRT, THIGH, THIGH_SHAPE } from './body';
 import { edge, egg, joinMeshes, loft, paint, type Ring } from './lowpoly';
 import { shine } from './shine';
 import { flap, tumble } from './tumble';
@@ -16,8 +16,6 @@ import { BUILD_SCALE, HAIR_COLOURS, HEIGHT_SCALE, RIDER_COLOURS, SKINS, type Pat
 
 // ---------- Body measurements (m, medium height) ----------
 
-export const THIGH = 0.42;
-export const SHIN = 0.41;
 /** Hip height standing: thigh + shin + boot sole. */
 const HIP_HEIGHT = THIGH + SHIN + 0.05;
 export const TORSO = 0.48;
