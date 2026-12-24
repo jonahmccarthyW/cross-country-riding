@@ -15,7 +15,7 @@ const PLATES: Piece[] = [
   // Face plate, with a ridge down the middle.
   { off: 0.014, mask: 'min(min(0.088 - 0.1 * face - abs(p.x), front - 0.0), min(face + 0.05, 0.4 - face))', height: '0.012 * exp(-p.x * p.x / 0.000256)', near: (_x, y, z) => z > 0.9 && y > 1.5 },
   // Neck: overlapping bands.
-  { off: 0.02, mask: 'min(min(neck - 0.08, 0.62 - neck), min(under + 0.11, 0.5 - mane))', height: '0.012 * fract(neck * 11.0)', near: (_x, y, z) => z > 0.1 && y > 1.3 },
+  { off: 0.02, mask: 'min(min(neck - 0.08, 0.62 - neck), under + 0.11)', height: '0.012 * fract(neck * 11.0)', near: (_x, y, z) => z > 0.1 && y > 1.3 },
   // Chest and rump, fluted, over the cloth.
   { off: 0.046, mask: 'min(min(p.z - 0.46, p.y - 1.0), 1.33 - p.y)', height: '0.007 * abs(sin(atan(p.x, p.z - 0.2) * 14.0))', near: (_x, y, z) => z > 0.35 && y > 0.9 && y < 1.45 },
   { off: 0.042, mask: 'min(min(-0.42 - p.z, p.y - 1.17), p.z + 0.8)', height: '0.006 * abs(sin(p.x * 26.0 + p.z * 4.0))', near: (_x, y, z) => z < -0.3 && y > 1.05 },

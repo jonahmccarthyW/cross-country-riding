@@ -181,7 +181,9 @@ running at that moment.
 
 ## Credits
 
-- Horse: CC0, the sample rig from [afk.ai](https://afk.ai/auto-rig/quadruped).
+- Horse: the body, hair and textures are based on ["Horse"](https://sketchfab.com/3d-models/horse-a6f860e43e364619bccb174a1ac7d0c9)
+  by henrysteve973, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed; the skeleton and
+  animations are the CC0 sample rig from [afk.ai](https://afk.ai/auto-rig/quadruped).
 - Deer, stag, wolf, fox, cow, sheep, donkey, alpaca, pig, bull, wild horse, zebra, dog, husky, snake, frog, trees, plants, rocks, buildings and people:
   [Quaternius](https://poly.pizza/u/Quaternius) and other artists on [Poly Pizza](https://poly.pizza), CC0.
 - [Alligator](https://poly.pizza/m/152velOiyX) by Google Data Arts Team,

@@ -60,6 +60,11 @@ export function HowToPlay({ joust = false, onBack }: { joust?: boolean; onBack: 
       <h1>How to play</h1>
       {!joust && <Steps title="Riding" goal="Jump every fence in order and be first through the finish posts. Running past a fence costs 10 seconds." steps={RIDING} />}
       <Steps title="Jousting" goal="Best score after three passes wins. Knock them off and you win at once." steps={JOUSTING} />
+      <p>
+        <small>
+          Horses based on <a href="https://sketchfab.com/3d-models/horse-a6f860e43e364619bccb174a1ac7d0c9">“Horse” by henrysteve973</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, changed.
+        </small>
+      </p>
       <button className="big" onClick={onBack}>
         Got it
       </button>

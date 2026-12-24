@@ -37,12 +37,17 @@ export interface BreedHair {
   upright?: boolean;
 }
 
+export type MuscleId = 'withers' | 'croup' | 'rump' | 'gaskin' | 'forearm' | 'chest' | 'shoulder' | 'belly' | 'crest' | 'throat' | 'jowl' | 'nose';
+/** How far each stands out (m); less than 0 is drawn in. */
+export type Muscle = Partial<Record<MuscleId, number>>;
+
 export interface Breed {
   id: BreedId;
   name: string;
   build: BreedBuild;
   /** A short mane and clean legs unless it says. */
   hair?: BreedHair;
+  muscle: Muscle;
 }
 
 /** Any breed goes with any coat. They only look different: every horse rides the same. */
@@ -51,115 +56,135 @@ export const BREEDS: Breed[] = [
     id: 'tbx',
     name: 'Thoroughbred Cross',
     build: { scale: 1, legLength: 1.06, bodyLength: 1.04, girth: 0.92, neckLength: 1.08, neckThick: 0.9, headSize: 1, refined: 0.15, tailLift: 0, bone: 0.9 },
+    muscle: { withers: 0.018, rump: 0.008, belly: -0.03, crest: -0.006, throat: -0.012, chest: 0.01 },
   },
   {
     id: 'ish',
     name: 'Irish Sport Horse',
     build: { scale: 1.04, legLength: 1, bodyLength: 1, girth: 1.08, neckLength: 1, neckThick: 1.1, headSize: 1.05, refined: 0, tailLift: 0, bone: 1.12 },
+    muscle: { rump: 0.022, croup: 0.012, gaskin: 0.012, forearm: 0.012, chest: 0.02, shoulder: 0.015, crest: 0.008 },
   },
   {
     id: 'warmblood',
     name: 'Light Warmblood',
     build: { scale: 1.09, legLength: 1.02, bodyLength: 0.98, girth: 1.12, neckLength: 1.04, neckThick: 1.15, headSize: 1.08, refined: 0, tailLift: 0.05, bone: 1.15 },
+    muscle: { withers: 0.014, rump: 0.03, croup: 0.018, gaskin: 0.014, forearm: 0.012, chest: 0.022, shoulder: 0.02, crest: 0.018 },
   },
   {
     id: 'angloarab',
     name: 'Anglo-Arabian',
     build: { scale: 0.92, legLength: 1, bodyLength: 0.94, girth: 0.9, neckLength: 0.96, neckThick: 0.88, headSize: 0.86, refined: 1, tailLift: 0.45, bone: 0.85 },
+    muscle: { withers: 0.01, belly: -0.022, throat: -0.016, nose: -0.014, jowl: 0.008 },
   },
   {
     id: 'connemara',
     name: 'Connemara Cross',
     build: { scale: 0.88, legLength: 0.95, bodyLength: 0.95, girth: 1.05, neckLength: 0.92, neckThick: 1.05, headSize: 0.92, refined: 0.3, tailLift: 0.1, bone: 1.05 },
     hair: { mane: 0.6, feather: 0 },
+    muscle: { croup: 0.01, rump: 0.012, belly: 0.012, chest: 0.012, crest: 0.01 },
   },
   {
     id: 'welshd',
     name: 'Welsh Section D',
     build: { scale: 0.85, legLength: 0.9, bodyLength: 0.96, girth: 1.15, neckLength: 0.9, neckThick: 1.2, headSize: 0.92, refined: 0.4, tailLift: 0.3, bone: 1.15 },
     hair: { mane: 0.65, feather: 0.35 },
+    muscle: { crest: 0.03, croup: 0.016, rump: 0.028, chest: 0.026, shoulder: 0.018, belly: 0.012, nose: -0.008 },
   },
   {
     id: 'welshmtn',
     name: 'Welsh Mountain Pony',
     build: { scale: 0.72, legLength: 0.88, bodyLength: 0.92, girth: 1.1, neckLength: 0.85, neckThick: 1.1, headSize: 0.9, refined: 0.9, tailLift: 0.35, bone: 1 },
     hair: { mane: 0.7, feather: 0 },
+    muscle: { crest: 0.014, belly: 0.024, croup: 0.012, nose: -0.016, jowl: 0.01 },
   },
   {
     id: 'arab',
     name: 'Arabian',
     build: { scale: 0.9, legLength: 1, bodyLength: 0.92, girth: 0.92, neckLength: 1, neckThick: 0.9, headSize: 0.84, refined: 1, tailLift: 0.5, bone: 0.85 },
+    muscle: { crest: 0.012, throat: -0.018, nose: -0.02, jowl: 0.014, belly: -0.014, croup: 0.008 },
   },
   {
     id: 'friesian',
     name: 'Friesian',
     build: { scale: 1.04, legLength: 1, bodyLength: 0.97, girth: 1.14, neckLength: 1.08, neckThick: 1.2, headSize: 1.02, refined: 0.1, tailLift: 0.3, bone: 1.12 },
     hair: { mane: 1, feather: 0.8 },
+    muscle: { crest: 0.04, chest: 0.032, shoulder: 0.02, croup: 0.02, rump: 0.03, belly: 0.012 },
   },
   {
     id: 'andalusian',
     name: 'Andalusian',
     build: { scale: 1, legLength: 0.98, bodyLength: 0.95, girth: 1.12, neckLength: 1.02, neckThick: 1.2, headSize: 0.98, refined: 0.2, tailLift: 0.2, bone: 1.05 },
     hair: { mane: 0.95, feather: 0 },
+    muscle: { crest: 0.042, chest: 0.034, shoulder: 0.02, croup: 0.026, rump: 0.03, belly: 0.016, nose: 0.012 },
   },
   {
     id: 'quarter',
     name: 'Quarter Horse',
     build: { scale: 0.97, legLength: 0.94, bodyLength: 1.03, girth: 1.16, neckLength: 0.95, neckThick: 1.1, headSize: 0.95, refined: 0.2, tailLift: 0, bone: 1.1 },
+    muscle: { rump: 0.06, gaskin: 0.036, croup: 0.018, forearm: 0.028, chest: 0.048, shoulder: 0.028, jowl: 0.016, withers: -0.01 },
   },
   {
     id: 'shire',
     name: 'Shire',
     build: { scale: 1.12, legLength: 1.02, bodyLength: 1.03, girth: 1.1, neckLength: 1.05, neckThick: 1.25, headSize: 1.12, refined: 0, tailLift: 0, bone: 1.35 },
     hair: { mane: 0.6, feather: 1 },
+    muscle: { crest: 0.03, chest: 0.05, shoulder: 0.035, rump: 0.05, croup: 0.03, gaskin: 0.03, forearm: 0.03, belly: 0.03, nose: 0.02 },
   },
   {
     id: 'shetland',
     name: 'Shetland Pony',
     build: { scale: 0.7, legLength: 0.82, bodyLength: 0.95, girth: 1.2, neckLength: 0.82, neckThick: 1.2, headSize: 0.98, refined: 0.2, tailLift: 0.1, bone: 1.15 },
     hair: { mane: 1, feather: 0.3 },
+    muscle: { belly: 0.055, crest: 0.03, throat: 0.022, chest: 0.026, rump: 0.02, croup: 0.016 },
   },
   {
     id: 'clydesdale',
     name: 'Clydesdale',
     build: { scale: 1.1, legLength: 1.05, bodyLength: 1, girth: 1.08, neckLength: 1.06, neckThick: 1.2, headSize: 1.08, refined: 0, tailLift: 0.05, bone: 1.35 },
     hair: { mane: 0.6, feather: 1 },
+    muscle: { crest: 0.026, chest: 0.045, shoulder: 0.03, rump: 0.045, croup: 0.026, gaskin: 0.026, forearm: 0.026, belly: 0.022, nose: 0.014 },
   },
   {
     id: 'percheron',
     name: 'Percheron',
     build: { scale: 1.1, legLength: 0.98, bodyLength: 1.02, girth: 1.16, neckLength: 1, neckThick: 1.25, headSize: 1.05, refined: 0.1, tailLift: 0.1, bone: 1.3 },
     hair: { mane: 0.7, feather: 0.2 },
+    muscle: { crest: 0.036, chest: 0.055, shoulder: 0.036, rump: 0.055, croup: 0.034, gaskin: 0.032, forearm: 0.03, belly: 0.03 },
   },
   {
     id: 'akhalteke',
     name: 'Akhal-Teke',
     build: { scale: 0.98, legLength: 1.09, bodyLength: 1.05, girth: 0.84, neckLength: 1.12, neckThick: 0.82, headSize: 0.92, refined: 0.8, tailLift: 0.1, bone: 0.8 },
     hair: { mane: 0, feather: 0 },
+    muscle: { withers: 0.022, belly: -0.045, crest: -0.012, throat: -0.018, rump: -0.008, nose: -0.006 },
   },
   {
     id: 'fjord',
     name: 'Fjord',
     build: { scale: 0.86, legLength: 0.92, bodyLength: 0.97, girth: 1.16, neckLength: 0.9, neckThick: 1.25, headSize: 0.98, refined: 0.2, tailLift: 0.1, bone: 1.15 },
     hair: { mane: 0.3, feather: 0.2, upright: true },
+    muscle: { crest: 0.036, belly: 0.034, chest: 0.026, rump: 0.026, croup: 0.018, throat: 0.016 },
   },
   {
     id: 'icelandic',
     name: 'Icelandic',
     build: { scale: 0.8, legLength: 0.9, bodyLength: 0.98, girth: 1.12, neckLength: 0.9, neckThick: 1.15, headSize: 1, refined: 0.1, tailLift: 0.15, bone: 1.1 },
     hair: { mane: 1, feather: 0.4 },
+    muscle: { belly: 0.036, crest: 0.02, throat: 0.016, chest: 0.016, croup: 0.01 },
   },
   {
     id: 'mustang',
     name: 'Mustang',
     build: { scale: 0.92, legLength: 0.98, bodyLength: 0.97, girth: 1, neckLength: 0.95, neckThick: 1, headSize: 0.98, refined: 0.2, tailLift: 0.1, bone: 1 },
     hair: { mane: 0.75, feather: 0 },
+    muscle: { belly: 0.024, crest: 0.008, throat: 0.012, nose: 0.008, chest: 0.012, croup: -0.01 },
   },
   {
     id: 'haflinger',
     name: 'Haflinger',
     build: { scale: 0.85, legLength: 0.93, bodyLength: 0.97, girth: 1.15, neckLength: 0.92, neckThick: 1.15, headSize: 0.92, refined: 0.4, tailLift: 0.15, bone: 1.1 },
     hair: { mane: 0.9, feather: 0.25 },
+    muscle: { belly: 0.026, crest: 0.022, chest: 0.026, rump: 0.03, croup: 0.02, nose: -0.006 },
   },
 ];
 

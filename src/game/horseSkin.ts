@@ -1,4 +1,4 @@
-// The horse's skin: smoothing the model, drawing markings on its coat, and wearing things cut to fit it
+// The horse's skin: drawing markings on its coat, and wearing things cut to fit it
 // (saddle cloth, bridle, armour), which are the same skin again, pushed outwards and cut to shape.
 import * as THREE from 'three';
 import type { Coat, CoatPattern } from '../../shared/horses';
@@ -24,109 +24,14 @@ const ALONG = `
   float front = dot(p - ${vec3(POLL)}, ${vec3(OFF_FACE)});
 `;
 
-// ---------- Smoothing ----------
-
-export interface Refined {
-  geometry: THREE.BufferGeometry;
-  /** The two old points each new one lies between; the new ones follow the old ones in the geometry. */
-  ends: [number, number][];
-}
-
-const refined = new WeakMap<THREE.BufferGeometry, Refined>();
-
-/** Four triangles for each one, the new points pushed out to where a smooth surface would be. */
-export function refine(from: THREE.BufferGeometry): Refined {
-  const made = refined.get(from);
-  if (made) return made;
-  const index = from.index!;
-  const old = from.getAttribute('position').count;
-  const ends: [number, number][] = [];
-  const between = new Map<number, number>();
-  const middle = (a: number, b: number) => {
-    const key = Math.min(a, b) * old + Math.max(a, b);
-    let m = between.get(key);
-    if (m === undefined) {
-      m = old + ends.length;
-      ends.push([a, b]);
-      between.set(key, m);
-    }
-    return m;
-  };
-  const faces: number[] = [];
-  for (let i = 0; i < index.count; i += 3) {
-    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    const [ab, bc, ca] = [middle(a, b), middle(b, c), middle(c, a)];
-    faces.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setIndex(faces);
-  for (const [name, attr] of Object.entries(from.attributes)) {
-    if (name.startsWith('skin')) continue;
-    const n = attr.itemSize;
-    const out = new Float32Array((old + ends.length) * n);
-    for (let k = 0; k < n; k++) {
-      for (let i = 0; i < old; i++) out[i * n + k] = attr.getComponent(i, k);
-      ends.forEach(([a, b], i) => void (out[(old + i) * n + k] = (out[a * n + k] + out[b * n + k]) / 2));
-    }
-    geometry.setAttribute(name, new THREE.BufferAttribute(out, n));
-  }
-
-  // Round out: each new point moves toward the planes its two ends lie in. Points in the same place share
-  // one normal, or the skin would come apart along its seams.
-  const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
-  const normal = geometry.getAttribute('normal') as THREE.BufferAttribute;
-  const shared = new Map<string, THREE.Vector3>();
-  const at = Array.from({ length: old }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i));
-  const facing = at.map((p, i) => {
-    const key = p.toArray().map((v) => v.toFixed(5)).join();
-    const n = shared.get(key) ?? new THREE.Vector3();
-    shared.set(key, n.add(new THREE.Vector3().fromBufferAttribute(normal, i)));
-    return n;
-  });
-  shared.forEach((n) => n.normalize());
-  const m = new THREE.Vector3();
-  const pull = new THREE.Vector3();
-  ends.forEach(([a, b], i) => {
-    m.addVectors(at[a], at[b]).multiplyScalar(0.5);
-    pull.set(0, 0, 0);
-    for (const e of [a, b]) pull.addScaledVector(facing[e], (facing[e].dot(at[e]) - facing[e].dot(m)) * 0.375);
-    m.add(pull);
-    pos.setXYZ(old + i, m.x, m.y, m.z);
-    m.addVectors(facing[a], facing[b]).normalize();
-    normal.setXYZ(old + i, m.x, m.y, m.z);
-  });
-
-  // Each new point follows the four bones that matter most to its two ends.
-  const bones = from.getAttribute('skinIndex');
-  const weights = from.getAttribute('skinWeight');
-  const skinIndex = new Uint16Array((old + ends.length) * 4);
-  const skinWeight = new Float32Array((old + ends.length) * 4);
-  for (let i = 0; i < old + ends.length; i++) {
-    const sum = new Map<number, number>();
-    for (const e of i < old ? [i] : ends[i - old]) for (let k = 0; k < 4; k++) sum.set(bones.getComponent(e, k), (sum.get(bones.getComponent(e, k)) ?? 0) + weights.getComponent(e, k));
-    const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    const total = top.reduce((s, [, w]) => s + w, 0);
-    top.forEach(([bone, w], k) => {
-      skinIndex[i * 4 + k] = bone;
-      skinWeight[i * 4 + k] = w / total;
-    });
-  }
-  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
-  geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
-  const result = { geometry, ends };
-  refined.set(from, result);
-  return result;
-}
-
 // ---------- The coat ----------
 
 const PATTERNS: Record<CoatPattern, number> = { dapple: 1, patches: 2, leopard: 3, blanket: 4, roan: 5, dorsal: 6 };
 const FACES = { star: 1, stripe: 2, blaze: 3 };
 
-/** The coat's material: painted by vertex colour (attribute `coat`: 0 on hooves, muzzle and eyes), with the markings drawn over it. */
-export function coatMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+/** The coat's material: painted by vertex colour (attribute `coat`: 0 on hooves, muzzle and eyes) over the model's own shading, with the markings drawn over it. */
+export function coatMaterial({ map, normalMap, normalScale }: THREE.MeshStandardMaterial, fine: boolean): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, map, ...(fine && { normalMap, normalScale }) });
   m.userData.marks = { socks: { value: new THREE.Vector4() }, blaze: { value: 0 }, pattern: { value: 0 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData.marks);
@@ -225,14 +130,13 @@ export function cut(material: THREE.MeshStandardMaterial, { off, mask, height = 
   material.onBeforeCompile = (s) => {
     s.uniforms.trim = { value: trim };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 color_1;\nvarying vec3 vRest;\nvarying float vMane;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = position;\nvMane = max(color_1.r, max(color_1.g, color_1.b)) < 0.035 ? 1.0 : 0.0;\ntransformed += normal * ${off.toFixed(4)};`);
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = position;\ntransformed += normal * ${off.toFixed(4)};`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nvarying float vMane;\nuniform vec3 trim;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest;\nuniform vec3 trim;')
       .replace(
         '#include <map_fragment>',
         `vec3 p = vRest;
-        float mane = vMane;
         ${ALONG}
         float inside = ${mask};
         if (inside < 0.0) discard;

@@ -1,16 +1,17 @@
-// The horse: a rigged, animated model (public/models/horse.glb, CC0, from afk.ai). It faces +z with its
-// hooves at y = 0. The breed scales the model and some of its bones, and the coat repaints its vertex colours.
+// The horse: a rigged, animated model (public/models/horse.glb; see the README's credits). It faces +z with its
+// hooves at y = 0. The breed scales the model and some of its bones and shapes its muscles, and the coat paints it.
 // The game loop animates it through HorseRig (no React state per frame).
 import { useGLTF } from '@react-three/drei';
 import { Suspense, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { breedOf, coatOf, DEFAULT_HORSE, type Breed, type BreedBuild, type BreedHair, type Coat, type HorseChoice } from '../../shared/horses';
+import { breedOf, coatOf, DEFAULT_HORSE, type Breed, type BreedBuild, type Coat, type HorseChoice } from '../../shared/horses';
 import { clamp01, ease, wrapAngle } from '../sim/math';
 import { horseClips } from './clips';
 import { hairFor } from './horseHair';
-import { blown, coatMaterial, createWind, fix, refine, setMarks, wear, type Refined, type Wind } from './horseSkin';
+import { shaped } from './horseShape';
+import { blown, coatMaterial, createWind, fix, setMarks, wear, type Wind } from './horseSkin';
 import { tackUp, type Tack } from './horseTack';
 import { Ready } from './WarmUp';
 
@@ -60,11 +61,9 @@ export interface HorseModel {
   scene: THREE.Object3D;
   mesh: THREE.SkinnedMesh;
   tack: Tack;
-  paint: Paint;
-  /** See refine(). */
-  ends: Refined['ends'];
-  /** The skin as it came. */
+  /** The skin and the hair as they came. */
   skin: THREE.BufferGeometry;
+  hair: THREE.SkinnedMesh;
   /** Moves its hair, and anything else that blows about. */
   wind: Wind;
   mixer: THREE.AnimationMixer;
@@ -134,113 +133,56 @@ const BENDS = { spine_4: 0.5, spine_5: 0.8, spine_6: 0.8, head: 0.6, tail_1: -0.
 const FIDGET_EVERY = 7;
 const RIB_BONES = ['ribcage_middle', 'ribcage_front'];
 
-// Coat regions, from the model's own bay colouring (second vertex-colour set).
-const BODY = 0;
-const POINTS = 1; // mane, forelock, tail
-const LEGS = 2; // lower legs
-const KEEP = 3; // hooves, muzzle, eyes: original colour
+const MUZZLE = new THREE.Color('#2a1d17');
+const HOOF = new THREE.Color('#5b4d40');
+/** The model's picture of its skin is this much darker than the coat it stands for. */
+const LIFT = 1.39;
 
-interface Paint {
-  region: Uint8Array;
-  /** Brightness relative to the region's usual colour, so the model's shading survives a repaint. */
-  shade: Float32Array;
-}
-
-const paintCache = new WeakMap<THREE.BufferGeometry, Paint>();
-
-function luminance(r: number, g: number, b: number): number {
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function paintInfo(geometry: THREE.BufferGeometry, bones: THREE.Bone[]): Paint {
-  const cached = paintCache.get(geometry);
-  if (cached) return cached;
-  const pos = geometry.getAttribute('position');
-  const col = geometry.getAttribute('color_1');
-  const idx = geometry.getAttribute('skinIndex');
-  const wt = geometry.getAttribute('skinWeight');
-  const n = pos.count;
-  const region = new Uint8Array(n);
-  const shade = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const r = col.getX(i);
-    const g = col.getY(i);
-    const b = col.getZ(i);
-    const max = Math.max(r, g, b);
-    const sat = max > 0 ? (max - Math.min(r, g, b)) / max : 0;
-    const dark = max < 0.035;
-    const grey = !dark && sat < 0.25;
-    // Bone with the most weight on this vertex.
-    let best = 0;
-    for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, best)) best = k;
-    const bone = bones[idx.getComponent(i, best)]?.name ?? '';
-    const y = pos.getY(i);
-    let reg = BODY;
-    if (grey) reg = KEEP;
-    else if (dark) {
-      if (bone.startsWith('tail')) reg = POINTS;
-      else if (/head|ear|nose|mouth/.test(bone) && y < 1.82) reg = KEEP;
-      else if (y > 1.3) reg = POINTS;
-      else if (/leg|humerus|scapula|pelvis/.test(bone)) reg = LEGS;
-    }
-    region[i] = reg;
-    const ref = reg === BODY ? 0.1 : 0.015;
-    shade[i] = Math.min(1.4, Math.max(0.55, luminance(r, g, b) / ref));
-  }
-  const info = { region, shade };
-  paintCache.set(geometry, info);
-  return info;
-}
-
+/** Paints the coat on by the model's `_region`: how much of each point is lower leg, muzzle, hoof, and eye or mouth (left as they are). */
 function paintCoat(m: HorseModel, coat: Coat): void {
-  const g = m.mesh.geometry;
-  const src = g.getAttribute('color_1');
-  const out = g.getAttribute('color') as THREE.BufferAttribute;
-  const colours = [new THREE.Color(coat.body), new THREE.Color(coat.points), new THREE.Color(coat.legs)];
-  for (let i = 0; i < m.paint.region.length; i++) {
-    const reg = m.paint.region[i];
-    if (reg === KEEP) {
-      out.setXYZ(i, src.getX(i), src.getY(i), src.getZ(i));
-    } else {
-      const c = colours[reg];
-      const s = m.paint.shade[i];
-      out.setXYZ(i, c.r * s, c.g * s, c.b * s);
-    }
+  const region = m.skin.getAttribute('_region');
+  const out = m.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+  const [body, legs] = [new THREE.Color(coat.body), new THREE.Color(coat.legs)];
+  const c = new THREE.Color();
+  for (let i = 0; i < region.count; i++) {
+    c.copy(body).lerp(legs, region.getX(i)).lerp(MUZZLE, region.getY(i) * 0.75).lerp(HOOF, region.getZ(i)).multiplyScalar(LIFT);
+    if (region.getW(i) > 0.5) c.setScalar(1);
+    out.setXYZ(i, c.r, c.g, c.b);
   }
-  const n = m.paint.region.length;
-  m.ends.forEach(([a, b], i) => out.setXYZ(n + i, (out.getX(a) + out.getX(b)) / 2, (out.getY(a) + out.getY(b)) / 2, (out.getZ(a) + out.getZ(b)) / 2));
   out.needsUpdate = true;
   setMarks(m.mesh.material as THREE.Material, coat);
 }
 
-function makeModel(gltf: GLTF, fine: boolean): HorseModel {
+function makeModel(gltf: GLTF, fine: boolean, { muscle }: Breed): HorseModel {
   const scene = cloneSkinned(gltf.scene);
   const bones = new Map<string, THREE.Bone>();
-  const meshes: THREE.SkinnedMesh[] = [];
+  const meshes = new Map<string, THREE.SkinnedMesh>();
   scene.traverse((o) => {
     if (o instanceof THREE.Bone) bones.set(o.name, o);
-    if (o instanceof THREE.SkinnedMesh) meshes.push(o);
+    if (o instanceof THREE.SkinnedMesh) meshes.set(o.name, o);
   });
   const bone = (name: string) => {
     const b = bones.get(name);
     if (!b) throw new Error(`Horse model has no bone "${name}"`);
     return b;
   };
-  const mesh = meshes[0];
-  if (!mesh) throw new Error('Horse model has no skinned mesh');
+  // It comes in two sizes; and the hair is put on by growHair.
+  const size = fine ? 'hi' : 'lo';
+  const mesh = meshes.get(`body_${size}`);
+  const hair = meshes.get(`hair_${size}`);
+  if (!mesh || !hair) throw new Error(`Horse model has no "${size}" meshes`);
+  for (const m of meshes.values()) if (m !== mesh) m.removeFromParent();
 
-  const gltfSkin = mesh.geometry;
-  const paint = paintInfo(gltfSkin, mesh.skeleton.bones);
-  const { geometry: skin, ends } = fine ? refine(gltfSkin) : { geometry: gltfSkin, ends: [] };
+  const skin = mesh.geometry;
   const geometry = skin.clone();
-  const n = geometry.getAttribute('position').count;
+  geometry.setAttribute('position', shaped(skin, muscle));
+  const region = skin.getAttribute('_region');
+  geometry.deleteAttribute('_region');
+  const n = region.count;
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  const coat = new THREE.BufferAttribute(new Float32Array(n), 1);
-  paint.region.forEach((r, i) => coat.setX(i, r === KEEP ? 0 : 1));
-  ends.forEach(([a, b], i) => coat.setX(paint.region.length + i, (coat.getX(a) + coat.getX(b)) / 2));
-  geometry.setAttribute('coat', coat);
+  geometry.setAttribute('coat', new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => 1 - Math.max(region.getY(i), region.getZ(i), region.getW(i))), 1));
   mesh.geometry = geometry;
-  mesh.material = coatMaterial();
+  mesh.material = coatMaterial(mesh.material as THREE.MeshStandardMaterial, fine);
   mesh.frustumCulled = false; // jumps and scaled bones move it outside its rest bounds
   mesh.castShadow = true;
 
@@ -275,9 +217,8 @@ function makeModel(gltf: GLTF, fine: boolean): HorseModel {
     scene,
     mesh,
     tack,
-    paint,
-    ends,
-    skin: gltfSkin,
+    skin,
+    hair,
     wind: createWind(),
     mixer,
     idle: action('Idle'),
@@ -361,7 +302,8 @@ export function createHorseRig(): HorseRig {
 /** The loaded horse model for one rig (suspends while the file loads). */
 function HorseModelView({ rig, horse, cloth, fine, dress }: { rig: HorseRig; horse: HorseChoice; cloth: string; fine: boolean; dress?: Dress }) {
   const gltf = useGLTF(HORSE_URL) as unknown as GLTF;
-  const model = useMemo(() => makeModel(gltf, fine), [gltf, fine]);
+  const breed = breedOf(horse.breed);
+  const model = useMemo(() => makeModel(gltf, fine, breed), [gltf, fine, breed]);
   useLayoutEffect(() => {
     rig.model = model;
     return () => {
@@ -373,21 +315,21 @@ function HorseModelView({ rig, horse, cloth, fine, dress }: { rig: HorseRig; hor
     };
   }, [rig, model]);
   useLayoutEffect(() => paintCoat(model, coatOf(horse.coat)), [model, horse.coat]);
-  useLayoutEffect(() => growHair(model, breedOf(horse.breed), coatOf(horse.coat)), [model, horse.breed, horse.coat]);
+  useLayoutEffect(() => growHair(model, breed, coatOf(horse.coat)), [model, breed, horse.coat]);
   useLayoutEffect(() => void model.tack.cloth.color.set(cloth), [model, cloth]);
   useLayoutEffect(() => dress?.(model), [model, dress]);
   return <primitive object={model.scene} />;
 }
 
-const PLAIN: BreedHair = { mane: 0.4, feather: 0 };
-
 /** Mane, tail and feathers for this breed and coat; returns how to take them off. */
-function growHair(model: HorseModel, { hair = PLAIN }: Breed, coat: Coat): () => void {
-  const { body, legs } = hairFor(model.skin, hair);
+function growHair(model: HorseModel, breed: Breed, coat: Coat): () => void {
+  const { body, standing, legs } = hairFor(breed, model.skin, model.hair.geometry);
+  const { map, normalMap, normalScale } = model.hair.material as THREE.MeshStandardMaterial;
   const grown = [
-    { geometry: body, color: coat.points },
-    ...(legs ? [{ geometry: legs, color: coat.marks?.socks || coat.marks?.pattern === 'patches' ? '#efe9dc' : coat.legs }] : []),
-  ].map(({ geometry, color }) => wear(model.mesh, geometry, blown(new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), model.wind), true));
+    { geometry: body, color: new THREE.Color(coat.points).multiplyScalar(1.3), look: { map, normalMap, normalScale, alphaTest: 0.3 } },
+    ...(standing ? [{ geometry: standing, color: coat.points, look: { vertexColors: true } }] : []),
+    ...(legs ? [{ geometry: legs, color: coat.marks?.socks || coat.marks?.pattern === 'patches' ? '#efe9dc' : coat.legs, look: { vertexColors: true } }] : []),
+  ].map(({ geometry, color, look }) => wear(model.mesh, geometry, blown(new THREE.MeshStandardMaterial({ color, roughness: 0.55, side: THREE.DoubleSide, ...look }), model.wind), true));
   return () =>
     grown.forEach((m) => {
       m.removeFromParent();
