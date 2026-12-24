@@ -158,11 +158,16 @@ h1 .bead-row {
   padding: 10px 6px;
   border: 2px solid transparent;
   border-radius: 14px;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(45, 25, 12, 0.85);
   color: #ffeccb;
+  transition: border-color 0.15s, scale 0.15s var(--ease-out);
   font: inherit;
   font-weight: 700;
   text-transform: capitalize;
+}
+
+.looks button:active {
+  scale: 0.96;
 }
 
 .looks button[aria-pressed='true'] {

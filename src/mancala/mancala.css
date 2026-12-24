@@ -7,12 +7,25 @@
   --p1-light: #84eadb;
   --gold: #f0ac32;
   --landing: #ffe14a;
+  /* The board's wood, which the menus and cards are made of too */
+  --grain: rgba(0, 0, 0, 0.13);
+  --wood: repeating-linear-gradient(1deg, transparent 0 13px, var(--grain) 13px 14px, transparent 14px 31px, var(--grain) 31px 32px), linear-gradient(#5f4535, #4a3024 55%, #35211a);
+  --wood-edge: #c98f2b;
+  --wood-lip: #8d7868;
+  --carved: radial-gradient(circle at 62% 66%, #70492a, #4a2e1b 55%, #2c1a10);
+  --ink: #ffeccb;
+  --on-ink: #3b2210;
+  --heading: var(--gold);
+  /* Buttons that aren't the main one */
+  --walnut: linear-gradient(#5d4333, #3c281c);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   gap: 10px;
-  background: linear-gradient(#101f30, #1b3a54 60%, #122638);
+  background: radial-gradient(ellipse 75% 65% at 50% 45%, #2c5878, transparent), linear-gradient(#101f30, #16314a 60%, #0f2132);
 }
 
 /* ---------- Top bar ---------- */
@@ -28,9 +41,14 @@
   place-items: center;
   width: 48px;
   height: 48px;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border: 1.5px solid rgba(255, 236, 203, 0.35);
   border-radius: 50%;
-  background: linear-gradient(#56636f, #3a4753);
+  background: var(--walnut);
+  transition: scale 0.15s var(--ease-out);
+}
+
+.round:active {
+  scale: 0.92;
 }
 
 .bars {
@@ -53,6 +71,18 @@
   font-weight: 700;
   line-height: 1.15;
   text-align: center;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.headline {
+  animation: rise 0.25s var(--ease-out);
+}
+
+@keyframes rise {
+  from {
+    translate: 0 8px;
+    opacity: 0;
+  }
 }
 
 .turn small {
@@ -113,13 +143,11 @@
     's13 s0 s1 s2 s3 s4 s5 s6';
   grid-template-rows: repeat(2, var(--u));
   grid-template-columns: calc(var(--u) * 1.1) repeat(6, var(--u)) calc(var(--u) * 1.1);
-  border: max(3px, calc(var(--u) * 0.045)) solid #c98f2b;
+  border: max(3px, calc(var(--u) * 0.045)) solid var(--wood-edge);
   border-radius: calc(var(--u) * 0.36);
-  background:
-    repeating-linear-gradient(1deg, transparent 0 13px, rgba(0, 0, 0, 0.13) 13px 14px, transparent 14px 31px, rgba(0, 0, 0, 0.09) 31px 32px),
-    linear-gradient(#5f4535, #4a3024 55%, #35211a);
+  background: var(--wood);
   box-shadow:
-    inset 0 0 0 2px #8d7868,
+    inset 0 0 0 2px var(--wood-lip),
     inset 0 0 calc(var(--u) * 0.3) rgba(0, 0, 0, 0.35),
     0 calc(var(--u) * 0.14) 0 #0c0d10,
     0 calc(var(--u) * 0.2) calc(var(--u) * 0.25) rgba(0, 0, 0, 0.6);
@@ -147,9 +175,14 @@
   padding: 0;
   border: max(2px, calc(var(--u) * 0.03)) solid var(--ring);
   border-radius: 999px;
-  background: radial-gradient(circle at 62% 66%, #70492a, #4a2e1b 55%, #2c1a10);
   color: #fff;
   font-family: inherit;
+  transition: border-color 0.18s;
+}
+
+.spot,
+.mancala h1 .bead-row {
+  background: var(--carved);
   /* Carved: dark under the near edge, light on the far one, and a worn lip round it */
   box-shadow:
     inset calc(var(--u) * 0.07) calc(var(--u) * 0.08) calc(var(--u) * 0.07) rgba(8, 4, 2, 0.9),
@@ -159,6 +192,47 @@
 
 .spot.p0 {
   --ring: #a8502d;
+}
+
+/* A ring over the rim: it spreads when a bead lands (usePlayback.ts), sweeps along the pits you can play as
+   your turn starts, and lights the way a move would go. */
+.spot::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--u) * -0.03);
+  border: calc(var(--u) * 0.045) solid var(--gold);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.spot.usable::after {
+  animation: wake 0.5s calc(var(--n) * 50ms) ease-out;
+}
+
+@keyframes wake {
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.12;
+  }
+}
+
+.spot.path::after {
+  opacity: 0.75;
+  transition-delay: calc(var(--n) * 25ms);
+}
+
+/* About to be picked up */
+.spot .bead {
+  transition: translate 0.2s var(--ease-out);
+}
+
+.spot.picked .bead {
+  translate: 0 calc(var(--u) * -0.06);
 }
 
 /* Pits you can play */
@@ -219,6 +293,45 @@
   font-weight: 800;
   white-space: nowrap;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  animation: pop 0.25s var(--ease-out);
+}
+
+/* Says it, then goes */
+.end-tag.passing {
+  animation: passing 1.6s var(--ease-out) forwards;
+}
+
+@keyframes pop {
+  from {
+    scale: 0.6;
+  }
+}
+
+@keyframes passing {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+  15%,
+  75% {
+    scale: 1;
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* A number that has just changed */
+.badge,
+.score b {
+  animation: count 0.3s var(--ease-out);
+}
+
+@keyframes count {
+  from {
+    scale: 1.35;
+  }
 }
 
 .badge {
@@ -251,7 +364,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  color: #ffeccb;
+  color: var(--ink);
   font-size: max(11px, calc(var(--u) * 0.17));
   font-weight: 700;
   line-height: 1.15;
@@ -294,21 +407,34 @@
 /* ---------- Light wood ---------- */
 .mancala.light {
   --landing: #e8380d;
+  --grain: rgba(120, 70, 20, 0.16);
+  --wood: repeating-linear-gradient(1deg, transparent 0 13px, var(--grain) 13px 14px, transparent 14px 31px, var(--grain) 31px 32px), linear-gradient(#f0d2a0, #e0b67c 55%, #cb9a5e);
+  --wood-edge: #a8702f;
+  --wood-lip: #fbe8c6;
+  --carved: radial-gradient(circle at 62% 66%, #e3b880, #c89558 55%, #a87541);
+  --ink: #3b2210;
+  --on-ink: #ffeccb;
+  --heading: #6b3410;
 }
 
 .light .board {
-  border-color: #a8702f;
-  background:
-    repeating-linear-gradient(1deg, transparent 0 13px, rgba(120, 70, 20, 0.16) 13px 14px, transparent 14px 31px, rgba(120, 70, 20, 0.11) 31px 32px),
-    linear-gradient(#f0d2a0, #e0b67c 55%, #cb9a5e);
   box-shadow:
-    inset 0 0 0 2px #fbe8c6,
+    inset 0 0 0 2px var(--wood-lip),
     0 calc(var(--u) * 0.14) 0 #7d5226,
     0 calc(var(--u) * 0.2) calc(var(--u) * 0.25) rgba(0, 0, 0, 0.5);
 }
 
-.light .spot {
-  background: radial-gradient(circle at 62% 66%, #e3b880, #c89558 55%, #a87541);
+/* Gold wouldn't show on pale wood */
+.light .spot::after {
+  border-color: #fff6e0;
+}
+
+.light .spot.path::after {
+  border-color: #b5480f;
+}
+
+.light .spot,
+.mancala.light h1 .bead-row {
   box-shadow:
     inset calc(var(--u) * 0.06) calc(var(--u) * 0.07) calc(var(--u) * 0.08) rgba(84, 46, 12, 0.7),
     inset calc(var(--u) * -0.025) calc(var(--u) * -0.03) calc(var(--u) * 0.03) rgba(255, 236, 200, 0.7),
@@ -328,7 +454,6 @@
 }
 
 .light .score {
-  color: #3b2210;
   text-shadow: none;
 }
 
@@ -394,9 +519,41 @@
 }
 
 .mancala h1 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   margin: 0 0 10px;
   color: var(--gold);
-  font-size: 40px;
+  font-size: 44px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+/* The beads lie in a carved tray */
+.mancala h1 .bead-row {
+  padding: 12px 18px;
+  border: 3px solid var(--wood-edge);
+  border-radius: 999px;
+}
+
+.mancala h1 .bead {
+  animation: tumble 0.5s var(--ease-out) backwards;
+}
+
+.mancala h1 .bead:nth-child(2n) {
+  animation-delay: 0.08s;
+}
+
+.mancala h1 .bead:nth-child(3n) {
+  animation-delay: 0.16s;
+}
+
+@keyframes tumble {
+  from {
+    translate: 0 -50px;
+    rotate: -140deg;
+    opacity: 0;
+  }
 }
 
 .mancala p {
@@ -406,32 +563,63 @@
 .mancala .big,
 .mancala .secondary {
   min-width: 220px;
-  min-height: 52px;
-  border-radius: 26px;
+  min-height: 54px;
+  border-radius: 14px;
   font-size: 18px;
+  font-weight: 700;
+  transition: transform 0.15s var(--ease-out);
 }
 
+/* On a card, which is wood itself: solid in the colour of its lettering, or only outlined in it */
 .mancala .big {
-  background: var(--p0);
-  color: #fff;
+  background: var(--ink);
+  color: var(--on-ink);
 }
 
 .mancala .secondary {
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  background: linear-gradient(#56636f, #3a4753);
+  border: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
 }
 
-.mancala .join-row {
-  width: min(320px, 86vw);
+/* On a menu: planks of the board's wood, all one width, with the lesser choices only outlined */
+.mancala.menu {
+  --button: min(300px, 86vw);
 }
 
-.mancala .join-row button {
-  min-width: 90px;
+.mancala.menu :is(.big, .secondary) {
+  width: var(--button);
   padding-inline: 16px;
 }
 
+.mancala.menu .big {
+  border: 2px solid var(--wood-edge);
+  background: var(--wood);
+  color: var(--ink);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+
+.mancala.menu .secondary {
+  border-color: rgba(255, 236, 203, 0.4);
+  color: #ffeccb;
+}
+
+.mancala :is(.big, .secondary):active {
+  transform: scale(0.96);
+}
+
+.mancala .join-row {
+  width: var(--button);
+}
+
+.mancala.menu .join-row button {
+  width: auto;
+  min-width: 84px;
+}
+
 .mancala .code-input {
-  border-radius: 26px;
+  border-color: rgba(255, 236, 203, 0.4);
+  border-radius: 14px;
 }
 
 .cover {
@@ -441,22 +629,138 @@
   display: grid;
   place-items: center;
   background: rgba(6, 12, 20, 0.6);
+  animation: fade 0.2s ease-out backwards;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Time to see the last beads go home first */
+.cover.result,
+.result .card {
+  animation-delay: 0.4s;
 }
 
 .card {
+  position: relative; /* above the shower of beads */
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
   padding: 22px 16px;
-  border: 3px solid #c98f2b;
+  border: 3px solid var(--wood-edge);
   border-radius: 24px;
-  background: linear-gradient(#5f4535, #35211a);
+  background: var(--wood);
+  color: var(--ink);
   text-align: center;
+  box-shadow: inset 0 0 0 2px var(--wood-lip), 0 14px 32px rgba(0, 0, 0, 0.5);
+  animation: card 0.4s var(--ease-out) backwards;
+}
+
+@keyframes card {
+  from {
+    translate: 0 30px;
+    scale: 0.92;
+    opacity: 0;
+  }
 }
 
 .card h2 {
   margin: 0;
-  color: var(--gold);
+  color: var(--heading);
   font-size: 28px;
+}
+
+/* ---------- The result ---------- */
+.final {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.final div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 14px;
+  border: 3px solid transparent;
+  border-radius: 18px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.final .p0 {
+  background: #b8441a;
+}
+
+.final .p1 {
+  background: #17766e;
+}
+
+.final .won {
+  border-color: #ffe14a;
+}
+
+.final b {
+  font-size: 36px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.shower {
+  --u: 110px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.shower .bead {
+  top: -40px;
+  animation: shower 1.9s cubic-bezier(0.4, 0, 0.9, 0.6) both;
+}
+
+@keyframes shower {
+  to {
+    translate: 0 calc(100vh + 80px);
+    rotate: 540deg;
+  }
+}
+
+/* A phone on its side: the menu's buttons go two to a row */
+@media (max-height: 480px) and (orientation: landscape) {
+  .mancala.menu {
+    --button: 270px;
+    flex-flow: row wrap;
+    justify-content: center;
+    align-content: safe center;
+    gap: 10px;
+    padding-inline: max(12px, calc(50% - 280px));
+  }
+
+  .mancala.menu :is(h1, p) {
+    width: 100%;
+  }
+
+  .mancala.menu h1 {
+    margin: 0;
+    font-size: 30px;
+  }
+}
+
+/* Beads and the hand still move, as that's the game, but nothing else does */
+@media (prefers-reduced-motion: reduce) {
+  .mancala *,
+  .mancala *::after {
+    animation: none !important;
+  }
+
+  .shower {
+    display: none;
+  }
 }

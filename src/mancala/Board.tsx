@@ -27,6 +27,17 @@ function lie(k: number, spot: number, store: boolean): CSSProperties {
   return { '--x': (Math.cos(angle) * r).toFixed(3), '--y': (Math.sin(angle) * r).toFixed(3) } as CSSProperties;
 }
 
+/** Beads showering down behind the result when someone here has won. */
+function Shower({ look }: { look: Look }) {
+  return (
+    <div className="shower" aria-hidden>
+      {Array.from({ length: 30 }, (_, k) => (
+        <Bead key={k} id={k} look={look} style={{ left: `${(k * 61.8 + 4) % 100}%`, animationDelay: `${400 + ((k * 137) % 1100)}ms` }} />
+      ))}
+    </div>
+  );
+}
+
 /** What a move would do, in a few words. */
 function outcome(move: Move): string {
   if (move.result === 'again') return 'You go again';
@@ -130,7 +141,20 @@ export function Board(props: {
   const over = game.over && !playing;
   const won = winner(game.board);
   const result = won === null ? "It's a tie!" : me === null ? `${names[won]} wins!` : me === won ? 'You win!' : 'They win';
-  const turn = me === null ? `${names[mover]}'s turn` : me === mover ? 'Your turn' : 'Their turn';
+  /** The last bead landed in the player's own store, so it's still their go. */
+  const goAgain = !playing && !game.over && game.last?.end === storeOf(mover);
+  const turn = goAgain
+    ? me === null
+      ? `${names[mover]} goes again`
+      : me === mover
+        ? 'You go again'
+        : 'They go again'
+    : me === null
+      ? `${names[mover]}'s turn`
+      : me === mover
+        ? 'Your turn'
+        : 'Their turn';
+  const headline = props.alert ?? (move ? outcome(move) : over ? result : turn);
   /** Who wins if both play their best from here, by how much. */
   const forecast = (best: Best) => {
     const w = best.margin === 0 ? null : best.margin > 0 ? game.turn : game.turn === 0 ? 1 : 0;
@@ -149,6 +173,9 @@ export function Board(props: {
     const place = me === 1 ? (i + 7) % 14 : i;
     const classes = ['spot', `p${owner}`, store && 'store', shown.drop === i && 'drop', shown.act !== null && shown.hand === i && shown.act, move?.end === i && 'end', move && picked === i && 'picked', ringed === i && 'hint', !playing && !move && game.last?.end === i && 'last'];
     if (usable(i)) classes.push('usable');
+    // The pits a move passes over light up one after another.
+    const along = move ? move.path.indexOf(i) : -1;
+    if (along >= 0) classes.push('path');
     const label = `${names[owner]}: ${store ? 'store' : `pit ${owner === 0 ? i + 1 : i - 6}`}, ${n} stones`;
     const inside = (
       <>
@@ -156,18 +183,22 @@ export function Board(props: {
         {store ? (
           <span className="score">
             {names[owner]}
-            <b>
+            {/* A new element for each number, so it pops when it changes */}
+            <b key={n}>
               {n}/{TO_WIN}
             </b>
           </span>
         ) : (
-          <b className="badge">{n}</b>
+          <b key={n} className="badge">
+            {n}
+          </b>
         )}
         {shown.act === 'snatch' && shown.hand === i && <span className="end-tag">Yoink!</span>}
+        {goAgain && !move && storeOf(mover) === i && <span className="end-tag passing">Go again!</span>}
         {move?.end === i && <span className="end-tag">{move.result === 'again' ? 'Go again' : move.result === 'capture' ? `Capture ${move.captured}` : 'Ends here'}</span>}
       </>
     );
-    const common = { className: classes.filter(Boolean).join(' '), style: { gridArea: `s${place}` }, 'aria-label': label };
+    const common = { className: classes.filter(Boolean).join(' '), style: { gridArea: `s${place}`, '--n': along >= 0 ? along : i % 7 } as CSSProperties, 'aria-label': label };
     if (store) return <div key={i} role="img" {...common}>{inside}</div>;
     return (
       <button
@@ -193,7 +224,9 @@ export function Board(props: {
           <span className="bars" />
         </button>
         <div className={`turn p${mover}`} aria-live="polite">
-          {props.alert ?? (move ? outcome(move) : over ? result : turn)}
+          <span key={headline} className="headline">
+            {headline}
+          </span>
           {move ? <small>{TOUCH ? 'Let go to play' : 'Click to play'}</small> : canPlay && shownHint && <small>{shownHint.best ? forecast(shownHint.best) : 'Thinking…'}</small>}
         </div>
         <span className="title">Mancala</span>
@@ -245,13 +278,18 @@ export function Board(props: {
         </div>
       )}
       {(menu || over) && (
-        <div className="cover">
+        <div className={over ? 'cover result' : 'cover'}>
+          {over && won !== null && (me === null || me === won) && <Shower look={look} />}
           <div className="card">
             <h2>{over ? result : 'Mancala'}</h2>
             {over && (
-              <p>
-                {names[0]} {game.board[storeOf(0)]} – {game.board[storeOf(1)]} {names[1]}
-              </p>
+              <div className="final">
+                {([0, 1] as const).map((p) => (
+                  <div key={p} className={`p${p}${won === p ? ' won' : ''}`}>
+                    {names[p]} <b>{game.board[storeOf(p)]}</b>
+                  </div>
+                ))}
+              </div>
             )}
             {over ? (
               props.again

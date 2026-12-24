@@ -16,8 +16,8 @@ const WAIT_MS = 450;
 const DASH_MS = 240;
 /** The most a whole sowing may take. */
 const SOW_MS = 3200;
-/** How long a bead is in the air, and the wait between beads that set off together. */
-export const FLIGHT_MS = 320;
+/** How long a bead takes to fly and settle, and the wait between beads that set off together. */
+export const FLIGHT_MS = 400;
 export const STAGGER_MS = 20;
 
 export interface Step {

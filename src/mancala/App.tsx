@@ -4,7 +4,7 @@ import { newGame, other, type Player } from '../../shared/mancala';
 import { codeFromUrl } from '../net/roomCode';
 import { JoinRow } from '../ui/JoinRow';
 import { Board } from './Board';
-import { Title } from './Title';
+import { Menu } from './Menu';
 import { OnlineGame } from './OnlineGame';
 import type { Level } from './solver';
 import './mancala.css';
@@ -30,8 +30,7 @@ export function App() {
   if (screen.t === 'computer') return <LocalGame names={['You', 'Computer']} computer={1} level={screen.level} onLeave={toMenu} />;
   if (screen.t === 'levels') {
     return (
-      <div className="mancala menu">
-        <Title />
+      <Menu>
         {LEVELS.map(([level, label]) => (
           <button key={level} className="big" onClick={() => setScreen({ t: 'computer', level })}>
             {label}
@@ -40,13 +39,12 @@ export function App() {
         <button className="secondary" onClick={() => toMenu()}>
           Back
         </button>
-      </div>
+      </Menu>
     );
   }
   if (screen.t === 'online') return <OnlineGame code={screen.code} onExit={toMenu} />;
   return (
-    <div className="mancala menu">
-      <Title />
+    <Menu>
       {message && <p className="notice">{message}</p>}
       <button className="big" onClick={() => setScreen({ t: 'local' })}>
         Play on this phone
@@ -58,7 +56,7 @@ export function App() {
         New online game
       </button>
       <JoinRow joinCode={joinCode} onJoinCode={setJoinCode} onJoin={() => setScreen({ t: 'online', code: joinCode })} connecting={false} />
-    </div>
+    </Menu>
   );
 }
 

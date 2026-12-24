@@ -5,7 +5,7 @@ import { connect, type Connection } from '../net/connection';
 import { storedJson } from '../stored';
 import { JoinQr } from '../ui/JoinQr';
 import { Board } from './Board';
-import { Title } from './Title';
+import { Menu } from './Menu';
 
 const RETRY_MS = 4000;
 
@@ -93,8 +93,7 @@ export function OnlineGame({ code, onExit }: { code: string | null; onExit: (why
 
   if (!seat || !state || state.opponent === 'none') {
     return (
-      <div className="mancala menu">
-        <Title />
+      <Menu>
         {seat ? (
           <>
             <p className="room-code">
@@ -114,7 +113,7 @@ export function OnlineGame({ code, onExit }: { code: string | null; onExit: (why
         <button className="secondary" onClick={leave}>
           Back
         </button>
-      </div>
+      </Menu>
     );
   }
 

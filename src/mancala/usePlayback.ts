@@ -15,15 +15,56 @@ const FAST = 4;
 
 const beads = (board: HTMLElement) => board.querySelectorAll<HTMLElement>('[data-marble]');
 
-/** In an arc from `dx`, `dy` away to where it now lies. */
-function fly(bead: HTMLElement, dx: number, dy: number, delay: number, rate: number) {
-  const lift = Math.hypot(dx, dy) * 0.2;
-  const frames = Array.from({ length: 13 }, (_, k) => {
-    const t = k / 12;
-    const up = 4 * t * (1 - t);
-    return { transform: `translate(${dx * (1 - t)}px, ${dy * (1 - t) - lift * up}px) scale(${1 + 0.25 * up})`, zIndex: 4 };
+/** For people who ask their device for less movement: beads still travel, but nothing bounces or ripples. */
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** How much of a flight is over when the bead first touches down. The rest is a small bounce. */
+const TOUCHDOWN = 0.75;
+/** Between beads as the board is first filled. */
+const DEAL_MS = 14;
+
+interface Flight {
+  /** How far away it starts. */
+  dx: number;
+  dy: number;
+  delay: number;
+  rate: number;
+  /** 'throw': in an arc. 'drop': straight down from above. 'deal': the same, but it isn't there until it falls. */
+  how: 'throw' | 'drop' | 'deal';
+  /** Whether it hits wood (and bounces), or is caught in the hand. */
+  lands: boolean;
+}
+
+/** Flies a bead to where it now lies. */
+function fly(bead: HTMLElement, { dx, dy, delay, rate, how, lands }: Flight) {
+  const lift = Math.max(Math.hypot(dx, dy) * 0.2, bead.offsetWidth * 0.6);
+  const air = lands ? TOUCHDOWN : 1;
+  const count = 20;
+  const frames = Array.from({ length: count + 1 }, (_, k) => {
+    const t = k / count;
+    const p = Math.min(1, t / air);
+    const bounce = Math.max(0, (t - air) / (1 - air || 1));
+    const go = p * p * (3 - 2 * p);
+    const height = how === 'throw' ? 4 * p * (1 - p) : 1 - p * p;
+    const up = p < 1 ? height : CALM ? 0 : 0.64 * bounce * (1 - bounce);
+    return {
+      transform: `translate(${dx * (1 - go)}px, ${dy * (1 - go) - lift * up}px) scale(${1 + 0.3 * up})`,
+      opacity: how === 'deal' && k === 0 ? 0 : 1,
+      zIndex: 4,
+    };
   });
-  bead.animate(frames, { duration: FLIGHT_MS / rate, delay: delay / rate, easing: 'ease-in-out', fill: 'backwards' });
+  bead.animate(frames, { duration: FLIGHT_MS / rate, delay: delay / rate, fill: 'backwards' });
+}
+
+/** A bead touches down in `spot`: a ring spreads from it, and the beads already there (`resting`) are knocked. */
+function knock(spot: Element, resting: HTMLElement[], delay: number, rate: number) {
+  if (CALM) return;
+  const at = (delay + FLIGHT_MS * TOUCHDOWN) / rate;
+  spot.animate([{ opacity: 0.9, scale: 1 }, { opacity: 0, scale: 1.25 }], { duration: 420 / rate, delay: at, easing: 'ease-out', pseudoElement: '::after' });
+  resting.forEach((bead, k) => {
+    const far = bead.offsetWidth * 0.12;
+    const nudged = `translate(${Math.cos(k * 2.4) * far}px, ${Math.sin(k * 2.4) * far}px)`;
+    bead.animate([{ transform: 'none' }, { transform: nudged }, { transform: 'none' }], { duration: 200 / rate, delay: at, easing: 'ease-out' });
+  });
 }
 
 const middle = (el: HTMLElement) => ({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 });
@@ -90,6 +131,12 @@ export function usePlayback(game: Game) {
     };
   }, [game]);
 
+  // The board fills up when it first appears.
+  useLayoutEffect(() => {
+    if (CALM || !board.current) return;
+    beads(board.current).forEach((bead, k) => fly(bead, { dx: 0, dy: 0, delay: k * DEAL_MS, rate: 1, how: 'deal', lands: true }));
+  }, []);
+
   useLayoutEffect(() => {
     const b = board.current;
     const h = hand.current;
@@ -121,14 +168,27 @@ export function usePlayback(game: Game) {
       h.style.opacity = '0';
     }
 
+    // The fingers dip as they let go.
+    if (shown.drop !== null && !CALM) h.querySelector('svg')!.animate([{ scale: 1 }, { scale: 0.92 }, { scale: 1 }], { duration: 220 / rate.current, easing: 'ease-out' });
+
     let delay = 0;
+    /** Where beads land, and when the first of them does. */
+    const landings = new Map<Element, number>();
+    const resting: HTMLElement[] = [];
     for (const bead of were.current.size ? beads(b) : []) {
       const was = were.current.get(bead.dataset.marble!);
-      if (!was || was.spot === bead.parentElement) continue;
+      const spot = bead.parentElement!;
+      if (!was || was.spot === spot) {
+        resting.push(bead);
+        continue;
+      }
       const at = bead.getBoundingClientRect();
-      fly(bead, was.at.left - at.left, was.at.top - at.top, delay, rate.current);
+      const lands = spot !== h;
+      fly(bead, { dx: was.at.left - at.left, dy: was.at.top - at.top, delay, rate: rate.current, how: was.spot === h ? 'drop' : 'throw', lands });
+      if (lands && !landings.has(spot)) landings.set(spot, delay);
       delay += STAGGER_MS;
     }
+    for (const [spot, when] of landings) knock(spot, resting.filter((bead) => bead.parentElement === spot), when, rate.current);
     were.current.clear();
   }, [shown]);
 
