@@ -131,9 +131,12 @@ export function joinMeshes(root: THREE.Object3D): void {
     for (const c of group.children) if (c instanceof THREE.Mesh) same.set(c.material, [...(same.get(c.material) ?? []), c]);
     for (const [first, ...others] of same.values()) {
       if (!others.length) continue;
-      const geos = [first, ...others].map((m) => {
+      const all = [first, ...others];
+      // Shared corners are kept, unless some shapes have none.
+      const indexed = all.every((m) => m.geometry.index);
+      const geos = all.map((m) => {
         m.updateMatrix();
-        const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+        const g = (indexed || !m.geometry.index ? m.geometry.clone() : m.geometry.toNonIndexed()).applyMatrix4(m.matrix);
         m.geometry.dispose();
         return g;
       });

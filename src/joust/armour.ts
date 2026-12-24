@@ -131,9 +131,7 @@ interface Suit {
   visor: THREE.Group;
 }
 
-function putOn({ part, pivot, torso, head, shoulders, elbows, hips, knees }: RiderParts, f: Finish, choice: RiderChoice): Suit {
-  const O: [number, number, number] = [0, 0, 0];
-  const add = (on: THREE.Object3D, m: THREE.Material | string, geo: THREE.BufferGeometry, at = O) => part(on, O, m, at, geo);
+function putOn({ add, pivot, torso, head, shoulders, elbows, hips, knees }: RiderParts, f: Finish, choice: RiderChoice): Suit {
   const main = RIDER_COLOURS[choice.silks];
   const accent = RIDER_COLOURS[choice.accent];
 

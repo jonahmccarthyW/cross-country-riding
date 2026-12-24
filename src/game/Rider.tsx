@@ -6,7 +6,7 @@ import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { seatOf, type HorseRig } from './Horse';
 import { clamp01, ease } from '../sim/math';
-import { egg, joinMeshes, loft, soft, type Ring } from './lowpoly';
+import { egg, joinMeshes, loft, type Ring } from './lowpoly';
 import { flap, tumble } from './tumble';
 import { BUILD_SCALE, HAIR_COLOURS, HEIGHT_SCALE, RIDER_COLOURS, SKINS, type Pattern, type RiderChoice } from '../../shared/riders';
 
@@ -122,7 +122,7 @@ export interface RiderRig {
 
 /** What a rider's clothes are fixed to, for `dress` (armour) to add to. Each part hangs from its joint. */
 export interface RiderParts extends Pick<RiderRig, 'torso' | 'head' | 'shoulders' | 'elbows' | 'hips' | 'knees'> {
-  part: (parent: THREE.Object3D, size: [number, number, number], m: THREE.Material | string, at: [number, number, number], geo?: THREE.BufferGeometry) => THREE.Mesh;
+  add: (on: THREE.Object3D, m: THREE.Material | string, geo: THREE.BufferGeometry, at?: [number, number, number]) => THREE.Mesh;
   pivot: (parent: THREE.Object3D, at: [number, number, number]) => THREE.Group;
 }
 
@@ -160,15 +160,14 @@ export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: Rid
   const leather = mat('#1d1916', true);
   const tops = mat('#7d4a2a', true);
 
-  const part: RiderParts['part'] = (parent, size, m, at, geo = soft(size)) => {
+  const O: [number, number, number] = [0, 0, 0];
+  const add: RiderParts['add'] = (on, m, geo, at = O) => {
     const mesh = new THREE.Mesh(geo, typeof m === 'string' ? mat(m) : m);
     mesh.position.set(...at);
     mesh.castShadow = shadows;
-    parent.add(mesh);
+    on.add(mesh);
     return mesh;
   };
-  const O: [number, number, number] = [0, 0, 0];
-  const add = (on: THREE.Object3D, m: THREE.Material | string, geo: THREE.BufferGeometry, at = O) => part(on, O, m, at, geo);
   const pivot = (parent: THREE.Object3D, at: [number, number, number]) => {
     const g = new THREE.Group();
     g.position.set(...at);
@@ -238,14 +237,16 @@ export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: Rid
     const el = pivot(sh, [0, -0.27, 0]);
     add(el, main, loft([[0.035, 0.014, 0.016], [0.018, 0.038, 0.041], [-0.04, 0.044, 0.046], [-0.12, 0.039, 0.041], [-0.19, 0.034, 0.035], [-0.205, 0.028, 0.029]]));
     add(el, accent, loft([[-0.182, 0.034, 0.035], [-0.188, 0.038, 0.039], [-0.21, 0.036, 0.037], [-0.214, 0.03, 0.031]])); // cuff
-    // Gloves, closed on the reins: palm, four fingers curled in, and a thumb.
-    add(el, leather, loft([[-0.2, 0.024, 0.026], [-0.23, 0.025, 0.034], [-0.262, 0.025, 0.04, 0.003], [-0.285, 0.018, 0.036, 0.003]], 2.3, 12));
-    for (let f = 0; f < 4; f++) {
-      const z = 0.031 - f * 0.0185;
-      add(el, leather, egg([0.028, 0.044, 0.0195], 8), [-s * 0.008, -0.287, z]);
-      add(el, leather, egg([0.036, 0.022, 0.0185], 8), [-s * 0.026, -0.297 + f * 0.001, z]);
+    // Gloves, closed on the reins: palm, four fingers curled in, and a thumb. (Armour has its own.)
+    if (!dress) {
+      add(el, leather, loft([[-0.2, 0.024, 0.026], [-0.23, 0.025, 0.034], [-0.262, 0.025, 0.04, 0.003], [-0.285, 0.018, 0.036, 0.003]], 2.3, 12));
+      for (let f = 0; f < 4; f++) {
+        const z = 0.031 - f * 0.0185;
+        add(el, leather, egg([0.028, 0.044, 0.0195], 8), [-s * 0.008, -0.287, z]);
+        add(el, leather, egg([0.036, 0.022, 0.0185], 8), [-s * 0.026, -0.297 + f * 0.001, z]);
+      }
+      add(el, leather, egg([0.021, 0.052, 0.022], 8), [-s * 0.024, -0.258, 0.036]).rotation.z = -s * 0.35;
     }
-    add(el, leather, egg([0.021, 0.052, 0.022], 8), [-s * 0.024, -0.258, 0.036]).rotation.z = -s * 0.35;
     shoulders.push(sh);
     elbows.push(el);
   }
@@ -266,8 +267,8 @@ export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: Rid
     hips.push(hip);
     knees.push(knee);
   }
+  dress?.({ add, pivot, torso, head, shoulders, elbows, hips, knees });
   joinMeshes(root);
-  dress?.({ part, pivot, torso, head, shoulders, elbows, hips, knees });
 
   return {
     root,

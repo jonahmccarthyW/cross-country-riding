@@ -8,6 +8,7 @@ import { HowToPlay } from '../ui/HowToPlay';
 import { PauseMenu, RaceMenuButton } from '../ui/Screens';
 import { listenKeys } from '../ui/useKeyboard';
 import { BEAT, gapOf, offBeat, SPUR_WINDOW, type Bout, type JoustInput, type Side } from './sim';
+import { Meter } from '../ui/Hud';
 
 /** Written by the game loop every frame, with no React state. */
 export interface JoustHudRefs {
@@ -98,13 +99,9 @@ export function JoustHud({ refs, foe }: { refs: JoustHudRefs; foe: string }) {
           <span className="hud-time" ref={(e) => { refs.score = e; }} />
           <span className="hud-gait">{foe}</span>
         </div>
-        <div className="meter-row">
-          <span className="meter-label" ref={(e) => { refs.pass = e; }} />
-          <div className="meter">
-            <div className="meter-fill" ref={(e) => { refs.speed = e; }} />
-          </div>
+        <Meter label={<span ref={(e) => { refs.pass = e; }} />} fill={(e) => { refs.speed = e; }}>
           <span className="meter-label">SPEED</span>
-        </div>
+        </Meter>
         <Target refs={refs} />
       </div>
       <div className="joust-word" ref={(e) => { refs.word = e; }} />

@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 // HUD elements are written directly by the game loop through these refs,
 // so per-frame values never go through React state.
 export interface HudRefs {
@@ -62,8 +64,12 @@ export function Hud({ refs }: { refs: HudRefs }) {
         <span className="hud-gait" ref={(e) => { refs.gait = e; }} />
         <span className="hud-penalty" ref={(e) => { refs.penalty = e; }} />
       </div>
-      <Meter label="⚡ STAMINA" fill={(e) => { refs.stamina = e; }} note={(e) => { refs.staminaPct = e; }} />
-      <Meter label="❤ HEALTH" fill={(e) => { refs.health = e; }} note={(e) => { refs.healthNote = e; }} />
+      <Meter label="⚡ STAMINA" fill={(e) => { refs.stamina = e; }}>
+        <span className="meter-note" ref={(e) => { refs.staminaPct = e; }} />
+      </Meter>
+      <Meter label="❤ HEALTH" fill={(e) => { refs.health = e; }}>
+        <span className="meter-note" ref={(e) => { refs.healthNote = e; }} />
+      </Meter>
       <div className="hud-gap" ref={(e) => { refs.gap = e; }} />
       <div className="hud-status" ref={(e) => { refs.status = e; }} />
       <div className="hud-fence" ref={(e) => { refs.fence = e; }} />
@@ -72,14 +78,15 @@ export function Hud({ refs }: { refs: HudRefs }) {
   );
 }
 
-function Meter({ label, fill, note }: { label: string; fill: (e: HTMLElement | null) => void; note: (e: HTMLElement | null) => void }) {
+/** A bar with its name, and more on the right. */
+export function Meter({ label, fill, children }: { label: ReactNode; fill: (e: HTMLElement | null) => void; children: ReactNode }) {
   return (
     <div className="meter-row">
       <span className="meter-label">{label}</span>
       <div className="meter">
         <div className="meter-fill" ref={fill} />
       </div>
-      <span className="meter-note" ref={note} />
+      {children}
     </div>
   );
 }

@@ -36,6 +36,7 @@ export function remount(s: RaceState): void {
   s.speed = 0;
   s.pace = 0;
   s.stumble = 0;
+  s.lastWoundTime = -Infinity;
   s.refusal = 0;
   s.spook = 0;
   s.circle = null;
