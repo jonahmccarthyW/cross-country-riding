@@ -7,6 +7,7 @@ import type { Course } from '../sim/course';
 import type { RaceState } from '../sim/race';
 import { courseLook } from './content/skies';
 import type { QualitySettings } from './quality';
+import { between } from './random';
 import { tex } from './textures';
 
 type Kind = 'dust' | 'turf' | 'splash';
@@ -17,7 +18,6 @@ const LOOK: Record<Kind, { color: [number, number, number]; alpha: number; up: [
   splash: { color: [0.86, 0.94, 1], alpha: 0.85, up: [1.8, 3.8], back: [-0.05, 0.1], side: 1.3, gravity: 9.8, life: [0.5, 0.9] },
 };
 
-const between = (a: number, b: number) => a + (b - a) * Math.random();
 
 function HoofSpray({ raceRef, course, quality }: { raceRef: RefObject<RaceState>; course: Course; quality: QualitySettings }) {
   const { unlit, rain } = courseLook(course);

@@ -43,7 +43,7 @@ forwards the game connection to the server.
 - **Joust:** a tournament against four computer knights, each better than the last, in full plate armour.
   A bout is three passes. Hit the helm for 3, the shield for 2 or the body for 1, but only if your lance
   breaks, so ride fast. Knocking the other knight off wins the bout at once.
-  - **Spur** as the ring closes on the button to go faster; off the beat it only makes your lance shake.
+  - **Spur** as the ring closes on the button to go faster; off the beat it does little but make your lance shake.
   - **Aim** with the stick (or arrow keys / WASD): the red dot on the target is your lance's point.
   - **Brace** (once a pass) just before you meet, or you may be knocked off. Keys: Space spurs, B or Shift braces.
 - **Sky:** day, sunset, night, rain or fog. It only changes how a ride looks and sounds.

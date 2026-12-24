@@ -9,9 +9,11 @@ import { Backdrop, Sun } from '../game/Atmosphere';
 import { courseLook } from '../game/content/skies';
 import { animateHorse, createHorseRig, Horse, seatOf, type HorsePose, type HorseRig } from '../game/Horse';
 import { QUALITY, type Quality, type QualitySettings } from '../game/quality';
+import { between, pick } from '../game/random';
 import { createRiderPose, poseRider } from '../game/Rider';
 import { loop, play } from '../game/sound/player';
 import { eachHoof, HOOVES } from '../game/sound/raceSounds';
+import { ease } from '../sim/math';
 import type { CharacterProps } from '../ui/CharacterPicker';
 import { Arena, Reflections } from './Arena';
 import { buildKnight, poseKnight, type KnightModel, type KnightPose } from './armour';
@@ -24,9 +26,6 @@ import { CONTACT_GAP, createBout, createJoustInput, gapOf, START_GAP, step, STEP
 /** Each knight rides this far from the barrier (m). */
 const LANE = 0.95;
 const LOOK = courseLook({ biome: 'meadow', sky: 'day' });
-
-const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
-const pickOne = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 
 // ---------- One knight on a horse ----------
 
@@ -215,11 +214,11 @@ function Loop({ me, foe, boutRef, input, hud, screen, paused, onOver }: LoopProp
           chestOf(f, _v);
           _v.x -= from.way * by.x;
           _v.y += by.y;
-          play('clang', { gain: by.blow.zone === 'body' ? 0.55 : 0.8, rate: by.blow.zone === 'helm' ? 1.25 : 0.95 + Math.random() * 0.1 });
+          play('clang', { gain: by.blow.zone === 'body' ? 0.55 : 0.8, rate: by.blow.zone === 'helm' ? 1.25 : between(0.95, 1.05) });
           if (by.blow.broken) {
             from.knight.lance.front.visible = false;
             bits.current?.splinter(_v, from.way, from.colours);
-            play('crack', { gain: 1, rate: 0.92 + Math.random() * 0.16 });
+            play('crack', { gain: 1, rate: between(0.92, 1.08) });
           }
           shake.current = Math.max(shake.current, by.blow.broken ? 1 : 0.4);
           if (by.blow.unhorsed) play('land', { gain: 1, rate: 0.7 });
@@ -242,7 +241,7 @@ function Loop({ me, foe, boutRef, input, hud, screen, paused, onOver }: LoopProp
       if (dt > 0 && speed > 0.4) {
         const near = 1 / (1 + (Math.abs(z - me.horse.z) / 16) ** 2);
         eachHoof(f.cycle, f.rig.cycle, speed, () => {
-          play(pickOne(HOOVES), { gain: near * (0.25 + 0.6 * (speed / TOP_SPEED)), rate: (0.8 + Math.random() * 0.12) * (slow < 1 ? 0.75 : 1), pan: f === foe ? 0 : -0.1 });
+          play(pick(HOOVES), { gain: near * (0.25 + 0.6 * (speed / TOP_SPEED)), rate: between(0.8, 0.92) * (slow < 1 ? 0.75 : 1), pan: f === foe ? 0 : -0.1 });
           if (speed > 4) bits.current?.dust(f.horse.x, z, 2);
         });
       }

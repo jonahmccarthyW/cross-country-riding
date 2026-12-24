@@ -2,6 +2,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useImperativeHandle, useMemo, useRef, type Ref } from 'react';
 import * as THREE from 'three';
+import { between } from '../game/random';
 import { tex } from '../game/textures';
 
 export interface BitsHandle {
@@ -13,7 +14,6 @@ export interface BitsHandle {
 
 const SPLINTERS = 90;
 const DUST = 160;
-const between = (a: number, b: number) => a + (b - a) * Math.random();
 
 interface Bit {
   pos: THREE.Vector3;

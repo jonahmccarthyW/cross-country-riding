@@ -10,6 +10,7 @@ import { box, build, cone, cyl, type Part } from '../game/lowpoly';
 import type { QualitySettings } from '../game/quality';
 import { silksTexture } from '../game/Rider';
 import { useSceneryModels } from '../game/scenery/models';
+import { STAND, standTier } from '../game/scenery/layout';
 import { Scatter, type Placed } from '../game/scenery/Scatter';
 import { GEOMETRY, Instances } from '../game/Scenery';
 import { tex } from '../game/textures';
@@ -142,13 +143,14 @@ function People({ look, quality }: { look: CourseLook; quality: QualitySettings 
       if (p) out.push(p);
     };
     const people = quality.spectators * 1.6;
-    const seats = STANDS.length * 2 * 4 * 24;
+    const seats = STANDS.length * 2 * STAND.tiers * STAND.long;
     for (const s of [-1, 1]) {
       for (const at of STANDS) {
-        for (let row = 0; row < 4; row++) {
-          for (let k = 0; k < 24; k++) {
+        for (let row = 0; row < STAND.tiers; row++) {
+          const { back, up } = standTier(row);
+          for (let k = 0; k < STAND.long; k++) {
             if (rng() > (people * 0.75) / seats) continue;
-            add('spectator', s * (11 + row * 1.4 + 0.7), 0.5 * (row + 1), at + (k - 11.5) * 0.94 + range(rng, -0.12, 0.12), range(rng, 0.92, 1.08), (-s * Math.PI) / 2 + range(rng, -0.4, 0.4));
+            add('spectator', s * (11 + back), up, at + (k - 11.5) * 0.94 + range(rng, -0.12, 0.12), range(rng, 0.92, 1.08), (-s * Math.PI) / 2 + range(rng, -0.4, 0.4));
           }
         }
       }

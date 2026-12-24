@@ -2,6 +2,7 @@
 // landing, leans into turns, and shakes a little at a gallop and when you're hit.
 import * as THREE from 'three';
 import { terrainY } from '../sim/course';
+import { ease } from '../sim/math';
 import { SPEED, wrapAngle, type RaceState } from '../sim/race';
 
 const BACK = 7;
@@ -12,8 +13,6 @@ const AHEAD = 8;
 const FOV = 60;
 const FOV_GALLOP = 71;
 const LEAN = 0.035; // radians in a hard turn
-
-const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 export class ChaseCamera {
   private heading = 0;

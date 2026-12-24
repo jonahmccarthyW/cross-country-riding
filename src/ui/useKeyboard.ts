@@ -25,6 +25,19 @@ const TAP_KEYS: Record<string, TapKey> = {
   KeyM: 'mount',
 };
 
+/** Listen for keys; `release` lets go of everything (the page lost focus, or the controls went away). Returns how to stop. */
+export function listenKeys(down: (e: KeyboardEvent) => void, up: (e: KeyboardEvent) => void, release: () => void): () => void {
+  window.addEventListener('keydown', down);
+  window.addEventListener('keyup', up);
+  window.addEventListener('blur', release);
+  return () => {
+    window.removeEventListener('keydown', down);
+    window.removeEventListener('keyup', up);
+    window.removeEventListener('blur', release);
+    release();
+  };
+}
+
 /** Keyboard controls: left/right (or A/D) steer, up/down (or W/S) change pace one step per press, Space jumps, K or E kicks, F or M gets off / on. */
 export function useKeyboard(input: RaceInput): void {
   useEffect(() => {
@@ -43,17 +56,6 @@ export function useKeyboard(input: RaceInput): void {
       const k = HOLD_KEYS[e.code];
       if (k) input[k] = false;
     };
-    const release = () => {
-      input.left = input.right = false;
-    };
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-    window.addEventListener('blur', release);
-    return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-      window.removeEventListener('blur', release);
-      release();
-    };
+    return listenKeys(down, up, () => void (input.left = input.right = false));
   }, [input]);
 }

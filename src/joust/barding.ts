@@ -30,7 +30,7 @@ const ALONG = `
 
 const PLATES: Piece[] = [
   // Face plate, with a ridge down the middle.
-  { off: 0.014, mask: 'min(min(0.088 - 0.1 * face - abs(p.x), front - 0.0), min(face + 0.05, 0.4 - face))', height: '0.012 * exp(-pow(p.x / 0.016, 2.0))' },
+  { off: 0.014, mask: 'min(min(0.088 - 0.1 * face - abs(p.x), front - 0.0), min(face + 0.05, 0.4 - face))', height: '0.012 * exp(-p.x * p.x / 0.000256)' },
   // Neck: overlapping bands.
   { off: 0.02, mask: 'min(min(neck - 0.08, 0.62 - neck), min(under + 0.11, 0.5 - mane))', height: '0.012 * fract(neck * 11.0)' },
   // Chest and rump, fluted, over the cloth.
@@ -203,7 +203,7 @@ export function bard(choice: RiderChoice, metal: Metal, wind: SkirtWind, shadows
       mesh.parent!.add(s);
       added.push(s);
     };
-    const paint = silksTexture(main, `#${accent.getHexString()}`, choice.pattern, true);
+    const paint = silksTexture(main, RIDER_COLOURS[choice.accent], choice.pattern, true);
     const skirt = skirtGeometry(mesh.skeleton.bones);
     geometries.push(skirt);
     skinned(mesh.geometry, cut(own(new THREE.MeshStandardMaterial({ map: paint, color: paint ? '#ffffff' : main, roughness: 0.85 })), CLOTH, accent), false);

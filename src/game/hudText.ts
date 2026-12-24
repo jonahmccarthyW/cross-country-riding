@@ -7,7 +7,7 @@ import { formatTime, type HudRefs } from '../ui/Hud';
 const FOOT_NAMES = ['STANDING', 'WALK', 'RUN'];
 
 /** HUD text, written only when it changes (a write every frame makes the browser lay the page out again). */
-function setText(el: HTMLElement | null, text: string): void {
+export function setText(el: HTMLElement | null, text: string): void {
   if (el && el.textContent !== text) el.textContent = text;
 }
 

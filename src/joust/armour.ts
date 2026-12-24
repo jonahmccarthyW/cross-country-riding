@@ -125,6 +125,8 @@ function shieldGeometry(grow: number, depth: number): THREE.BufferGeometry {
 // ---------- The suit ----------
 
 interface Suit {
+  /** The painted front of the shield, to dispose of. */
+  face: THREE.Material;
   visor: THREE.Group;
 }
 
@@ -234,9 +236,10 @@ function putOn({ part, pivot, torso, head, shoulders, elbows, hips, knees }: Rid
   shield.rotation.set(-0.06, 0.38, 0);
   add(shield, f.trim, shieldGeometry(0.012, 0.012), [0, 0, -0.008]);
   const paint = silksTexture(main, accent, choice.pattern, true);
-  add(shield, paint ? new THREE.MeshStandardMaterial({ map: paint, roughness: 0.45, metalness: 0.1 }) : main, shieldGeometry(0, 0.018));
+  const face = new THREE.MeshStandardMaterial({ map: paint, color: paint ? '#ffffff' : main, roughness: 0.45, metalness: 0.1 });
+  add(shield, face, shieldGeometry(0, 0.018));
   add(shield, f.trim, new THREE.SphereGeometry(0.03, 16, 10).scale(1, 1, 0.6), [0, 0.01, 0.03]);
-  return { visor };
+  return { visor, face };
 }
 
 // ---------- The lance ----------
@@ -249,7 +252,7 @@ export interface Lance {
 }
 
 const BREAK_AT = 0.95;
-export const LANCE_REACH = 2.75;
+const LANCE_REACH = 2.75;
 
 /** A barber's-pole stripe for a lance, in two colours. */
 function spiral(main: string, accent: string): THREE.Texture {
@@ -331,15 +334,16 @@ export interface KnightModel {
 
 export function buildKnight(choice: RiderChoice, metal: Metal, shadows: boolean): KnightModel {
   const f = FINISHES[metal];
-  let visor!: THREE.Group;
-  const rig = buildRider(choice, shadows, (on) => void (visor = putOn(on, f, choice).visor));
+  let worn!: ReturnType<typeof putOn>;
+  const rig = buildRider(choice, shadows, (on) => void (worn = putOn(on, f, choice)));
   const lance = buildLance(f, choice, shadows);
   return {
     rig,
-    visor,
+    visor: worn.visor,
     lance,
     dispose: () => {
       rig.dispose();
+      worn.face.dispose();
       lance.dispose();
     },
   };

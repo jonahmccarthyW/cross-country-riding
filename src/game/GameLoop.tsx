@@ -150,7 +150,7 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, hud, running,
     if (race !== lastRace.current) {
       lastRace.current = race;
       acc.current = 0;
-      reported.current = false;
+      reported.current = race.finished; // coming back to a race that's over: already reported
       snapCamera = true;
     }
 

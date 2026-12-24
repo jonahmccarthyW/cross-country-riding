@@ -8,7 +8,7 @@ import type { BiomeLook } from './content/biomes';
 import { courseLook } from './content/skies';
 import { box, build, cyl, type Part } from './lowpoly';
 import type { QualitySettings } from './quality';
-import { layout, type Landmark, type Layout, type Spot } from './scenery/layout';
+import { layout, STAND, standTier, type Landmark, type Layout, type Spot } from './scenery/layout';
 import { blowWind, useSceneryModels, type ModelPart, type Models } from './scenery/models';
 import { Scatter } from './scenery/Scatter';
 
@@ -23,7 +23,7 @@ function grandstand(): THREE.BufferGeometry {
   const GREEN = '#2f6b4a';
   const RED = '#cf3b35';
   const WOOD = '#b98d5c';
-  const L = 24;
+  const L = STAND.long;
   const DOWN = 12; // how far the boarding goes below its floor, for ground that falls away
   const parts: Part[] = [];
   const add = (geo: THREE.BufferGeometry, color: string, at: Part['at'], rotZ?: number) => parts.push({ geo, color, at, rotZ });
@@ -34,17 +34,17 @@ function grandstand(): THREE.BufferGeometry {
   for (const s of [-1, 1]) add(box(5.7, DOWN + 0.5, 0.12), WHITE, [-2.8, (0.5 - DOWN) / 2, s * (L / 2 + 0.02)]);
   add(box(0.2, 0.08, L + 0.3), GREEN, [0.08, 0.5, 0]);
 
-  for (let i = 0; i < 4; i++) {
-    const x = -i * 1.4;
-    const top = 0.5 * (i + 1);
-    add(box(1.4, top, L), '#d8cfbb', [x - 0.7, top / 2, 0]);
+  for (let i = 0; i < STAND.tiers; i++) {
+    const x = -i * STAND.deep;
+    const top = standTier(i).up;
+    add(box(STAND.deep, top, L), '#d8cfbb', [x - 0.7, top / 2, 0]);
     add(box(0.06, 0.12, L), GREEN, [x + 0.01, top - 0.06, 0]); // nosing
     add(box(0.34, 0.06, L - 1), WOOD, [x - 1.14, top + 0.42, 0]); // bench
     for (let z = -L / 2 + 1.5; z < L / 2; z += 3) add(box(0.26, 0.4, 0.08), WHITE, [x - 1.14, top + 0.2, z]);
     // Handrail down each end, a post to a tier.
     for (const s of [-1, 1]) add(box(0.07, 1, 0.07), WHITE, [x - 0.7, top + 0.5, s * (L / 2 - 0.08)]);
   }
-  for (const s of [-1, 1]) add(box(4.5, 0.08, 0.08), GREEN, [-2.8, 2.25, s * (L / 2 - 0.08)], -Math.atan(0.5 / 1.4));
+  for (const s of [-1, 1]) add(box(4.5, 0.08, 0.08), GREEN, [-2.8, 2.25, s * (L / 2 - 0.08)], -Math.atan(STAND.rise / STAND.deep));
 
   // Back: white boards with a gap under the canopy to let the light in.
   add(box(0.12, DOWN + 3.4, L + 0.2), WHITE, [-5.72, (3.4 - DOWN) / 2, 0]);

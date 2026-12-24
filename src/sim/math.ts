@@ -11,3 +11,6 @@ export function wrapAngle(a: number): number {
 
 /** A horse's body is three circles, their middles this far along its heading (m). */
 export const BODY_POINTS = [-0.8, 0, 0.8];
+
+/** How much of the way to go this frame to close in smoothly, whatever the frame rate. */
+export const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);

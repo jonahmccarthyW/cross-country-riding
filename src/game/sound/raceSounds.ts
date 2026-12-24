@@ -5,6 +5,7 @@ import type { Animal } from '../../sim/content/animals';
 import type { Course } from '../../sim/course';
 import { SPEED, STAMINA_MAX, type RaceState } from '../../sim/race';
 import { hoofFalls, type HorseRig } from '../Horse';
+import { between, pick } from '../random';
 import { loop, play, type SoundName } from './player';
 
 /** The sound of each place, and how hooves land there: loudness and pitch. */
@@ -58,8 +59,6 @@ const EARSHOT = 60; // m
 const CROWD_FROM = 260; // m before the finish
 const CROWD_AFTER = 12; // s it takes to quieten once you've finished
 
-const between = (a: number, b: number) => a + (b - a) * Math.random();
-const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 export const HOOVES = ['hoof1', 'hoof2', 'hoof3', 'hoof4'] as const;
 const SPLASHES = ['splash1', 'splash2'] as const;
 const BREATHS = ['breath1', 'breath2', 'breath3'] as const;

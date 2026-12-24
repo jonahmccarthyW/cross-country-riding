@@ -36,13 +36,19 @@ export interface Layout {
   stand: Spot;
 }
 
+/** The grandstand (m): how long it is, and its tiers. */
+export const STAND = { long: 24, tiers: 4, deep: 1.4, rise: 0.5 };
+
+/** Where people stand on a tier: this far behind the stand's front, and this far up. */
+export const standTier = (row: number) => ({ back: (row + 0.5) * STAND.deep, up: STAND.rise * (row + 1) });
+
 /** The grandstand stands level on the highest ground under it, however that slopes (its boarding hides the rest). */
 function placeStand(course: Course): Spot {
   const at = standSpot(course);
   const cos = Math.cos(at.rot);
   const sin = Math.sin(at.rot);
   let top = -Infinity;
-  for (let lx = -5.6; lx <= 0; lx += 1.4) for (let lz = -12; lz <= 12; lz += 2) top = Math.max(top, terrainY(course, at.x + lx * cos + lz * sin, at.z - lx * sin + lz * cos));
+  for (let row = 0; row <= STAND.tiers; row++) for (let lx = -row * STAND.deep, lz = -STAND.long / 2; lz <= STAND.long / 2; lz += 2) top = Math.max(top, terrainY(course, at.x + lx * cos + lz * sin, at.z - lx * sin + lz * cos));
   return { ...at, y: top - 0.2 };
 }
 
@@ -193,14 +199,15 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
   const cos = Math.cos(stand.rot);
   const sin = Math.sin(stand.rot);
   const person = (x: number, z: number, faceX: number, faceZ: number, y?: number) => add('spectator', x, z, range(rng, 0.92, 1.08), Math.atan2(faceX, faceZ) + range(rng, -0.4, 0.4), y);
-  const seated = Math.min(Math.floor(q.spectators * 0.5), 4 * 32);
+  const seated = Math.min(Math.floor(q.spectators * 0.5), STAND.tiers * 32);
   for (let i = 0; i < seated; i++) {
-    const row = i % 4;
+    const row = i % STAND.tiers;
     if (rng() < 0.15) continue;
     // Local (stand faces +x): row back along −x, seats spread along z.
-    const lx = -row * 1.4 - 0.7;
-    const lz = -11 + (Math.floor(i / 4) + 0.5) * (22 / Math.ceil(seated / 4)) + range(rng, -0.1, 0.1);
-    person(stand.x + lx * cos + lz * sin, stand.z - lx * sin + lz * cos, cos, -sin, stand.y + 0.5 * (row + 1));
+    const { back, up } = standTier(row);
+    const lx = -back;
+    const lz = -11 + (Math.floor(i / STAND.tiers) + 0.5) * (22 / Math.ceil(seated / STAND.tiers)) + range(rng, -0.1, 0.1);
+    person(stand.x + lx * cos + lz * sin, stand.z - lx * sin + lz * cos, cos, -sin, stand.y + up);
   }
   if (!xc) {
     for (let i = seated; i < q.spectators; i++) {

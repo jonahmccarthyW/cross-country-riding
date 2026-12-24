@@ -20,7 +20,7 @@ const LOWER_FROM = 62;
 const LOWER_TO = 30;
 const AIM_SPEED = 0.75; // m/s across the target
 const AIM_REACH = 0.75; // m from its middle
-export const BRACE_TIME = 0.95; // s it lasts; once a pass
+const BRACE_TIME = 0.95; // s it lasts; once a pass
 const RIDE_ON = 4.2; // s after the blow before the next pass
 const SALUTE = 3; // s before setting off
 
@@ -170,8 +170,9 @@ function swing(s: Side, steady: number, dt: number): void {
   s.y = s.aimY + size * (0.6 * Math.sin(s.sway * 2.9 + 1) + 0.4 * Math.sin((s.sway / BEAT) * Math.PI * 2));
 }
 
-function kickOn(s: Side, good: boolean): void {
-  s.speed = Math.min(TOP_SPEED, s.speed + (good ? SPUR_GOOD : SPUR_POOR));
+/** `again`: already spurred this stride, so it only shakes the lance. */
+function kickOn(s: Side, good: boolean, again = false): void {
+  if (!again) s.speed = Math.min(TOP_SPEED, s.speed + (good ? SPUR_GOOD : SPUR_POOR));
   if (!good) s.jolt = Math.min(1, s.jolt + 0.5);
 }
 
@@ -200,10 +201,9 @@ export function step(b: Bout, input: JoustInput, dt: number): void {
     // You.
     if (input.spur) {
       const beat = Math.round(b.t / BEAT);
-      // Hammering at it does no good: one a stride counts.
       const good = beat !== b.spurred && offBeat(b.t) < SPUR_WINDOW;
+      kickOn(me, good, beat === b.spurred);
       b.spurred = beat;
-      kickOn(me, good);
       b.spur = { good, at: b.t };
     }
     if (input.brace && !me.braced) {

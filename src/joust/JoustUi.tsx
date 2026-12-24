@@ -1,7 +1,10 @@
 // The joust's screens: who you're riding against, the target to aim at, the controls, and how it went.
 import { useEffect, useRef, type PointerEvent } from 'react';
+import { setText } from '../game/hudText';
 import { CharacterPicker, type CharacterProps } from '../ui/CharacterPicker';
-import { RaceMenuButton } from '../ui/Screens';
+import { TapButton } from '../ui/Controls';
+import { PauseMenu, RaceMenuButton } from '../ui/Screens';
+import { listenKeys } from '../ui/useKeyboard';
 import { OPPONENTS, type Opponent } from './knights';
 import { BEAT, gapOf, offBeat, PASSES, SPUR_WINDOW, strike, TARGET, TOP_SPEED, ZONE_POINTS, type Bout, type JoustInput, type Side, type Zone } from './sim';
 
@@ -18,10 +21,6 @@ export interface JoustHudRefs {
 }
 
 export const createJoustHud = (): JoustHudRefs => ({ score: null, pass: null, target: null, dot: null, speed: null, spur: null, brace: null, word: null });
-
-const setText = (el: HTMLElement | null, text: string) => {
-  if (el && el.textContent !== text) el.textContent = text;
-};
 
 const ZONE_NAMES: Record<Zone, string> = { helm: 'the helm', shield: 'the shield', body: 'the body', miss: '' };
 
@@ -134,19 +133,10 @@ export function JoustControls({ input, refs, onPause }: { input: JoustInput; ref
       e.preventDefault();
     };
     const up = (e: KeyboardEvent) => void (held.delete(e.code) && aim());
-    const release = () => {
+    return listenKeys(down, up, () => {
       held.clear();
       aim();
-    };
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-    window.addEventListener('blur', release);
-    return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-      window.removeEventListener('blur', release);
-      release();
-    };
+    });
   }, [input]);
 
   const move = (e: PointerEvent<HTMLDivElement>) => {
@@ -162,10 +152,6 @@ export function JoustControls({ input, refs, onPause }: { input: JoustInput; ref
   const letGo = () => {
     input.x = input.y = 0;
     if (knob.current) knob.current.style.transform = '';
-  };
-  const press = (what: 'spur' | 'brace') => (e: PointerEvent) => {
-    e.preventDefault();
-    input[what] = true;
   };
   return (
     <>
@@ -187,12 +173,12 @@ export function JoustControls({ input, refs, onPause }: { input: JoustInput; ref
           <div className="joust-knob" ref={knob} />
         </div>
         <div className="controls-actions">
-          <button className="ctl ctl-jump joust-brace" onPointerDown={press('brace')} ref={(e) => { refs.brace = e; }}>
+          <TapButton input={input} k="brace" className="ctl-jump joust-brace" ref={(e) => { refs.brace = e; }}>
             BRACE
-          </button>
-          <button className="ctl ctl-jump joust-spur" onPointerDown={press('spur')} ref={(e) => { refs.spur = e; }}>
+          </TapButton>
+          <TapButton input={input} k="spur" className="ctl-jump joust-spur" ref={(e) => { refs.spur = e; }}>
             SPUR
-          </button>
+          </TapButton>
         </div>
       </div>
     </>
@@ -224,15 +210,11 @@ export function JoustSetup({ onStart, onBack, ...character }: CharacterProps & {
 
 export function JoustPaused({ onResume, onQuit }: { onResume: () => void; onQuit: () => void }) {
   return (
-    <div className="overlay">
-      <h1>Paused</h1>
-      <button className="big" onClick={onResume}>
-        Keep jousting
-      </button>
+    <PauseMenu resume="Keep jousting" onResume={onResume}>
       <button className="secondary" onClick={onQuit}>
         Leave the tournament
       </button>
-    </div>
+    </PauseMenu>
   );
 }
 

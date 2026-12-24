@@ -362,6 +362,19 @@ export function RaceMenuButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** A menu over a stopped (or, online, still running) game; the ways out are its children. */
+export function PauseMenu({ title = 'Paused', resume, onResume, children }: { title?: string; resume: string; onResume: () => void; children: ReactNode }) {
+  return (
+    <div className="overlay">
+      <h1>{title}</h1>
+      <button className="big" onClick={onResume}>
+        {resume}
+      </button>
+      {children}
+    </div>
+  );
+}
+
 /** Solo: paused, with restart / quit. Online: the race keeps going; leave it, or (host) cancel it for everyone or remove someone. */
 export function RaceMenu(props: {
   online: boolean;
@@ -378,12 +391,8 @@ export function RaceMenu(props: {
   onVoteHost: () => void;
 }) {
   return (
-    <div className="overlay">
-      <h1>{props.online ? 'Race menu' : 'Paused'}</h1>
+    <PauseMenu title={props.online ? 'Race menu' : 'Paused'} resume="Keep racing" onResume={props.onResume}>
       {props.online && <p>The race keeps going while this is open.</p>}
-      <button className="big" onClick={props.onResume}>
-        Keep racing
-      </button>
       {!props.online && (
         <button className="secondary" onClick={props.onRestart}>
           Restart
@@ -399,7 +408,7 @@ export function RaceMenu(props: {
       )}
       {props.online && props.isHost && props.players.length > 1 && <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={props.onRemove} />}
       {props.online && <VoteHostButton vote={props.vote} onVote={props.onVoteHost} />}
-    </div>
+    </PauseMenu>
   );
 }
 

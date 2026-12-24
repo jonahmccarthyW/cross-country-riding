@@ -1,9 +1,8 @@
-import { useEffect, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useState, type PointerEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { GAITS, type RaceInput, type RaceState } from '../sim/race';
 import { useKeyboard } from './useKeyboard';
 
 type HoldKey = 'left' | 'right';
-type TapKey = 'faster' | 'slower' | 'jump' | 'kick' | 'mount';
 
 const PACE_NAMES = ['HALT', 'WALK', 'TROT', 'CANTER', 'GALLOP'];
 const FOOT_NAMES = ['STAND', 'WALK', 'RUN'];
@@ -26,13 +25,13 @@ function HoldButton({ input, k, label, className }: { input: RaceInput; k: HoldK
 }
 
 /** One action per press (the sim clears the flag). */
-function TapButton({ input, k, children, className }: { input: RaceInput; k: TapKey; children: ReactNode; className: string }) {
+export function TapButton<K extends string>({ input, k, children, className, ref }: { input: Record<K, boolean>; k: K; children: ReactNode; className: string; ref?: Ref<HTMLButtonElement> }) {
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     input[k] = true;
   };
   return (
-    <button className={`ctl ${className}`} onPointerDown={down}>
+    <button className={`ctl ${className}`} onPointerDown={down} ref={ref}>
       {children}
     </button>
   );
