@@ -55,7 +55,6 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.finished) return;
   s.time += dt;
   const course = s.course;
-  const mods = s.mods;
 
   // Thrown off: on the ground for a moment (the clock keeps running), then back at the last checkpoint.
   if (s.thrown > 0) {
@@ -99,8 +98,8 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
 
   // Stamina (uphill costs extra)
   const rate = STAMINA_RATE[gait];
-  s.stamina += (rate < 0 ? rate * mods.drain * (s.loaded ? LOADED_DRAIN : 1) : rate) * dt;
-  if (gait === 'gallop' && s.grounded && s.slope > 0) s.stamina -= SLOPE_DRAIN * mods.drain * s.slope * (s.speed / (SPEED.gallop * mods.speed)) * dt;
+  s.stamina += (rate < 0 ? rate * (s.loaded ? LOADED_DRAIN : 1) : rate) * dt;
+  if (gait === 'gallop' && s.grounded && s.slope > 0) s.stamina -= SLOPE_DRAIN * s.slope * (s.speed / SPEED.gallop) * dt;
   if (s.stamina <= 0) {
     s.stamina = 0;
     s.blown = true;
@@ -109,17 +108,17 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.blown && s.stamina >= BLOWN_RECOVER) s.blown = false;
 
   // Speed toward gait target (slower uphill, quicker downhill)
-  let target: number = SPEED[gait] * mods.speed * (s.loaded ? LOADED_SPEED : 1) * (s.boost > 0 ? BOOST_SPEED : 1);
-  if (s.circle) target = Math.min(target, CIRCLE_SPEED * mods.speed);
+  let target: number = SPEED[gait] * (s.loaded ? LOADED_SPEED : 1) * (s.boost > 0 ? BOOST_SPEED : 1);
+  if (s.circle) target = Math.min(target, CIRCLE_SPEED);
   target = Math.min(target, s.propCap, s.patch?.maxSpeed ?? Infinity);
   if (s.grounded) target *= Math.min(1.2, Math.max(0.65, 1 - SLOPE_SPEED * s.slope));
   const grip = ice ? ICE_GRIP : 1;
-  if (s.speed < target) s.speed = Math.min(target, s.speed + ACCEL * mods.agility * grip * dt);
+  if (s.speed < target) s.speed = Math.min(target, s.speed + ACCEL * grip * dt);
   else s.speed = Math.max(target, s.speed - DECEL * grip * dt);
 
   // Steering: tighter at slow paces
   const prevHeading = s.heading;
-  const turn = TURN_RATE * mods.agility * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter)) * (ice ? ICE_TURN : 1);
+  const turn = TURN_RATE * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter)) * (ice ? ICE_TURN : 1);
   const steer = Math.max(-1, Math.min(1, input.steer + (input.right ? 1 : 0) - (input.left ? 1 : 0)));
   if (s.circle) {
     steerCircle(s, s.circle, dt);
@@ -150,7 +149,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
       if (ahead >= 0) {
         refuse(s, ahead, s.speed > NUDGE_SPEED);
       } else {
-        s.vy = JUMP_VY * mods.jump;
+        s.vy = JUMP_VY;
         s.grounded = false;
         s.jumpBuffer = 0;
         judgeJump(s);

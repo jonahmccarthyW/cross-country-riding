@@ -1,7 +1,7 @@
 // What animals share: moving (round trees and fences), living quietly in a herd, noticing horses,
 // running away, and where they start.
 import { acrossFence, alongFence, byFence, centerX, fencePoint, type Course } from '../../course';
-import { BODY_POINTS, wrapAngle } from '../../math';
+import { clamp01, BODY_POINTS, wrapAngle } from '../../math';
 import { nearFence, propsAt } from '../../props';
 import { range, type Rng } from '../../rng';
 import { OBSTACLES } from '../obstacles';
@@ -271,7 +271,7 @@ export function prey(o: PreyOptions): AnimalDef {
       let rise = -0.15;
       if (t && t.d < danger) rise = 0.5 + 2 * (1 - t.d / danger);
       for (const m of w.animals) if (m !== a && m.group === a.group && m.mode === 'flee' && distTo(a, m) < SPREAD_ALARM) rise = Math.max(rise, 1.6 * a.nerve);
-      a.alarm = Math.min(1, Math.max(0, a.alarm + rise * dt));
+      a.alarm = clamp01(a.alarm + rise * dt);
       if (t && a.alarm >= 1) return startFlee(a, w, t, o);
       if (t && a.alarm > 0.3 && t.d < o.notice * 1.5) {
         // Head up, watching.

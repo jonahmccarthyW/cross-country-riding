@@ -9,6 +9,7 @@ import { soft } from '../game/lowpoly';
 import { silksTexture } from '../game/Rider';
 import { copyMetal, FINISHES, release } from './armour';
 import type { Metal } from './knights';
+import { clamp01 } from '../sim/math';
 
 const PLATES: Piece[] = [
   // Face plate, with a ridge down the middle.
@@ -60,7 +61,7 @@ function skirtGeometry(bones: THREE.Bone[]): THREE.BufferGeometry {
       pos.push(x, y, z);
       uv.push(along * CLOTH_REPEAT, y * CLOTH_REPEAT);
       sway.push(v);
-      const w = Math.min(1, Math.max(0, (Math.abs(z) - 0.15) / 0.5));
+      const w = clamp01((Math.abs(z) - 0.15) / 0.5);
       skinIndex.push(middle, z > 0 ? front : back, 0, 0);
       skinWeight.push(1 - w, w, 0, 0);
       if (i > 0 && k > 0) {

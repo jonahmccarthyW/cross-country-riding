@@ -1,7 +1,7 @@
 // The joust, with no graphics: two knights ride at each other down either side of a barrier and strike as
 // they meet. Three passes to a bout; a fall ends it at once. Runs in fixed steps.
 import { AIM_REACH, exchange, PLAYER_SEAT, settle, START_GAP, TARGET, TOP_SPEED, type Blow } from '../../shared/joust';
-import { ease } from '../sim/math';
+import { clamp01, ease } from '../sim/math';
 import { createRng, range, type Rng } from '../sim/rng';
 
 export const STEP = 1 / 120;
@@ -128,7 +128,7 @@ export const offBeat = (t: number): number => Math.abs(t / BEAT - Math.round(t /
 function ride(s: Side, gap: number, dt: number): void {
   s.speed = s.speed < START_SPEED ? Math.min(START_SPEED, s.speed + 5 * dt) : Math.max(START_SPEED, s.speed - 0.45 * dt);
   s.d += s.speed * dt;
-  s.lower = Math.min(1, Math.max(0, (LOWER_FROM - gap) / (LOWER_FROM - LOWER_TO)));
+  s.lower = clamp01((LOWER_FROM - gap) / (LOWER_FROM - LOWER_TO));
   s.brace = Math.max(0, s.brace - dt);
   s.jolt = Math.max(0, s.jolt - 0.9 * dt);
 }

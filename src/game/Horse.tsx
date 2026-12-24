@@ -590,7 +590,7 @@ export function seatOf(rig: HorseRig, back = false): THREE.Object3D | null {
 /** Pose the rig for this frame. */
 export function animateHorse(rig: HorseRig, p: HorsePose, dt: number): void {
   const grounded = p.air <= 0.02;
-  rig.air += ((grounded ? 0 : 1) - rig.air) * (1 - Math.exp(-12 * dt));
+  rig.air += ((grounded ? 0 : 1) - rig.air) * ease(12, dt);
 
   if (dt > 0) {
     const turned = Number.isNaN(rig.lastHeading) || p.spinning ? 0 : wrapAngle(p.heading - rig.lastHeading) / dt;

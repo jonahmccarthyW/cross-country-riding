@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { HorseChoice } from '../../shared/horses';
 import { START_GAP, TOP_SPEED } from '../../shared/joust';
-import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
+import { RIDER_COLOURS, riderOf, type RiderChoice, type RiderId } from '../../shared/riders';
 import { Backdrop, Sun, VIEW } from '../game/Atmosphere';
 import { courseLook } from '../game/content/skies';
 import { animateHorse, createHorseRig, Horse, seatOf, type HorsePose, type HorseRig } from '../game/Horse';
@@ -372,7 +372,7 @@ export function Joust({ quality, onFriend, connecting, onQuit, ...character }: C
 
   return (
     <div className="app">
-      <Lists horse={character.horse} rider={character.rider} them={them} quality={QUALITY[quality]} boutRef={boutRef} input={input} hud={hud} screen={screen} paused={paused} onOver={(won) => setScreen(won ? 'won' : 'lost')} />
+      <Lists horse={character.horse} rider={riderOf(character.rider).rider} them={them} quality={QUALITY[quality]} boutRef={boutRef} input={input} hud={hud} screen={screen} paused={paused} onOver={(won) => setScreen(won ? 'won' : 'lost')} />
       {screen === 'setup' && <JoustSetup {...character} onStart={() => show(0, 'bout')} onFriend={onFriend} connecting={connecting} onBack={onQuit} />}
       {screen === 'bout' && <JoustHud refs={hud} foe={them.name} />}
       {screen === 'bout' && !paused && <JoustControls input={input} refs={hud} onPause={() => setPaused(true)} />}
@@ -395,19 +395,19 @@ export function Joust({ quality, onFriend, connecting, onQuit, ...character }: C
 }
 
 /** One bout against another player. `onLobby`: back to the room; `onLeave`: the same, giving up the bout. */
-export function JoustDuel({ duel, horse, rider, quality, onLobby, onLeave }: { duel: Duel; horse: HorseChoice; rider: RiderChoice; quality: Quality; onLobby: () => void; onLeave: () => void }) {
+export function JoustDuel({ duel, horse, rider, quality, onLobby, onLeave }: { duel: Duel; horse: HorseChoice; rider: RiderId; quality: Quality; onLobby: () => void; onLeave: () => void }) {
   const [screen, setScreen] = useState<Screen>('bout');
   const [menu, setMenu] = useState(false);
   const input = useMemo(createJoustInput, []);
   const hud = useMemo(createJoustHud, []);
   const boutRef = useRef(duel.bout);
   // Gilded, so you can tell each other apart whatever you both wear.
-  const them = useMemo<Opponent>(() => ({ ...duel.foe, skill: 0, metal: 'gilded' }), [duel]);
+  const them = useMemo<Opponent>(() => ({ ...duel.foe, rider: riderOf(duel.foe.rider).rider, skill: 0, metal: 'gilded' }), [duel]);
   const over = screen !== 'bout';
 
   return (
     <div className="app">
-      <Lists horse={horse} rider={rider} them={them} quality={QUALITY[quality]} boutRef={boutRef} input={input} hud={hud} duel={duel} screen={screen} paused={false} onOver={(won) => setScreen(won ? 'won' : 'lost')} />
+      <Lists horse={horse} rider={riderOf(rider).rider} them={them} quality={QUALITY[quality]} boutRef={boutRef} input={input} hud={hud} duel={duel} screen={screen} paused={false} onOver={(won) => setScreen(won ? 'won' : 'lost')} />
       {!over && <JoustHud refs={hud} foe={them.name} />}
       {!over && !menu && <JoustControls input={input} refs={hud} onPause={() => setMenu(true)} />}
       {!over && menu && <JoustPaused online onResume={() => setMenu(false)} onQuit={onLeave} />}

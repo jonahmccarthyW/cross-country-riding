@@ -9,6 +9,7 @@ import { PATCH_LOOKS } from './content/patches';
 import { landY } from './land';
 import { NOISE } from './noise';
 import { tex, type GroundName } from './textures';
+import { clamp01 } from '../sim/math';
 
 const SAMPLE = 2; // metres between track samples
 const POST_SPACING = 5;
@@ -187,7 +188,7 @@ function terrainGeometry(course: Course, look: BiomeLook): THREE.BufferGeometry 
       positions.push(x, y, z);
       uvs.push(x / GRASS_TILE, z / GRASS_TILE);
       const patch = 0.5 + 0.25 * Math.sin(x * 0.045 + z * 0.031) + 0.2 * Math.sin(x * 0.13 - z * 0.09) + Math.min(y, 12) * 0.03;
-      c.copy(shadeA).lerp(shadeB, Math.min(1, Math.max(0, patch)));
+      c.copy(shadeA).lerp(shadeB, clamp01(patch));
       // Worn patches: irregular islands, more of them on the high ground.
       const worn = Math.sin(x * 0.11 + 1.7 * Math.sin(z * 0.053)) * Math.sin(z * 0.087 + 1.3 * Math.sin(x * 0.071)) + 0.25 * Math.sin(x * 0.43 + z * 0.37) + Math.min(y, 12) * 0.02;
       c.lerp(shadeC, THREE.MathUtils.smoothstep(worn, 0.45, 0.95) * 0.75);

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyCourse, dayOf, total, type DailyBoard, type DailyRace } from '../shared/daily';
 import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase } from '../shared/protocol';
 import { clampHorse, type HorseChoice } from '../shared/horses';
-import { clampRider, DEFAULT_RIDER, RIDER_COLOURS, RIDER_PRESETS, sameRider, type RiderChoice } from '../shared/riders';
+import { clampRider, RIDER_COLOURS, riderOf, type RiderId } from '../shared/riders';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import type { Racer } from './game/content/animals';
 import { Scene } from './game/Scene';
@@ -26,11 +26,7 @@ import { Countdown, DailySetup, Lobby, Menu, RaceMenu, RaceMenuButton, Results, 
 type Phase = 'menu' | 'joust' | 'duel' | 'soloSetup' | 'daily' | 'lobby' | 'countdown' | 'racing' | 'finished';
 
 const savedHorse = storedJson<HorseChoice>('steeplechase.horse', clampHorse);
-// Only the ready-made riders can be picked, so anything else saved becomes the default one.
-const savedRider = storedJson<RiderChoice>('steeplechase.rider', (raw) => {
-  const rider = clampRider(raw);
-  return RIDER_PRESETS.find((p) => sameRider(p.rider, rider))?.rider ?? DEFAULT_RIDER;
-});
+const savedRider = storedJson<RiderId>('steeplechase.rider', clampRider);
 /** Solo course numbers are kept short so they're easy to share and type. */
 const MAX_SOLO_SEED = 999_999;
 
@@ -98,7 +94,7 @@ export function App() {
   // Read by beginRace, which runs inside the WebSocket handler.
   const horseRef = useRef(horse);
   horseRef.current = horse;
-  const [rider, setRider] = useState<RiderChoice>(savedRider.load);
+  const [rider, setRider] = useState<RiderId>(savedRider.load);
   const riderRef = useRef(rider);
   riderRef.current = rider;
   const riderHolder = useMemo<RiderHolder>(() => ({ rig: null }), []);
@@ -167,7 +163,7 @@ export function App() {
 
   const beginRace = (c: Course, start?: { x: number; z: number }) => {
     setCourse(c);
-    raceRef.current = createRace(c, undefined, start); // every breed rides the same: the choice is looks only
+    raceRef.current = createRace(c, start); // every breed rides the same: the choice is looks only
     Object.assign(inputRef.current, createInput());
     setCount(3);
     setMenuOpen(false);
@@ -209,7 +205,7 @@ export function App() {
         history.replaceState(null, '', `/j/${msg.code}`);
         break;
       case 'lobby':
-        setLobby({ game: msg.game, code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote ?? null });
+        setLobby({ game: msg.game, code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote });
         break;
       case 'countdown': {
         const conn = connRef.current;
@@ -380,12 +376,12 @@ export function App() {
   };
   const sendHorse = useMemo(() => throttled<HorseChoice>(HORSE_SEND_MS, (horse) => connRef.current?.send({ t: 'horse', horse })), []);
 
-  const changeRider = (r: RiderChoice) => {
+  const changeRider = (r: RiderId) => {
     setRider(r);
     savedRider.save(r);
     sendRider(r);
   };
-  const sendRider = useMemo(() => throttled<RiderChoice>(HORSE_SEND_MS, (rider) => connRef.current?.send({ t: 'rider', rider })), []);
+  const sendRider = useMemo(() => throttled<RiderId>(HORSE_SEND_MS, (rider) => connRef.current?.send({ t: 'rider', rider })), []);
 
   // Host changed a slider: show it at once, and send it to everyone.
   const sendSettings = useMemo(
@@ -438,7 +434,7 @@ export function App() {
 
   const lastRacers = useRef<Racer[]>([]);
   const racers = useMemo(() => {
-    if (riding) lastRacers.current = (session?.racers ?? [{ name, rider }]).map((r) => ({ name: r.name, colour: RIDER_COLOURS[r.rider.silks] }));
+    if (riding) lastRacers.current = (session?.racers ?? [{ name, rider }]).map((r) => ({ name: r.name, colour: RIDER_COLOURS[riderOf(r.rider).rider.silks] }));
     return lastRacers.current; // kept afterwards, so the crowd isn't made again as you leave
   }, [riding, session]);
 
@@ -454,7 +450,7 @@ export function App() {
         session={session}
         rig={rig}
         horse={horse}
-        rider={rider}
+        rider={riderOf(rider).rider}
         racers={racers}
         riderHolder={riderHolder}
         hud={hud}

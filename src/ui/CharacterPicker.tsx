@@ -2,7 +2,7 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { breedOf, coatOf, type HorseChoice } from '../../shared/horses';
-import { RIDER_COLOURS, RIDER_PRESETS, sameRider, type RiderChoice } from '../../shared/riders';
+import { RIDER_COLOURS, riderOf, type RiderChoice, type RiderId } from '../../shared/riders';
 import { animateHorse, createHorseRig, Horse, STANDING, type HorsePose } from '../game/Horse';
 import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from '../game/Rider';
 import { useWarmUp, WarmUp } from '../game/WarmUp';
@@ -33,7 +33,7 @@ function Turntable({ horse, rider }: { horse: HorseChoice; rider: RiderChoice })
 }
 
 /** `children`: more to go in its Canvas. */
-export function HorsePreview({ horse, rider, children }: { horse: HorseChoice; rider: RiderChoice; children?: ReactNode }) {
+export function HorsePreview({ horse, rider, children }: { horse: HorseChoice; rider: RiderId; children?: ReactNode }) {
   const { frameloop, onReady } = useWarmUp();
   return (
     <Canvas className="horse-preview" frameloop={frameloop} dpr={[1, 2]} camera={{ fov: 35, position: [0, 1.9, 6] }} onCreated={({ camera }) => camera.lookAt(0, 1.3, 0)}>
@@ -43,7 +43,7 @@ export function HorsePreview({ horse, rider, children }: { horse: HorseChoice; r
         <circleGeometry args={[2.2, 32]} />
         <meshLambertMaterial color="#5f9e45" />
       </mesh>
-      <Turntable horse={horse} rider={rider} />
+      <Turntable horse={horse} rider={riderOf(rider).rider} />
       {children}
       <WarmUp onReady={onReady} />
     </Canvas>
@@ -53,23 +53,21 @@ export function HorsePreview({ horse, rider, children }: { horse: HorseChoice; r
 export interface CharacterProps {
   horse: HorseChoice;
   onHorse: (h: HorseChoice) => void;
-  rider: RiderChoice;
-  onRider: (r: RiderChoice) => void;
+  rider: RiderId;
+  onRider: (r: RiderId) => void;
 }
 
 /** What you ride and who you are, with the way to change them. `preview`: false where the horse can be seen already. */
 export function CharacterPicker({ preview = true, ...character }: CharacterProps & { preview?: boolean }) {
   const { horse, rider } = character;
   const [choosing, setChoosing] = useState(false);
-  const name = RIDER_PRESETS.find((p) => sameRider(p.rider, rider))?.name;
   return (
     <div className="panel character">
       {preview && (choosing ? <div className="horse-preview" /> : <HorsePreview horse={horse} rider={rider} />)}
       <button className="yours" onClick={() => setChoosing(true)}>
         <span>
           <strong>{breedOf(horse.breed).name}</strong>
-          {coatOf(horse.coat).name}
-          {name && `, ${name} rider`}
+          {coatOf(horse.coat).name}, {riderOf(rider).name} rider
         </span>
         <b>Change</b>
       </button>

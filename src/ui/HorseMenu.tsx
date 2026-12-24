@@ -1,7 +1,7 @@
 // The stable: your horse, big and moving, beside pictures of all the others, their coats, and the riders.
 import { useCallback, useReducer, useState, type ReactNode } from 'react';
 import { BREEDS, breedOf, COATS, coatOf, type HorseChoice } from '../../shared/horses';
-import { RIDER_PRESETS, sameRider } from '../../shared/riders';
+import { RIDERS } from '../../shared/riders';
 import { HorsePreview, type CharacterProps } from './CharacterPicker';
 import { Choice } from './Choice';
 import { pictureOf, Portraits } from './Portraits';
@@ -51,9 +51,9 @@ export function HorseMenu({ horse, onHorse, rider, onRider, onClose }: Character
             );
           })}
           {tab === 'rider' &&
-            RIDER_PRESETS.map((p) => (
-              <Tile key={p.name} name={p.name} active={sameRider(p.rider, rider)} onPick={() => onRider(p.rider)}>
-                <Silk {...p.rider} />
+            RIDERS.map((r) => (
+              <Tile key={r.id} name={r.name} active={r.id === rider} onPick={() => onRider(r.id)}>
+                <Silk {...r.rider} />
               </Tile>
             ))}
         </div>

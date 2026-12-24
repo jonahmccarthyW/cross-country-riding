@@ -1029,10 +1029,14 @@ input:focus-visible {
   align-items: flex-end;
 }
 
-.ctl-kick {
+.ctl-kick,
+.ctl-mount {
   width: 76px;
   height: 76px;
   border-radius: 50%;
+}
+
+.ctl-kick {
   background: rgba(224, 138, 30, 0.6);
 }
 
@@ -1086,9 +1090,6 @@ input:focus-visible {
 
 /* Get off / get on */
 .ctl-mount {
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
   background: rgba(47, 111, 211, 0.6);
   font-size: 13px;
   line-height: 1.1;

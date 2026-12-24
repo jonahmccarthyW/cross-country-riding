@@ -2,14 +2,14 @@
 // so Node can run the server with native type stripping.
 import type { HorseChoice } from './horses.ts';
 import type { Blow, Riding } from './joust.ts';
-import type { RiderChoice } from './riders.ts';
+import type { RiderId } from './riders.ts';
 import type { CourseSettings } from './settings.ts';
 
 export interface PlayerInfo {
   id: number;
   name: string;
   horse: HorseChoice;
-  rider: RiderChoice;
+  rider: RiderId;
 }
 
 /** One position sample of a horse, in race time (seconds since GO). */
@@ -53,7 +53,7 @@ export type RoomGame = 'race' | 'joust';
 export type ServerPhase = 'lobby' | 'racing';
 
 /**
- * Online (Render) only: the vote to hand the host role to the next player, as one player sees it.
+ * The vote to hand the host role to the next player, as one player sees it.
  * Counted by network, so several tabs or phones on one network have one vote between them.
  */
 export interface HostVote {
@@ -69,13 +69,13 @@ export interface HostVote {
 
 export type ClientMsg =
   /** Make a new room and be its host (and a player in it). */
-  | { t: 'create'; game: RoomGame; name: string; horse: HorseChoice; rider: RiderChoice }
+  | { t: 'create'; game: RoomGame; name: string; horse: HorseChoice; rider: RiderId }
   /** Join the room with this code. */
-  | { t: 'join'; code: string; name: string; horse: HorseChoice; rider: RiderChoice }
+  | { t: 'join'; code: string; name: string; horse: HorseChoice; rider: RiderId }
   /** Pick a different horse (used from the next race). */
   | { t: 'horse'; horse: HorseChoice }
-  /** Change how my rider looks (used from the next race). */
-  | { t: 'rider'; rider: RiderChoice }
+  /** Pick a different rider (used from the next race). */
+  | { t: 'rider'; rider: RiderId }
   /** On foot, beside this racer's horse: climb on behind them. */
   | { t: 'mount'; target: number }
   /** Get off the horse I'm riding double on. */
@@ -88,7 +88,7 @@ export type ClientMsg =
   | { t: 'cancel' }
   /** Host only: put this player out of the room, and out of the race if one is on. */
   | { t: 'remove'; id: number }
-  /** Online (Render) only: vote for a new host, or take the vote back. */
+  /** Vote for a new host, or take the vote back. */
   | { t: 'vote-host' }
   | ({ t: 'state' } & Snapshot)
   /** I kicked this racer (my game found them in reach; the server checks it too). */
@@ -101,7 +101,7 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; code: string }
-  | { t: 'lobby'; game: RoomGame; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote | null }
+  | { t: 'lobby'; game: RoomGame; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote }
   | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[] }
   | ({ t: 'state'; id: number } & Snapshot)
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */

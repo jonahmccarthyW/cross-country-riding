@@ -9,6 +9,7 @@ import { courseLook } from './content/skies';
 import type { QualitySettings } from './quality';
 import { between } from './random';
 import { tex } from './textures';
+import { ease } from '../sim/math';
 
 type Kind = 'dust' | 'turf' | 'splash';
 
@@ -129,7 +130,7 @@ function Birds({ raceRef }: { raceRef: RefObject<RaceState> }) {
     const r = raceRef.current;
     const t = clock.elapsedTime;
     // The flock hangs ahead of the player, high up.
-    centre.current.lerp(tmp.p.set(r.x + 12, r.ground + 24, r.z + 70), 1 - Math.exp(-0.5 * Math.min(delta, 0.1)));
+    centre.current.lerp(tmp.p.set(r.x + 12, r.ground + 24, r.z + 70), ease(0.5, Math.min(delta, 0.1)));
     for (let i = 0; i < BIRDS; i++) {
       const b = birds[i];
       const a = t * 0.35 + b.phase;

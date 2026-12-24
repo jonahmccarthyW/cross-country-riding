@@ -1,29 +1,23 @@
 // Cross Country Riding server: serves the built game from dist/ and runs race rooms over a
 // WebSocket at /ws.
 //
-//   npm start                                                        (Wi-Fi: phones on the same network)
-//   npm start -- --public-url=https://some-words.trycloudflare.com   (online through a Cloudflare tunnel, see README)
+//   npm start
 //
 // Each race is a room with a 5-letter code. Whoever makes a room hosts it and plays in it; the
-// others join with the code, its /j/CODE link or the QR code in the lobby. With a public URL the
-// link uses it, so players anywhere can join. Players who come in through the tunnel can join but
-// never host: off Render, rooms are made on this computer or its Wi-Fi.
-//
-// On Render (see README "Host it on Render") the server is on the internet itself: anyone can make
-// a room, and the others in a room can vote to pass the host role on.
+// others join with the code, its /j/CODE link or the QR code in the lobby, and can vote to pass the
+// host role on. It runs on Render (see README), or on this computer for trying things out.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants as zlib } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase } from '../shared/protocol.ts';
 import { DAILY_RACES, dayOf, type DailyRace, type DailyRide } from '../shared/daily.ts';
 import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
-import { clampRider, sameRider, type RiderChoice } from '../shared/riders.ts';
+import { clampRider, type RiderId } from '../shared/riders.ts';
 import { clampSettings, DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings.ts';
 import { DailyBoards } from './daily.ts';
 import { readRiding, startJoust, type Joust } from './joust.ts';
@@ -44,7 +38,7 @@ const MAX_ROOMS_PER_NET = 3; // rooms made from one network that are still open
 const MAX_CONNECTIONS = 200; // open WebSockets, joined or not
 const MAX_CONNECTIONS_PER_IP = 20; // a whole house or school can share one address...
 const MAX_UNJOINED_PER_IP = 3; // ...but only a few of its connections may be waiting to join
-const MAX_PLAYERS_PER_NET = 8; // on Render: one network can't fill a room
+const MAX_PLAYERS_PER_NET = 8; // one network can't fill a room
 const CONNECT_RATE_PER_MIN = 20; // new connections a network may open a minute on average...
 const CONNECT_BURST = 20; // ...with bursts up to this many
 // Wrong room codes: each network may try a few a minute; all together, a few a second. Past that,
@@ -96,54 +90,15 @@ const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.glb': 'model/gltf-binary',
   '.mp3': 'audio/mpeg',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
 };
 
-// ---------- Online play (Cloudflare tunnel, Render) ----------
+// ---------- Who's connecting ----------
 
-/** Running on Render, which sets RENDER_EXTERNAL_URL (e.g. https://cross-country-riding.onrender.com). */
-const HOSTED = !!process.env.RENDER_EXTERNAL_URL;
-
-/** The public address: the tunnel's from --public-url=... or PUBLIC_URL, or Render's. */
-const PUBLIC_URL = (
-  process.argv.find((a) => a.startsWith('--public-url='))?.slice('--public-url='.length) ??
-  process.env.PUBLIC_URL ??
-  process.env.RENDER_EXTERNAL_URL ??
-  ''
-)
-  .trim()
-  .replace(/\/+$/, '');
-if (PUBLIC_URL && !/^https?:\/\/[^/\s]+$/.test(PUBLIC_URL)) {
-  console.error(`The public URL should look like https://some-words.trycloudflare.com (got "${PUBLIC_URL}").`);
-  process.exit(1);
-}
-
-// Headers a proxy adds. Cloudflare Tunnel always sends the Cf- ones.
-const PROXY_HEADERS = ['cf-connecting-ip', 'cf-ray', 'x-forwarded-for', 'x-forwarded-host', 'forwarded'];
-
-function isPrivateIp(ip: string): boolean {
-  const v4 = ip.replace(/^::ffff:/, '');
-  if (/^(127\.|10\.|192\.168\.|169\.254\.)/.test(v4) || /^172\.(1[6-9]|2\d|3[01])\./.test(v4)) return true;
-  const v6 = ip.toLowerCase();
-  return v6 === '::1' || v6.startsWith('fe80:') || /^f[cd]/.test(v6);
-}
-
-/**
- * True for a request from the internet rather than this computer or the Wi-Fi: it came through a
- * proxy such as the tunnel (which runs on this computer, so it would otherwise look local), or
- * from a public address.
- */
-function fromInternet(req: IncomingMessage): boolean {
-  if (PROXY_HEADERS.some((h) => req.headers[h] !== undefined)) return true;
-  return !isPrivateIp(req.socket.remoteAddress ?? '');
-}
+/** The game's address on Render (e.g. https://cross-country-riding.onrender.com), or undefined on this computer. */
+const RENDER_URL = process.env.RENDER_EXTERNAL_URL;
 
 /**
  * One key per network, for the per-address limits and votes. IPv4 as is; IPv6 cut to its /56,
@@ -165,79 +120,41 @@ let warnedNoCfHeader = false;
 let nextConnection = 1;
 
 /**
- * The player's network. Cf-Connecting-Ip is set by Cloudflare and can't be faked, but it is only
- * trusted where Cloudflare is really in front: on Render, or from this computer (the tunnel runs
- * here). Anywhere else a client could make it up, so the connection's own address is used.
+ * The player's network. On Render every connection comes from its proxy, so it's read from
+ * Cf-Connecting-Ip, which Cloudflare sets there and can't be faked.
  */
 function clientKey(req: IncomingMessage): string {
-  const remote = req.socket.remoteAddress ?? '';
+  if (!RENDER_URL) return networkKey(req.socket.remoteAddress ?? '');
   const cf = req.headers['cf-connecting-ip'];
-  const viaCloudflare = HOSTED || remote === '::1' || remote.replace(/^::ffff:/, '').startsWith('127.');
-  if (viaCloudflare && typeof cf === 'string' && cf.trim()) return networkKey(cf);
-  if (HOSTED) {
-    // On Render every connection comes from Render's proxy, so its address says nothing about the
-    // player. Rather than lump everyone together (one vote, 8 riders), each connection counts as
-    // its own network; the total limits still apply.
-    if (!warnedNoCfHeader) {
-      warnedNoCfHeader = true;
-      console.warn('No Cf-Connecting-Ip header: players can\'t be told apart by network, so only the total limits apply.');
-    }
-    return `connection-${nextConnection++}`;
+  if (typeof cf === 'string' && cf.trim()) return networkKey(cf);
+  // Rather than lump everyone together (one vote, 8 riders), each connection counts as its own
+  // network; the total limits still apply.
+  if (!warnedNoCfHeader) {
+    warnedNoCfHeader = true;
+    console.warn('No Cf-Connecting-Ip header: players can\'t be told apart by network, so only the total limits apply.');
   }
-  return networkKey(remote);
+  return `connection-${nextConnection++}`;
 }
 
-/**
- * Only pages from this game may open the game connection. Without this a web page from anywhere,
- * open in a browser on the Wi-Fi, could join as a local player. Clients that aren't browsers
- * send no Origin and the other limits deal with them.
- */
+/** Only pages from this game may open the game connection. Clients that aren't browsers send no Origin; the other limits deal with them. */
 function originAllowed(req: IncomingMessage): boolean {
-  const reqHost = (req.headers.host ?? '').toLowerCase();
-  // Off Render the game is only ever reached by this computer's own names, so a page whose
-  // domain was pointed at this computer (DNS rebinding) is refused too.
-  if (!HOSTED && !knownHost(reqHost)) return false;
-  const origin = req.headers.origin;
-  if (!origin) return true;
-  let host: string;
+  const { origin, host } = req.headers;
+  if (!origin || origin === RENDER_URL) return true;
   try {
-    host = new URL(origin).host.toLowerCase();
+    return new URL(origin).host === host?.toLowerCase();
   } catch {
     return false;
   }
-  return host === reqHost || knownHost(host);
-}
-
-/** localhost, this computer's Wi-Fi addresses, or the public address (a host, with or without a port). */
-function knownHost(host: string): boolean {
-  if (PUBLIC_URL && host === new URL(PUBLIC_URL).host.toLowerCase()) return true;
-  const hostname = host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
-  return ['localhost', '127.0.0.1', '::1', ...lanAddresses()].includes(hostname);
-}
-
-// ---------- LAN addresses (for the join QR code) ----------
-
-/** This machine's IPv4 addresses, most likely home-Wi-Fi address first. */
-function lanAddresses(): string[] {
-  const rank = (ip: string) => (ip.startsWith('192.168.') ? 0 : ip.startsWith('10.') ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3);
-  const ips: string[] = [];
-  for (const addrs of Object.values(networkInterfaces())) {
-    for (const a of addrs ?? []) {
-      if (a.family === 'IPv4' && !a.internal) ips.push(a.address);
-    }
-  }
-  return ips.sort((a, b) => rank(a) - rank(b));
 }
 
 // ---------- Static files ----------
 
 /** Compressed copies of the game's files, made once each (dist/ doesn't change while running). */
-const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg', '.glb']);
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.glb']);
 interface CachedFile {
   mtime: number;
   raw: Buffer;
   br?: Buffer;
-  gzip?: Buffer;
 }
 const fileCache = new Map<string, CachedFile>();
 
@@ -251,9 +168,8 @@ function loadFile(file: string): CachedFile {
   return f;
 }
 
-function compressed(f: CachedFile, how: 'br' | 'gzip'): Buffer {
-  if (how === 'br') return (f.br ??= brotliCompressSync(f.raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_SIZE_HINT]: f.raw.length } }));
-  return (f.gzip ??= gzipSync(f.raw, { level: 9 }));
+function compressed(f: CachedFile): Buffer {
+  return (f.br ??= brotliCompressSync(f.raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_SIZE_HINT]: f.raw.length } }));
 }
 
 /** Compress every file once at start, so the first player doesn't wait for it. */
@@ -262,11 +178,7 @@ function warmCache(dir = DIST): void {
   for (const name of readdirSync(dir)) {
     const file = join(dir, name);
     if (statSync(file).isDirectory()) warmCache(file);
-    else if (COMPRESSIBLE.has(extname(file))) {
-      const f = loadFile(file);
-      compressed(f, 'br');
-      compressed(f, 'gzip');
-    }
+    else if (COMPRESSIBLE.has(extname(file))) compressed(loadFile(file));
   }
 }
 
@@ -345,12 +257,6 @@ const http = createServer((req, res) => {
     res.writeHead(400).end(); // malformed %-escape
     return;
   }
-  if (urlPath === '/api/lan') {
-    // The Wi-Fi addresses are only for this computer and its network, never the internet.
-    const body = { ips: fromInternet(req) ? [] : lanAddresses(), publicUrl: PUBLIC_URL || null };
-    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
-    return;
-  }
   let file = normalize(join(DIST, urlPath));
   if (file !== DIST && !file.startsWith(DIST + sep)) {
     res.writeHead(403).end();
@@ -369,26 +275,16 @@ const http = createServer((req, res) => {
     return;
   }
   // Compressed if the browser takes it: the game script is about a quarter the size.
-  const accept = String(req.headers['accept-encoding'] ?? '');
   const ext = extname(file);
-  let body = f.raw;
-  let encoding: string | undefined;
-  if (COMPRESSIBLE.has(ext)) {
-    if (/\bbr\b/.test(accept)) {
-      body = compressed(f, 'br');
-      encoding = 'br';
-    } else if (/\bgzip\b/.test(accept)) {
-      body = compressed(f, 'gzip');
-      encoding = 'gzip';
-    }
-  }
+  const br = COMPRESSIBLE.has(ext) && /\bbr\b/.test(String(req.headers['accept-encoding']));
+  const body = br ? compressed(f) : f.raw;
   res.writeHead(200, {
     ...SECURITY_HEADERS,
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
     'Content-Length': body.length,
     'Cache-Control': cacheControl(urlPath, file),
     ...(COMPRESSIBLE.has(ext) ? { Vary: 'Accept-Encoding' } : {}),
-    ...(encoding ? { 'Content-Encoding': encoding } : {}),
+    ...(br ? { 'Content-Encoding': 'br' } : {}),
   });
   res.end(req.method === 'HEAD' ? undefined : body);
 });
@@ -405,10 +301,8 @@ interface Player {
   id: number;
   name: string;
   horse: HorseChoice;
-  rider: RiderChoice;
+  rider: RiderId;
   ws: WebSocket;
-  /** Came in through the tunnel: may race, never host. */
-  online: boolean;
   /** Network key (see clientKey): players on one network have one vote between them. */
   net: string;
   room: Room;
@@ -418,7 +312,7 @@ interface Racer {
   id: number;
   name: string;
   horse: HorseChoice;
-  rider: RiderChoice;
+  rider: RiderId;
   /** Last reported mode (MODE_RIDE...), and whose horse they're riding double on (null = none). */
   mode: number;
   carrier: number | null;
@@ -498,16 +392,12 @@ function dropRoom(room: Room): void {
   console.log(`Room ${room.code} closed (${rooms.size} open)`);
 }
 
-/**
- * The host: the first player on this computer or its Wi-Fi (never one from the internet), which is
- * whoever made the room unless they've left. On Render everyone comes from the internet, so the
- * first player in the room hosts, and the others can vote to pass the role on (see checkHostVote).
- */
+/** The host: the first player in the room. The others can vote to pass the role on (see checkHostVote). */
 function host(room: Room): Player | null {
-  return room.players.find((p) => HOSTED || !p.online) ?? null;
+  return room.players[0] ?? null;
 }
 
-// ---------- Host vote (Render only) ----------
+// ---------- Host vote ----------
 
 /** Votes reset whenever the host changes. */
 function syncHostVote(room: Room): void {
@@ -537,7 +427,6 @@ function votesNeeded(eligible: number): number {
 
 /** With enough votes the host goes to the back of the line and the next player hosts. */
 function checkHostVote(room: Room): void {
-  if (!HOSTED) return;
   const h = host(room);
   const { eligible, votes } = voteTally(room);
   if (!h || eligible.size === 0 || votes.size < votesNeeded(eligible.size)) return;
@@ -550,9 +439,8 @@ function checkHostVote(room: Room): void {
   console.log(`Room ${room.code}: ${h.name} was voted out as host; ${host(room)?.name} hosts now`);
 }
 
-/** The vote as one player sees it, or null when there is no vote (not on Render). */
-function hostVoteFor(room: Room, p: Player, tally: ReturnType<typeof voteTally>): HostVote | null {
-  if (!HOSTED) return null;
+/** The vote as one player sees it. */
+function hostVoteFor(room: Room, p: Player, tally: ReturnType<typeof voteTally>): HostVote {
   return {
     count: tally.votes.size,
     needed: votesNeeded(tally.eligible.size),
@@ -655,25 +543,20 @@ function beginJoust(room: Room): void {
   console.log(`Room ${room.code}: joust started`);
 }
 
-function endRace(room: Room): void {
-  if (room.phase !== 'racing') return;
+/** Everyone back to the lobby, told why. */
+function stopRace(room: Room, why: ServerMsg): void {
   if (room.raceTimer) clearTimeout(room.raceTimer);
   room.raceTimer = null;
   room.phase = 'lobby';
-  broadcast(room, { t: 'results', results: results(room) });
+  broadcast(room, why);
   broadcastLobby(room);
 }
 
-/** Host stopped the race: no results, everyone back to the lobby. */
-function cancelRace(room: Room): void {
-  if (room.phase !== 'racing') return;
-  if (room.raceTimer) clearTimeout(room.raceTimer);
-  room.raceTimer = null;
-  room.phase = 'lobby';
-  room.lastStartOrCancelAt = performance.now();
-  room.racers = [];
-  broadcast(room, { t: 'cancelled' });
-  broadcastLobby(room);
+const endRace = (room: Room) => stopRace(room, { t: 'results', results: results(room) });
+
+/** This player's racer, while they're still riding. */
+function stillRiding(room: Room, id: number): Racer | null {
+  return (room.phase === 'racing' && room.racers.find((r) => r.id === id && r.time === null && !r.left)) || null;
 }
 
 /** Racer r is off the horse they were riding double on (if any): tell everyone. */
@@ -694,6 +577,13 @@ function outOfRace(room: Room, r: Racer): void {
   dropPassengers(room, r);
 }
 
+/** Racer r leaves the race without finishing. */
+function quitRace(room: Room, r: Racer): void {
+  r.left = true;
+  outOfRace(room, r);
+  broadcast(room, { t: 'results', results: results(room) });
+}
+
 function checkRaceOver(room: Room): void {
   if (room.phase === 'racing' && room.racers.every((r) => r.time !== null || r.left)) endRace(room);
 }
@@ -711,12 +601,8 @@ function leaveRoom(p: Player): void {
   room.hostVoters.delete(p.id);
   checkHostVote(room);
   room.joust?.leave(p.id);
-  const racer = room.racers.find((r) => r.id === p.id);
-  if (room.phase === 'racing' && racer && racer.time === null && !racer.left) {
-    racer.left = true;
-    outOfRace(room, racer);
-    broadcast(room, { t: 'results', results: results(room) });
-  }
+  const racer = stillRiding(room, p.id);
+  if (racer) quitRace(room, racer);
   console.log(`Room ${room.code}: ${p.name} left (${room.players.length} in room)`);
   broadcastLobby(room);
   checkRaceOver(room);
@@ -789,23 +675,49 @@ function inRange(v: unknown, min: number, max: number): v is number {
   return isNum(v) && v >= min && v <= max;
 }
 
-/** A token bucket: true while within `rate` a second on average and `burst` at once. */
+/** Allows `rate` a second on average, and `burst` at once. */
+class Limit {
+  private readonly rate: number;
+  private readonly burst: number;
+  private tokens: number;
+  private at = performance.now();
+
+  constructor(rate: number, burst: number) {
+    this.rate = rate;
+    this.burst = this.tokens = burst;
+  }
+
+  private level(): number {
+    return Math.min(this.burst, this.tokens + ((performance.now() - this.at) * this.rate) / 1000);
+  }
+
+  left(): boolean {
+    return this.level() >= 1;
+  }
+
+  full(): boolean {
+    return this.level() >= this.burst;
+  }
+
+  spend(): void {
+    this.tokens = this.level() - 1;
+    this.at = performance.now();
+  }
+}
+
+/** A limit to ask each time: true (and one spent) while within it. */
 function rateLimit(rate: number, burst: number): () => boolean {
-  let tokens = burst;
-  let last = performance.now();
+  const limit = new Limit(rate, burst);
   return () => {
-    const now = performance.now();
-    tokens = Math.min(burst, tokens + ((now - last) * rate) / 1000);
-    last = now;
-    if (tokens < 1) return false;
-    tokens -= 1;
-    return true;
+    const ok = limit.left();
+    if (ok) limit.spend();
+    return ok;
   };
 }
 
-/** A token bucket for each network, forgotten once it has filled up again. */
+/** A limit for each network, forgotten once it has filled up again. */
 class NetworkLimit {
-  private readonly buckets = new Map<string, { tokens: number; at: number }>();
+  private readonly limits = new Map<string, Limit>();
   private readonly perMin: number;
   private readonly burst: number;
 
@@ -814,22 +726,19 @@ class NetworkLimit {
     this.burst = burst;
   }
 
-  private tokens(net: string): number {
-    const b = this.buckets.get(net);
-    return b ? Math.min(this.burst, b.tokens + ((performance.now() - b.at) * this.perMin) / 60_000) : this.burst;
-  }
-
   /** Has this network any left? */
   left(net: string): boolean {
-    return this.tokens(net) >= 1;
+    return this.limits.get(net)?.left() ?? true;
   }
 
   spend(net: string): void {
-    this.buckets.set(net, { tokens: this.tokens(net) - 1, at: performance.now() });
+    let limit = this.limits.get(net);
+    if (!limit) this.limits.set(net, (limit = new Limit(this.perMin / 60, this.burst)));
+    limit.spend();
   }
 
   sweep(): void {
-    for (const net of this.buckets.keys()) if (this.tokens(net) >= this.burst) this.buckets.delete(net);
+    for (const [net, limit] of this.limits) if (limit.full()) this.limits.delete(net);
   }
 }
 
@@ -849,9 +758,7 @@ const perNet = new Map<string, { open: number; unjoined: number }>();
 const withinJoinRate = rateLimit(JOIN_RATE, JOIN_BURST);
 
 /** Why this network can't open another room now, or null if it can. */
-function whyNoNewRoom(open: ReadonlyMap<string, { net: string }>, net: string, online: boolean): string | null {
-  // Off Render, only this computer or its Wi-Fi can host (the tunnel is for joining).
-  if (online && !HOSTED) return 'Hosting only works on the computer running the game, or its Wi-Fi. Join with a room code instead.';
+function whyNoNewRoom(open: ReadonlyMap<string, { net: string }>, net: string): string | null {
   if (open.size >= MAX_ROOMS) return 'The server is full right now. Try again in a few minutes.';
   if ([...open.values()].filter((r) => r.net === net).length >= MAX_ROOMS_PER_NET) return 'Too many games open from here. Try again later.';
   return null;
@@ -897,8 +804,8 @@ http.on('upgrade', (req, socket, head) => {
     c.open += 1;
     c.unjoined += 1;
     perNet.set(net, c);
-    if (path === MANCALA_WS_PATH) playMancala(ws, guard(ws, req, net));
-    else wss.emit('connection', ws, req, net);
+    if (path === MANCALA_WS_PATH) playMancala(ws, guard(ws, net));
+    else playRace(ws, guard(ws, net));
   });
 });
 
@@ -918,7 +825,7 @@ setInterval(() => {
 }, HEARTBEAT_MS).unref();
 
 /** What every connection gets, whichever game it's for: heartbeat, time to join, message limit, counting. */
-function guard(ws: WebSocket, req: IncomingMessage, net: string): Link {
+function guard(ws: WebSocket, net: string): Link {
   // Without this, one malformed frame would throw and stop the whole server.
   ws.on('error', () => ws.terminate());
   alive.add(ws);
@@ -939,7 +846,6 @@ function guard(ws: WebSocket, req: IncomingMessage, net: string): Link {
 
   return {
     net,
-    online: fromInternet(req),
     joined: () => {
       joined = true;
       clearTimeout(joinTimer);
@@ -967,9 +873,9 @@ function guard(ws: WebSocket, req: IncomingMessage, net: string): Link {
   };
 }
 
-wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
-  const link = guard(ws, req, net);
-  const { online, refuse } = link;
+/** The horse game, for one connection. */
+function playRace(ws: WebSocket, link: Link): void {
+  const { net, refuse } = link;
   let me: Player | null = null;
 
   const withinLobbyRate = rateLimit(LOBBY_RATE, LOBBY_BURST);
@@ -981,11 +887,11 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
   /** Into `room` as a player (the first one in a new room is its host). */
   const enter = (room: Room, msg: { name?: unknown; horse?: unknown; rider?: unknown }) => {
     link.joined();
-    me = { id: nextId++, name: cleanName(msg.name, room.players.map((p) => p.name)), horse: clampHorse(msg.horse), rider: clampRider(msg.rider), ws, online, net, room };
+    me = { id: nextId++, name: cleanName(msg.name, room.players.map((p) => p.name)), horse: clampHorse(msg.horse), rider: clampRider(msg.rider), ws, net, room };
     room.players.push(me);
     send(ws, { t: 'welcome', id: me.id, code: room.code });
     broadcastLobby(room);
-    console.log(`Room ${room.code}: ${me.name} joined${online ? ' online' : ''} (${room.players.length} in room, ${rooms.size} rooms)`);
+    console.log(`Room ${room.code}: ${me.name} joined (${room.players.length} in room, ${rooms.size} rooms)`);
   };
 
   ws.on('message', (data) => {
@@ -995,7 +901,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
 
     if (msg.t === 'create') {
       if (me) return;
-      const no = whyNoNewRoom(rooms, net, online);
+      const no = whyNoNewRoom(rooms, net);
       if (no) return refuse(no);
       enter(createRoom(net, msg.game === 'joust' ? 'joust' : 'race'), msg);
       return;
@@ -1006,7 +912,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
       if (typeof room === 'string') return refuse(room);
       const most = MAX_PLAYERS[room.game];
       if (room.players.length >= most) return refuse(`That ${room.game} is full (${most} riders).`);
-      if (HOSTED && room.players.filter((p) => p.net === net).length >= MAX_PLAYERS_PER_NET) {
+      if (room.players.filter((p) => p.net === net).length >= MAX_PLAYERS_PER_NET) {
         return refuse(`At most ${MAX_PLAYERS_PER_NET} riders can join from one network.`);
       }
       enter(room, msg);
@@ -1016,7 +922,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
 
     const room = me.room;
     const isHost = host(room) === me;
-    const racer = room.racers.find((r) => r.id === me!.id);
+    const racer = stillRiding(room, me.id);
     switch (msg.t) {
       case 'start':
         if (room.phase !== 'lobby' || !isHost || !withinLobbyRate()) break;
@@ -1039,7 +945,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
       case 'rider': {
         if (!withinRiderRate()) break;
         const rider = clampRider(msg.rider);
-        if (sameRider(rider, me.rider)) break;
+        if (rider === me.rider) break;
         me.rider = rider;
         broadcastLobby(room);
         break;
@@ -1053,7 +959,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         break;
       }
       case 'vote-host':
-        if (!HOSTED || isHost || !withinLobbyRate()) break;
+        if (isHost || !withinLobbyRate()) break;
         syncHostVote(room);
         if (room.hostVoters.has(me.id)) room.hostVoters.delete(me.id);
         else room.hostVoters.add(me.id);
@@ -1068,16 +974,16 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
       }
       case 'withdraw':
         room.joust?.leave(me.id);
-        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
-        racer.left = true;
-        outOfRace(room, racer);
-        broadcast(room, { t: 'results', results: results(room) });
+        if (!racer) break;
+        quitRace(room, racer);
         checkRaceOver(room);
         break;
       case 'cancel':
         // Not during the countdown, so a host can't throw everyone in and out of races.
-        if (room.game !== 'race' || !isHost || !withinLobbyRate() || now - room.raceStartedAt < COUNTDOWN_MS) break;
-        cancelRace(room);
+        if (room.game !== 'race' || room.phase !== 'racing' || !isHost || !withinLobbyRate() || now - room.raceStartedAt < COUNTDOWN_MS) break;
+        room.lastStartOrCancelAt = now;
+        room.racers = [];
+        stopRace(room, { t: 'cancelled' });
         break;
       case 'remove': {
         if (!isHost || !withinLobbyRate()) break;
@@ -1089,7 +995,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         break;
       }
       case 'state':
-        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (!racer) break;
         if (now - lastStateAt < STATE_MIN_GAP_MS) break;
         if (
           !inRange(msg.rt, 0, MAX_RACE_SECONDS) ||
@@ -1117,7 +1023,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         }
         break;
       case 'mount': {
-        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (!racer) break;
         if (racer.mode !== MODE_FOOT || racer.carrier !== null || now - racer.lastMountAt < MOUNT_COOLDOWN_MS) break;
         racer.lastMountAt = now;
         const target = room.racers.find((r) => r.id === msg.target);
@@ -1133,11 +1039,11 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         break;
       }
       case 'dismount':
-        if (room.phase !== 'racing' || !racer) break;
+        if (!racer) break;
         endDouble(room, racer);
         break;
       case 'kick': {
-        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (!racer) break;
         if (now - racer.lastKickAt < KICK_COOLDOWN_MS) break;
         const target = room.racers.find((r) => r.id === msg.target);
         if (!target || target === racer || target.time !== null || target.left) break;
@@ -1148,7 +1054,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
         break;
       }
       case 'finish':
-        if (room.phase !== 'racing' || !racer || racer.time !== null || racer.left) break;
+        if (!racer) break;
         if (!inRange(msg.time, 0, MAX_RACE_SECONDS) || !inRange(msg.penalty, 0, MAX_PENALTY)) break;
         racer.time = msg.time;
         racer.penalty = msg.penalty;
@@ -1162,26 +1068,14 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage, net: string) => {
   ws.on('close', () => {
     if (me) leaveRoom(me);
   });
-});
+}
 
-http.listen(PORT, () => {
+// On this computer it's only for this computer.
+http.listen(PORT, RENDER_URL ? undefined : 'localhost', () => {
   try {
     warmCache();
   } catch (e) {
     console.error('Could not prepare the game files:', e instanceof Error ? e.message : e);
   }
-  if (HOSTED) {
-    console.log(`Cross Country Riding is running online at ${PUBLIC_URL}`);
-    return;
-  }
-  console.log(`\n  Cross Country Riding is running on port ${PORT}.\n`);
-  console.log(`  On this computer:  http://localhost:${PORT}`);
-  for (const ip of lanAddresses()) console.log(`  Phones on Wi-Fi:   http://${ip}:${PORT}`);
-  if (PUBLIC_URL) {
-    console.log(`  Online, anyone:    ${PUBLIC_URL}  (the join QR code uses this)`);
-    console.log('\n  Keep the cloudflared window open while you play. Host from this computer or its Wi-Fi.');
-  } else {
-    console.log('\n  Everyone must be on the same Wi-Fi (or see README: Play online).');
-  }
-  console.log('  Press Ctrl+C to stop.\n');
+  console.log(`Cross Country Riding is running at ${RENDER_URL ?? `http://localhost:${PORT}`}`);
 });

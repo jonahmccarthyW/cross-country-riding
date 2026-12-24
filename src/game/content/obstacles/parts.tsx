@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DROP_RAMP, DROP_SIDE, dropMoundHeight } from '../../../sim/content/obstacles/drop';
 import type { Obstacle } from '../../../sim/course';
-import { createRng, range } from '../../../sim/rng';
+import { createRng, range, type Rng } from '../../../sim/rng';
 import { box, build, type Part } from '../../lowpoly';
 import { tex } from '../../textures';
 
@@ -107,24 +107,21 @@ export function brushTop(w: number, d: number, h: number, seed: number): THREE.B
   return geo;
 }
 
-/** Reeds round a pond, as one merged mesh. */
-export function reeds(w: number, d: number, seed: number): THREE.BufferGeometry {
+/** Reeds, as one merged mesh: up to `count`, each where `spot` says (null: none there). */
+export function reeds(seed: number, count: number, spot: (rng: Rng) => [x: number, z: number] | null): THREE.BufferGeometry {
   const rng = createRng(seed);
   const parts: THREE.BufferGeometry[] = [];
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const e = new THREE.Euler();
-  // Along both sides only, so the way in and out stays clear.
-  for (let i = 0; i < 60; i++) {
-    const side = rng() < 0.5 ? -1 : 1;
-    const x = side * (w / 2 + range(rng, 0.2, 1));
-    const z = range(rng, -d / 2 + 0.6, d / 2 - 0.4);
-    const h = range(rng, 0.6, 1.3);
-    const g = new THREE.ConeGeometry(0.03, h, 3);
+  const o = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const at = spot(rng);
+    if (!at) continue;
+    const h = range(rng, 0.6, 1.4);
+    const g = new THREE.ConeGeometry(0.033, h, 3);
     g.deleteAttribute('uv');
-    m.compose(new THREE.Vector3(x, h / 2 - 0.1, z), q.setFromEuler(e.set(range(rng, -0.15, 0.15), 0, range(rng, -0.15, 0.15))), new THREE.Vector3(1, 1, 1));
-    g.applyMatrix4(m);
-    parts.push(g.toNonIndexed());
+    o.position.set(at[0], h / 2 - 0.12, at[1]);
+    o.rotation.set(range(rng, -0.18, 0.18), 0, range(rng, -0.18, 0.18));
+    o.updateMatrix();
+    parts.push(g.applyMatrix4(o.matrix).toNonIndexed());
   }
   const geo = mergeGeometries(parts)!;
   geo.computeVertexNormals();

@@ -1,7 +1,7 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
 import { breedOf, coatOf } from '../../shared/horses';
-import { RIDER_COLOURS } from '../../shared/riders';
+import { RIDER_COLOURS, riderOf } from '../../shared/riders';
 import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerPhase } from '../../shared/protocol';
 import {
   BIOME_IDS,
@@ -272,7 +272,7 @@ function PlayerList({ players, hostId, myId, onRemove }: { players: PlayerInfo[]
           {p.id === hostId && <span className="tag">host</span>}
           {p.id === myId && <span className="tag">you</span>}
           <span className="player-horse">
-            <span className="coat-dot" style={{ background: RIDER_COLOURS[p.rider.silks], borderColor: RIDER_COLOURS[p.rider.accent] }} title="Silks" />
+            <span className="coat-dot" style={{ background: RIDER_COLOURS[riderOf(p.rider).rider.silks], borderColor: RIDER_COLOURS[riderOf(p.rider).rider.accent] }} title="Silks" />
             <span className="coat-dot" style={{ background: coatOf(p.horse.coat).body }} />
             {breedOf(p.horse.breed).name} · {coatOf(p.horse.coat).name}
           </span>
@@ -299,7 +299,7 @@ export function Lobby(props: CharacterProps & {
   onSettings: (s: CourseSettings) => void;
   notice: string;
   onPlay: () => void;
-  /** Online (Render) only: the vote for a new host; null when there is none. */
+  /** The vote for a new host; null until the server has answered. */
   vote: HostVote | null;
   onVoteHost: () => void;
   /** Host only. */
@@ -331,8 +331,6 @@ export function Lobby(props: CharacterProps & {
         <button className="big" onClick={props.onPlay}>
           Play
         </button>
-      ) : props.hostId === null ? (
-        <p>Waiting for a host: the host left. Make a new race from the computer running the game, or its Wi-Fi.</p>
       ) : (
         <p>Waiting for the host to start…</p>
       )}
@@ -344,7 +342,7 @@ export function Lobby(props: CharacterProps & {
   );
 }
 
-/** Online (Render) only: vote for a new host, or take the vote back. Hidden when you can't vote. */
+/** Vote for a new host, or take the vote back. Hidden when you can't vote. */
 function VoteHostButton({ vote, onVote }: { vote: HostVote | null; onVote: () => void }) {
   if (!vote?.canVote) return null;
   return (

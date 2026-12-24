@@ -33,7 +33,7 @@ interface Room {
 export interface Lobby {
   newCode(taken: ReadonlyMap<string, unknown>): string;
   /** Why this network can't open another room now, or null if it can. */
-  whyNoNewRoom(rooms: ReadonlyMap<string, { net: string }>, net: string, online: boolean): string | null;
+  whyNoNewRoom(rooms: ReadonlyMap<string, { net: string }>, net: string): string | null;
   /** The room with this code, or why not. */
   findRoom<T>(rooms: ReadonlyMap<string, T>, code: unknown, net: string, missing: string): T | string;
   send(ws: WebSocket, msg: MancalaServerMsg): void;
@@ -42,7 +42,6 @@ export interface Lobby {
 /** One connection, already guarded by server.ts. */
 export interface Link {
   net: string;
-  online: boolean;
   /** Has a place in a room now: no longer counts as waiting to join. */
   joined(): void;
   /** Say why, then close. */
@@ -132,7 +131,7 @@ export function createMancala(lobby: Lobby): (ws: WebSocket, link: Link) => void
 
       if (!me) {
         if (msg.t === 'create') {
-          const no = lobby.whyNoNewRoom(rooms, link.net, link.online);
+          const no = lobby.whyNoNewRoom(rooms, link.net);
           if (no) return link.refuse(no);
           const room: Room = { code: lobby.newCode(rooms), net: link.net, seats: [null, null], game: newGame(0), first: 0, met: false, activeAt: 0 };
           rooms.set(room.code, room);

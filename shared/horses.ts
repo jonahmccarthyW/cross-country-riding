@@ -232,17 +232,3 @@ export function clampHorse(raw: unknown): HorseChoice {
   const coat = COATS.find((c) => c.id === r.coat)?.id ?? DEFAULT_HORSE.coat;
   return { breed, coat };
 }
-
-/** Multipliers the race sim applies. Every breed uses NO_MODIFIERS (all ride the same); kept for later, e.g. power-ups. */
-export interface HorseModifiers {
-  /** Gait speeds. */
-  speed: number;
-  /** Stamina drain (lower = lasts longer). */
-  drain: number;
-  /** Take-off vertical speed. Never below 1, so every fence stays clearable. */
-  jump: number;
-  /** Turning and acceleration. */
-  agility: number;
-}
-
-export const NO_MODIFIERS: HorseModifiers = { speed: 1, drain: 1, jump: 1, agility: 1 };

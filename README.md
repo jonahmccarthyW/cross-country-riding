@@ -15,15 +15,8 @@ npm install
 npm start
 ```
 
-`npm start` builds the game and serves it on port 8080. It prints the addresses to open:
-
-- On this computer: http://localhost:8080
-- Phones on the same Wi-Fi: the `http://192.168.x.x:8080` address it shows, or scan the QR code in
-  the lobby.
-
-If Windows asks, allow Node.js on private networks. Use the addresses it prints: opening the game
-by another name for this computer (such as its network name, or a VPN address) shows the page, but
-the game connection is refused.
+`npm start` builds the game and serves it at http://localhost:8080, on this computer only. To play with
+friends, use the Render address (see below).
 
 **Develop:** run `npm run server` in one window and `npm run dev` in another. Vite (port 5173)
 forwards the game connection to the server.
@@ -56,8 +49,8 @@ forwards the game connection to the server.
   settings and presses Play, and everyone in the room races at the same time on the same course.
   The host can remove a rider from the lobby list or the race menu (they can rejoin with the code).
   Several races can run on one server at once, each in its own room.
-- **Horse and rider:** pick one of the 20 breeds and a ready-made rider from the menus, and
-  tap a dot for your horse's colour. They only look different:
+- **Horse and rider:** press **Change** to pick one of the 20 breeds, 27 coats and 6 riders from
+  their pictures. They only look different:
   every horse rides the same. Your choice is saved on your phone, and online everyone sees it.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
   its pace until you change it.
@@ -159,50 +152,7 @@ that stone and the ones opposite. Anywhere else the turn ends. When one side is 
 player keeps the stones left on theirs, and most stones wins. If you drop out of an online game you
 have two minutes to come back to it in the same browser tab.
 
-## Play online (Cloudflare Tunnel)
-
-To play with people who aren't on your Wi-Fi, a free Cloudflare Tunnel gives the game a public
-`https://` address. It needs no Cloudflare account and no router changes.
-
-**Install cloudflared (once):**
-
-```
-winget install --id Cloudflare.cloudflared
-```
-
-Then open a new PowerShell window so the `cloudflared` command is found.
-
-**Host a game online.** You need two windows.
-
-1. **Window 1, start the tunnel:**
-
-   ```
-   cloudflared tunnel --url http://localhost:8080
-   ```
-
-   After a few seconds it prints an address like `https://some-random-words.trycloudflare.com`.
-   Copy it.
-
-2. **Window 2, start the game with that address**, from the project folder:
-
-   ```
-   npm start -- --public-url=https://some-random-words.trycloudflare.com
-   ```
-
-3. On this computer, open http://localhost:8080, enter your name and press **Host a race**. The
-   QR code in the lobby now uses the online address, so anyone can join from anywhere. Send them
-   the link, or the room code. People on your Wi-Fi can use it too.
-
-4. When you're done, press Ctrl+C in both windows. The address stops working as soon as the tunnel
-   stops.
-
-Every time you start `cloudflared` this way you get a new random address, so repeat steps 1 and 2.
-
-**What people online can do:** join a room and race. Only this computer or its Wi-Fi can make a
-room and host it (choose the course, start or cancel a race). If the host leaves and only online
-players are left, they see "Waiting for a host".
-
-## Host it on Render (always online)
+## Host it on Render
 
 Render runs the game on its own server, so people can play while your computer is off. The free
 plan sleeps after about 15 minutes with nobody on it; the next visit wakes it in under a minute.
@@ -214,11 +164,11 @@ plan sleeps after about 15 minutes with nobody on it; the next visit wakes it in
 3. Settings: Language **Node**, Branch **main**, Build command `npm ci --include=dev && npm run build`,
    Start command `npm run server`, Instance type **Free**. No environment variables are needed.
    Create it.
-4. When the log says "Cross Country Riding is running online", the address at the top of the page
+4. When the log says "Cross Country Riding is running at", the address at the top of the page
    (like `https://cross-country-riding.onrender.com`) is live.
 
 **Play:** open the address on any phone or computer, enter your name and press **Host a race**,
-then share the room code or QR code (it uses the online address). Anyone can make a room. If the
+then share the room code or QR code. Anyone can make a room. If the
 host leaves, the next player in the room hosts. If the host won't start or keeps cancelling races, the other players can press **Vote for a new
 host** (on the lobby screen or in the race menu). Votes are counted per network, so several phones
 on one Wi-Fi have one vote, and people on the host's own Wi-Fi can't vote (they can just ask).

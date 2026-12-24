@@ -2,7 +2,6 @@
 // Coordinates: z = distance along course, x = lateral, y = absolute height.
 // Heading 0 points along +z; positive heading turns toward +x.
 // With the chase camera looking down +z, +x is on screen-left, so "right" lowers heading.
-import { type HorseModifiers, NO_MODIFIERS } from '../../../shared/horses';
 import { type Animal, type AnimalWorld } from '../content/animals';
 import { type PatchDef } from '../content/patches';
 import { centerX, FINISH_HALF_WIDTH, type Course, groundY, type Obstacle, routeHeading } from '../course';
@@ -97,7 +96,6 @@ export interface RaceState {
   /** Name of the rider you'd ride with ('with'). */
   mountName: string;
   /** The chosen breed's effect on speed, stamina, jump and agility. */
-  mods: HorseModifiers;
   time: number;
   x: number;
   /** Absolute height of the hooves. */
@@ -211,7 +209,7 @@ export function startSpot(course: Course, index: number, count: number): { x: nu
   return { x: ((index % perRow) - (inRow - 1) / 2) * gap, z: -row * ROW_GAP };
 }
 
-export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS, start = startSpot(course, 0, 1)): RaceState {
+export function createRace(course: Course, start = startSpot(course, 0, 1)): RaceState {
   const ground = groundY(course, start.x, start.z);
   return {
     course,
@@ -224,7 +222,6 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS, 
     loaded: false,
     mountAction: '',
     mountName: '',
-    mods,
     time: 0,
     x: start.x,
     y: ground,

@@ -13,6 +13,7 @@ import { ANIMAL_LOOKS, type AnimalLook, type Clip, type Racer } from './content/
 import { stride } from './clips';
 import type { QualitySettings } from './quality';
 import { Ready } from './WarmUp';
+import { ease } from '../sim/math';
 
 /** Beyond this from the camera (m), animals stand level and are animated less often. */
 const CLOSE = 60;
@@ -150,7 +151,7 @@ function place(actor: Actor, look: AnimalLook, course: Course, close: boolean, t
     pitch = -Math.atan(groundY(course, a.x + fx, a.z + fz) - groundY(course, a.x - fx, a.z - fz));
     pitch = Math.max(-0.6, Math.min(0.6, pitch));
   }
-  actor.pitch += (pitch - actor.pitch) * (1 - Math.exp(-8 * dt));
+  actor.pitch += (pitch - actor.pitch) * ease(8, dt);
   model.position.set(a.x, ground + a.alt, a.z);
   model.rotation.set(actor.pitch, a.heading, 0);
   look.pose?.(model, a, time);
