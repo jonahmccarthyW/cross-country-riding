@@ -80,7 +80,7 @@ export function coatMaterial({ map, normalMap, normalScale }: THREE.MeshStandard
           float white = 0.0;
           if (blaze > 0.5 && p.z > 0.95 && front > -0.02) {
             float edge = abs(p.x) + 0.01 * cloudy(p * 34.0);
-            float down = blaze < 1.5 ? 1.0 - smoothstep(0.02, 0.03, length(vec2(edge, (face - 0.1) * 0.65))) : (1.0 - smoothstep(0.0, 0.007, edge - (blaze < 2.5 ? 0.014 : 0.034))) * smoothstep(0.03, 0.06, face) * (1.0 - smoothstep(0.31, 0.35, face));
+            float down = blaze < 1.5 ? 1.0 - smoothstep(0.02, 0.03, length(vec2(edge, (face - 0.18) * 0.65))) : (1.0 - smoothstep(0.0, 0.007, edge - (blaze < 2.5 ? 0.014 : 0.036))) * smoothstep(0.08, 0.12, face) * (1.0 - smoothstep(0.5, 0.55, face));
             white = down;
           }
           float sock = p.z > 0.0 ? (p.x > 0.0 ? socks.x : socks.y) : (p.x > 0.0 ? socks.z : socks.w);
@@ -102,6 +102,16 @@ export function coatMaterial({ map, normalMap, normalScale }: THREE.MeshStandard
             tone *= 1.0 - 0.72 * (1.0 - smoothstep(0.016, 0.03, abs(p.x))) * smoothstep(1.36, 1.42, p.y) * step(p.z, 0.5);
           }
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(tone, vec3(0.86, 0.83, 0.77), white), vCoat);
+        }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        {
+          vec3 p = vRest;
+          ${ALONG}
+          // Wet eyes.
+          roughnessFactor = mix(0.12, roughnessFactor, max(step(p.y, 1.7), smoothstep(0.02, 0.03, length(vec2(face - 0.234, front - 0.038)))));
         }`,
       );
   };

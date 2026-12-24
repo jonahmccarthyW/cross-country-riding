@@ -62,7 +62,7 @@ function World({ course, raceRef, inputRef, session, rig, horse, rider, racers, 
       <Scenery course={course} quality={q} />
       <Obstacles course={course} quality={q} />
       <Animals course={course} raceRef={raceRef} racers={racers} quality={q} />
-      <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.cloth]} fine={q.detail} />
+      <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.cloth]} />
       <Rider holder={riderHolder} rider={rider} shadows={q.shadows} />
       {session && <Ghosts session={session} course={course} fine={q.detail} />}
       <Effects raceRef={raceRef} course={course} quality={q} />

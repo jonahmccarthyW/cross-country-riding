@@ -11,15 +11,18 @@ const FLAP: Piece = { off: 0.026, mask: 'min(p.y - 1.17, 0.17 - abs(p.z - 0.01 -
 const GIRTH: Piece = { off: 0.014, mask: 'min(min(0.035 - abs(p.z - 0.09), 1.2 - p.y), p.y - 0.78)', near: onBack };
 const BRIDLE: Piece = {
   off: 0.007,
-  mask: `min(p.z - 0.95, max(
-    max(0.013 - abs(face - 0.25), min(0.01 - abs(face - 0.045), front + 0.07)),
-    min(0.011 - abs(front + 0.07 - 0.12 * face), min(face + 0.06, 0.3 - face))))`,
+  // Behind the ears, across the brow, down the cheeks to the bit, round the nose, and under the throat.
+  mask: `min(p.z - 0.95, max(max(max(
+    min(0.011 - abs(face - 0.012), min(front + 0.03, 0.1 - front)),
+    min(0.01 - abs(face - 0.118), front + 0.02)),
+    max(min(0.009 - abs(front + 0.01 + 0.09 * face), min(face - 0.005, 0.52 - face)), min(0.012 - abs(face - 0.41), front + 0.2))),
+    max(min(0.007 - abs(face - 0.012 + 0.95 * (front + 0.02)), min(-0.02 - front, front + 0.24)), 0.006 - abs(length(vec2(face - 0.53, front + 0.057)) - 0.02))))`,
   near: (_x, _y, z) => z > 0.9,
 };
 
 /** A rein from the bit to the withers, on the left (1) or right (−1). */
 function rein(mesh: THREE.SkinnedMesh, side: number): THREE.BufferGeometry {
-  const line = new THREE.CatmullRomCurve3([[0.062, 1.69, 1.31], [0.12, 1.6, 1.1], [0.15, 1.62, 0.8], [0.12, 1.68, 0.5], [0.05, 1.7, 0.3]].map(([x, y, z]) => new THREE.Vector3(side * x, y, z)));
+  const line = new THREE.CatmullRomCurve3([[0.06, 1.49, 1.405], [0.11, 1.52, 1.17], [0.15, 1.59, 0.85], [0.12, 1.68, 0.5], [0.05, 1.7, 0.3]].map(([x, y, z]) => new THREE.Vector3(side * x, y, z)));
   const g = new THREE.TubeGeometry(line, 14, 0.006, 5);
   const [head, back] = ['head', 'spine_3'].map((name) => mesh.skeleton.bones.findIndex((b) => b.name === name));
   const pos = g.getAttribute('position');
