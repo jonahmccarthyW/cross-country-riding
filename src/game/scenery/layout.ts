@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PROPS } from '../../sim/content/props';
 import { OBSTACLES } from '../../sim/content/obstacles';
-import { centerX, groundY, routeHeading, terrainY, type Course } from '../../sim/course';
+import { centerX, fencePoint, groundY, routeHeading, terrainY, type Course } from '../../sim/course';
 import { inFinishArea, marqueeSpots, nearFence, standSpot } from '../../sim/props';
 import { createRng, range, type Rng } from '../../sim/rng';
 import { landY } from '../land';
@@ -91,8 +91,7 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
       for (const s of [-1, 1]) {
         for (const k of kinds) {
           for (let n = 0; n < k.count; n++) {
-            const x = o.cx + s * (o.width / 2 + range(dress, 0.95, 1.9));
-            const z = o.z + range(dress, -0.5, 0.9);
+            const { x, z } = fencePoint(o, s * (o.width / 2 + range(dress, 0.95, 1.9)), o.z + range(dress, -0.5, 0.9));
             const size = range(dress, k.scale[0], k.scale[1]);
             const rot = dress() * Math.PI * 2;
             const shade = dress() * 2 - 1;

@@ -56,13 +56,23 @@ export function GroundMaterial({ layer = 0, worn = false, ...props }: { layer?: 
   return <meshLambertMaterial onBeforeCompile={groundShader} defines={worn ? { WORN: '' } : {}} polygonOffset={layer > 0} polygonOffsetFactor={-layer} polygonOffsetUnits={-layer * 4} {...props} />;
 }
 
-/** A thin band on the ground from (x0, z) to (x1, z), `depth` along the course. Adds to `positions` and `indices`. */
-export function bandAcross(course: Course, x0: number, x1: number, z: number, depth: number, positions: number[], indices: number[]): void {
-  const n = Math.max(2, Math.ceil(Math.abs(x1 - x0)));
+type Place = { x: number; z: number };
+
+/** A thin band on the ground from one place to another across the course, `depth` wide. Adds to `positions` and `indices`. */
+export function bandAcross(course: Course, from: Place, to: Place, depth: number, positions: number[], indices: number[]): void {
+  const long = Math.hypot(to.x - from.x, to.z - from.z);
+  const n = Math.max(2, Math.ceil(long));
+  // Half its width, at right angles to it: along the course, whichever way round the ends are.
+  const half = (Math.sign(to.x - from.x) * depth) / 2 / long;
+  const ox = (from.z - to.z) * half;
+  const oz = (to.x - from.x) * half;
   const first = positions.length / 3;
   for (let k = 0; k <= n; k++) {
-    const x = x0 + ((x1 - x0) * k) / n;
-    for (const dz of [-depth / 2, depth / 2]) positions.push(x, terrainY(course, x, z + dz) + 0.06, z + dz);
+    for (const side of [-1, 1]) {
+      const x = from.x + ((to.x - from.x) * k) / n + ox * side;
+      const z = from.z + ((to.z - from.z) * k) / n + oz * side;
+      positions.push(x, terrainY(course, x, z) + 0.06, z);
+    }
     if (k > 0) {
       const a = first + (k - 1) * 2;
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -230,8 +240,8 @@ function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: 
   const lines = useMemo(() => {
     const positions: number[] = [];
     const indices: number[] = [];
-    bandAcross(course, -halfSpan, halfSpan, 0, 0.4, positions, indices);
-    bandAcross(course, fx - halfSpan, fx + halfSpan, fz, 0.6, positions, indices);
+    bandAcross(course, { x: -halfSpan, z: 0 }, { x: halfSpan, z: 0 }, 0.4, positions, indices);
+    bandAcross(course, { x: fx - halfSpan, z: fz }, { x: fx + halfSpan, z: fz }, 0.6, positions, indices);
     return bandGeometry(positions, indices);
   }, [course, halfSpan, fx, fz]);
   const fy = terrainY(course, fx, fz);
@@ -259,9 +269,9 @@ function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: 
 
 /**
  * A disc that follows the ground (`height`), for ice, mud or worn earth. `rz`: its size along the
- * course, if it isn't round. Its vertex colours fade out at the edge, for materials that use them.
+ * course, if it isn't round, which way it's turned. Its vertex colours fade out at the edge, for materials that use them.
  */
-export function patchGeometry(course: Course, cx: number, cz: number, r: number, rz = r, height = terrainY): THREE.BufferGeometry {
+export function patchGeometry(course: Course, cx: number, cz: number, r: number, rz = r, turn = 0, height = terrainY): THREE.BufferGeometry {
   const RINGS = 4;
   const SEGS = 20;
   const positions: number[] = [cx, height(course, cx, cz) + 0.05, cz];
@@ -273,8 +283,10 @@ export function patchGeometry(course: Course, cx: number, cz: number, r: number,
       const a = (k / SEGS) * Math.PI * 2;
       // A wobbly edge, so patches don't look like perfect circles.
       const wob = ring === RINGS ? 1 + 0.12 * Math.sin(a * 3 + cx) + 0.08 * Math.sin(a * 5 + cz) : 1;
-      const x = cx + Math.cos(a) * r * out * wob;
-      const z = cz + Math.sin(a) * rz * out * wob;
+      const across = Math.cos(a) * r * out * wob;
+      const along = Math.sin(a) * rz * out * wob;
+      const x = cx + across * Math.cos(turn) + along * Math.sin(turn);
+      const z = cz - across * Math.sin(turn) + along * Math.cos(turn);
       positions.push(x, height(course, x, z) + 0.05, z);
       colors.push(1, 1, 1, ring === RINGS ? 0 : 1);
     }

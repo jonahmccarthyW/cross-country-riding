@@ -5,7 +5,7 @@
 import { type HorseModifiers, NO_MODIFIERS } from '../../../shared/horses';
 import { type Animal, type AnimalWorld } from '../content/animals';
 import { type PatchDef } from '../content/patches';
-import { centerX, FINISH_HALF_WIDTH, type Course, groundY, routeHeading } from '../course';
+import { centerX, FINISH_HALF_WIDTH, type Course, groundY, type Obstacle, routeHeading } from '../course';
 import { wrapAngle } from '../math';
 import { createRng, type Rng } from '../rng';
 
@@ -59,14 +59,16 @@ export function createInput(): RaceInput {
 }
 
 export interface Circle {
+  /** The fence it refused. */
+  fence: Obstacle;
   /** 1 = turning left, −1 = right. */
   dir: number;
   /** 0: turn away, 1: go back, 2: turn back toward the fence. */
   phase: 0 | 1 | 2;
-  /** Turn back once the horse is this far along the course (z). */
+  /** Turn back once the horse is this far along the course (see alongFence). */
   turnAt: number;
-  /** x of the line the horse comes back to the fence on. */
-  lineX: number;
+  /** The line the horse comes back to the fence on: this far across it. */
+  line: number;
 }
 
 /** How well the last jump at a fence was timed. */
@@ -107,6 +109,8 @@ export interface RaceState {
   /** Uphill (+) / downhill (−) gradient along the heading. */
   slope: number;
   heading: number;
+  /** How fast the rider is turning it (rad/s, + = right). */
+  turning: number;
   speed: number;
   stamina: number;
   blown: boolean;
@@ -229,6 +233,7 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS, 
     ground,
     slope: 0,
     heading: 0,
+    turning: 0,
     speed: 0,
     stamina: STAMINA_MAX,
     blown: false,

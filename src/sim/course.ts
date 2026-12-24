@@ -28,6 +28,8 @@ export interface Obstacle {
   cx: number;
   /** Jumpable width: between the flags (xc) or rail to rail (steeplechase). */
   width: number;
+  /** The way it faces, as a heading: the way the track goes there. */
+  turn: number;
   /** Ground height at take-off. */
   base: number;
   /**
@@ -217,10 +219,12 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
     const mid = z + spec.depth / 2;
     const cx = centerX(course, mid);
     const [wMin, wMax] = spec.xcWidth ?? [5, 8];
-    const width = xc ? range(rng, wMin, wMax) : STEEPLE_HALF_WIDTH * 2;
+    const turn = routeHeading(course, mid);
+    // From rail to rail: they're this far apart along x, so closer than that square to the track.
+    const width = xc ? range(rng, wMin, wMax) : STEEPLE_HALF_WIDTH * 2 * Math.cos(turn);
     // The ground around each fence is levelled to this height (see terrainY).
     const base = rawTerrainY(course, cx, mid);
-    course.obstacles.push({ type, z, depth: spec.depth, height: spec.height, cx, width, base });
+    course.obstacles.push({ type, z, depth: spec.depth, height: spec.height, cx, width, turn, base });
     lastEnd = z + spec.depth;
     // Steeplechase spaces from fence start (keeps the original courses identical).
     z = (xc ? lastEnd : z) + range(rng, gapMin, gapMax);
@@ -261,7 +265,8 @@ function addRivers(course: Course, count: number, rng: Rng): void {
     const z = best + (bestGap - depth) / 2 + range(rng, -5, 5);
     const mid = z + depth / 2;
     const cx = centerX(course, mid);
-    const river: Obstacle = { type: 'river', z, depth, height: 0, cx, width: course.halfWidth * 2 + 30, base: rawTerrainY(course, cx, mid) };
+    const turn = routeHeading(course, mid);
+    const river: Obstacle = { type: 'river', z, depth, height: 0, cx, width: (course.halfWidth * 2 + 30) / Math.cos(turn), turn, base: rawTerrainY(course, cx, mid) };
     course.obstacles = [...fences.filter((f) => f.z < z), river, ...fences.filter((f) => f.z >= z)];
   }
 }
@@ -277,7 +282,7 @@ function placePatches(course: Course, list: PatchPlacement[], rng: Rng): Patch[]
       const side = rng() < 0.5 ? -1 : 1;
       const off = range(rng, p.near, Math.max(p.near, Math.min(p.far, course.halfWidth - r)));
       const x = centerX(course, z) + side * off;
-      if (course.obstacles.some((o) => z + r > o.z - (OBSTACLES[o.type].runUp ?? 0) - 15 && z - r < o.z + o.depth + 10 && Math.abs(x - o.cx) < o.width / 2 + r + 4)) continue;
+      if (course.obstacles.some((o) => byFence(o, x, z, r + 15, r + 10, r + 4))) continue;
       out.push({ type: p.type, x, z, r });
     }
   }
@@ -304,11 +309,7 @@ function placeCheckpoints(course: Course): number[] {
   const out: number[] = [];
   for (let z = CHECKPOINT_GAP; z < course.length - 100; z += CHECKPOINT_GAP) {
     let cz = z;
-    for (let k = 0; k < 10; k++) {
-      const f = course.obstacles.find((o) => cz > o.z - (OBSTACLES[o.type].runUp ?? 0) - 12 && cz < o.z + o.depth + 6);
-      if (!f) break;
-      cz = f.z + f.depth + 6;
-    }
+    while (course.obstacles.some((o) => byFence(o, centerX(course, cz), cz, 12, 6))) cz += 1;
     if (cz < course.length - 60) out.push(cz);
   }
   return out;
@@ -330,7 +331,7 @@ function addRouteChoices(course: Course, rng: Rng): void {
     if (o.z < 120 || o.z > course.length - 110 || rng() >= CHOICE_SHARE) continue;
     const z0 = o.z - (OBSTACLES[o.type].runUp ?? 0);
     const crowded = fences.some((f) => f !== o && f.z + f.depth > z0 - LONG_CLEAR && f.z - (OBSTACLES[f.type].runUp ?? 0) < o.z + o.depth + LONG_CLEAR);
-    const far = Math.min(LONG_OFFSET[1], course.halfWidth - 6);
+    const far = Math.min(LONG_OFFSET[1], (course.halfWidth - 6) * Math.cos(o.turn));
     const near = Math.min(LONG_OFFSET[0], far - 2);
     if (crowded || near < 9) continue; // no room (or the field's too narrow for a way round)
     // Direct: the same fence, narrow (and taller where that makes sense).
@@ -342,9 +343,8 @@ function addRouteChoices(course: Course, rng: Rng): void {
     // Long: a small log well off to one side (never the cliff side).
     const pickSide = rng() < 0.5 ? -1 : 1;
     const side = course.cliffSide === pickSide ? -pickSide : pickSide;
-    const lz = o.z + o.depth / 2 - 0.25;
-    const cx = centerX(course, lz) + side * range(rng, near, far);
-    out.push({ type: 'log', z: lz, depth: 0.5, height: 0.4, cx, width: range(rng, 5, 6), base: rawTerrainY(course, cx, lz + 0.25), group, option: 'long' });
+    const at = fencePoint(o, side * range(rng, near, far), middle(o));
+    out.push({ type: 'log', z: at.z - 0.25, depth: 0.5, height: 0.4, cx: at.x, width: range(rng, 5, 6), turn: o.turn, base: rawTerrainY(course, at.x, at.z), group, option: 'long' });
   }
   course.obstacles = out;
 }
@@ -361,6 +361,34 @@ export function centerX(course: Course, z: number): number {
 /** Direction of the route at z, as a heading (0 = straight down +z). */
 export function routeHeading(course: Course, z: number): number {
   return Math.atan2(centerX(course, z + 1) - centerX(course, z - 1), 2);
+}
+
+// ---------- Fences face the way the track goes ----------
+// Their sizes and shapes are written as if each stood square to the course: `dx` across it from its
+// middle, and `z` along it. These turn places on the course into that, and back.
+
+const middle = (o: Obstacle): number => o.z + o.depth / 2;
+
+/** How far a place is across a fence, from its middle (+ = the rider's left). */
+export function acrossFence(o: Obstacle, x: number, z: number): number {
+  return (x - o.cx) * Math.cos(o.turn) - (z - middle(o)) * Math.sin(o.turn);
+}
+
+/** How far along the course a place is, going straight at this fence: from o.z to o.z + o.depth is in it. */
+export function alongFence(o: Obstacle, x: number, z: number): number {
+  return middle(o) + (x - o.cx) * Math.sin(o.turn) + (z - middle(o)) * Math.cos(o.turn);
+}
+
+/** The place on the course that's this far across a fence and along it. */
+export function fencePoint(o: Obstacle, dx: number, z: number): { x: number; z: number } {
+  const out = z - middle(o);
+  return { x: o.cx + dx * Math.cos(o.turn) + out * Math.sin(o.turn), z: middle(o) - dx * Math.sin(o.turn) + out * Math.cos(o.turn) };
+}
+
+/** Is this place in a fence or its run-up, or within these distances of it? */
+export function byFence(o: Obstacle, x: number, z: number, before: number, after = before, side = before): boolean {
+  const along = alongFence(o, x, z);
+  return along > o.z - (OBSTACLES[o.type].runUp ?? 0) - before && along < o.z + o.depth + after && Math.abs(acrossFence(o, x, z)) < o.width / 2 + side;
 }
 
 /** Hills + bumps before levelling. Flat around the start. */
@@ -388,12 +416,19 @@ const CLIFF_EDGE = 5;
 // blending back into the hills over PAD_FADE (course.padFade, longer on big hills).
 const PAD_FULL = 2;
 const LONGEST_RUN_UP = Math.max(...Object.values(OBSTACLES).map((d) => d.runUp ?? 0));
+const WIDEST_SPREAD = Math.max(...Object.values(OBSTACLES).map((d) => Math.max(d.padSpread ?? 0, d.groundSpread ?? 0)));
 const PAD_FADE = 6;
 
 /** Footprint of an obstacle on the ground (z0..z1 along, halfW across). */
-export function footprint(o: Obstacle): { z0: number; z1: number; halfW: number } {
+function footprint(o: Obstacle): { z0: number; z1: number; halfW: number } {
   const def = OBSTACLES[o.type];
   return { z0: o.z - (def.runUp ?? 0), z1: o.z + o.depth, halfW: o.width / 2 + (def.padSpread ?? 0) };
+}
+
+/** Too far along the course to be within `reach` of the fence or its run-up, whichever way it faces? */
+function farFrom(o: Obstacle, z: number, reach: number): boolean {
+  const side = o.width / 2 + WIDEST_SPREAD;
+  return z < o.z - LONGEST_RUN_UP - reach - side || z > o.z + o.depth + reach + side;
 }
 
 /** Natural ground height (hills + bumps), levelled around fences. No fence features. */
@@ -405,11 +440,12 @@ export function terrainY(course: Course, x: number, z: number): number {
   const obstacles = course.obstacles;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
-    if (z < o.z - LONGEST_RUN_UP - reach || z > o.z + o.depth + reach) continue; // most of them, quickly
+    if (farFrom(o, z, reach)) continue; // most of them, quickly
     const f = footprint(o);
-    const outZ = Math.max(f.z0 - z, z - f.z1, 0);
+    const along = alongFence(o, x, z);
+    const outZ = Math.max(f.z0 - along, along - f.z1, 0);
     if (outZ >= reach) continue;
-    const outX = Math.max(Math.abs(x - o.cx) - f.halfW, 0);
+    const outX = Math.max(Math.abs(acrossFence(o, x, z)) - f.halfW, 0);
     if (outX >= reach) continue;
     const wz = 1 - smoothstep((outZ - PAD_FULL) / fade);
     const wx = 1 - smoothstep((outX - PAD_FULL) / fade);
@@ -430,10 +466,12 @@ export function groundY(course: Course, x: number, z: number): number {
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
     const def = OBSTACLES[o.type];
-    if (!def.ground || z < o.z - (def.runUp ?? 0) || z > o.z + o.depth) continue;
-    const dx = x - o.cx;
+    if (!def.ground || farFrom(o, z, 0)) continue;
+    const along = alongFence(o, x, z);
+    if (along < o.z - (def.runUp ?? 0) || along > o.z + o.depth) continue;
+    const dx = acrossFence(o, x, z);
     if (Math.abs(dx) > o.width / 2 + (def.groundSpread ?? 0)) continue;
-    const h = def.ground(o, dx, z);
+    const h = def.ground(o, dx, along);
     if (h !== null) {
       g = h;
       groundHit.index = i;

@@ -79,7 +79,6 @@ export interface HorseModel {
   buck: THREE.AnimationAction;
   rear: THREE.AnimationAction;
   /** Stepping round on the spot, left and right. */
-  turns: THREE.AnimationAction[];
   /** What it does when it's stood about a while. */
   fidgets: THREE.AnimationAction[];
   hips: THREE.Bone;
@@ -289,7 +288,6 @@ function makeModel(gltf: GLTF, fine: boolean): HorseModel {
     hurt: action('Hit'),
     buck: action('Buck'),
     rear: action('Rear'),
-    turns: [action('Turn_Left'), action('Turn_Right')],
     fidgets: ['Mane_Toss', 'Paw_Ground', 'Eating'].map(action),
     hips,
     hipsStand: hips.position.clone(),
@@ -467,7 +465,8 @@ function overlayWeight(since: number, duration: number): number {
 
 const _q = new THREE.Quaternion();
 const _weights = [0, 0, 0, 0, 0];
-
+/** How much of its walk is in it as it steps round on the spot. */
+const STEP_ROUND = 0.45;
 
 /** Weights for idle, walk, trot, canter, gallop at this speed (they sum to 1). */
 function gaitWeights(speed: number, out: number[]): void {
@@ -501,8 +500,6 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
     const w = paces[k + 1];
     if (w > 0) rate += (w * Math.min(1.6, Math.max(0.6, p.speed / GAITS[k].ref))) / m.gaits[k].getClip().duration;
   }
-  // Bigger horses take longer, slower strides.
-  rig.cycle = (rig.cycle + (rate * dt) / b.scale) % 1;
   rig.idleTime += dt;
 
   // Jump: flight progress from the vertical speed (0 = take-off, 0.5 = top, 1 = landing). Small bumps don't count.
@@ -539,13 +536,12 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   m.kick.setEffectiveWeight(kw * over);
   m.hurt.time = hw > 0 ? p.sinceKicked : 0;
   m.hurt.setEffectiveWeight(hw * over);
-  // Standing: steps round when it turns on the spot; now and then tosses its head, paws or grazes.
+  // Standing: small steps, its walk held back, when it turns on the spot; now and then tosses its head, paws or grazes.
   const stand = paces[0] * rest;
-  const step = stand * THREE.MathUtils.smoothstep(Math.abs(rig.turn), 0.15, 0.6);
-  m.turns.forEach((a, i) => {
-    a.time = (rig.idleTime * 1.2) % a.getClip().duration;
-    a.setEffectiveWeight((i === 0) === rig.turn > 0 ? step : 0);
-  });
+  const step = stand * STEP_ROUND * THREE.MathUtils.smoothstep(Math.abs(rig.turn), 0.1, 0.9);
+  rate += (step * 0.9) / m.gaits[0].getClip().duration / STEP_ROUND;
+  // Bigger horses take longer, slower strides.
+  rig.cycle = (rig.cycle + (rate * dt) / b.scale) % 1;
   const f = rig.fidget;
   rig.still = p.speed < 0.2 && Math.abs(rig.turn) < 0.15 && rest > 0.99 ? rig.still + dt : 0;
   const turnOf = Math.floor(rig.still / FIDGET_EVERY);
@@ -564,7 +560,7 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   m.idle.setEffectiveWeight(Math.max(0, stand - step - fidget));
   m.gaits.forEach((a, k) => {
     a.time = ((rig.cycle + GAITS[k].start) % 1) * a.getClip().duration;
-    a.setEffectiveWeight(paces[k + 1] * rest);
+    a.setEffectiveWeight(paces[k + 1] * rest + (k === 0 ? step : 0));
   });
   m.jump.time = rig.jumpT;
   m.jump.setEffectiveWeight(jw * over);

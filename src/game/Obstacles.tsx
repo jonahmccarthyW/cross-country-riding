@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { OBSTACLES } from '../sim/content/obstacles';
-import { groundY, type Course } from '../sim/course';
+import { acrossFence, fencePoint, groundY, type Course } from '../sim/course';
 import { fenceCards, OBSTACLE_LOOKS } from './content/obstacles';
 import { Flags, type Look } from './content/obstacles/parts';
 import type { QualitySettings } from './quality';
@@ -21,10 +21,10 @@ function routeRopes(course: Course): THREE.BufferGeometry | null {
     if (long.option !== 'long') continue;
     const direct = course.obstacles.find((o) => o.group === long.group && o.option === 'direct');
     if (!direct) continue;
-    const dir = Math.sign(long.cx - direct.cx);
-    const x0 = direct.cx + dir * (direct.width / 2 + 0.35);
-    const x1 = long.cx - dir * (long.width / 2 + 0.35);
-    bandAcross(course, x0, x1, long.z, 0.1, positions, indices);
+    const dir = Math.sign(acrossFence(direct, long.cx, long.z));
+    const from = fencePoint(direct, dir * (direct.width / 2 + 0.35), direct.z + direct.depth / 2);
+    const to = fencePoint(long, -dir * (long.width / 2 + 0.35), long.z + long.depth / 2);
+    bandAcross(course, from, to, 0.1, positions, indices);
   }
   return positions.length > 0 ? bandGeometry(positions, indices) : null;
 }
@@ -34,7 +34,12 @@ function wornEarth(course: Course): THREE.BufferGeometry | null {
   if (course.kind !== 'xc') return null;
   const patches = course.obstacles
     .filter((o) => OBSTACLES[o.type].flagged !== false)
-    .flatMap((o) => [o.z - 2.8, o.z + o.depth + 2.8].map((z) => patchGeometry(course, o.cx, z, o.width * 0.4, 2.1, groundY)));
+    .flatMap((o) =>
+      [o.z - 2.8, o.z + o.depth + 2.8].map((z) => {
+        const at = fencePoint(o, 0, z);
+        return patchGeometry(course, at.x, at.z, o.width * 0.4, 2.1, o.turn, groundY);
+      }),
+    );
   return patches.length > 0 ? mergeGeometries(patches) : null;
 }
 
@@ -63,7 +68,7 @@ export function Obstacles({ course, quality }: { course: Course; quality: Qualit
         const w = xc ? o.width : o.width + 0.3;
         const top = def.top ? def.top(o) : Math.max(o.height, 0.5);
         return (
-          <group key={i} position={[o.cx, o.base, mid]}>
+          <group key={i} position={[o.cx, o.base, mid]} rotation-y={o.turn}>
             <Mesh o={o} w={w} look={look} />
             {xc && OBSTACLES[o.type]?.flagged !== false && (
               <group position={[0, 0, -o.depth / 2]}>

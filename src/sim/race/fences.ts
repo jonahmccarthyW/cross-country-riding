@@ -1,6 +1,6 @@
 // Fences: touching, hitting and missing them, and refusing one and circling back.
 import { OBSTACLES, type SolidPart } from '../content/obstacles';
-import { centerX, type Course, type Obstacle } from '../course';
+import { acrossFence, alongFence, centerX, type Course, type Obstacle } from '../course';
 import { BODY_POINTS, wrapAngle } from '../math';
 import { type Circle, GAITS, GRAVITY, HIT_SPEED_FACTOR, HORSE_HALF_WIDTH, type RaceState, STUMBLE_TIME } from './state';
 
@@ -30,10 +30,13 @@ export function hit(s: RaceState, i: number, part: number): void {
   s.boost = 0;
 }
 
+/** Is this place between a fence's flags (or level with them)? */
+export const between = (o: Obstacle, x: number, z: number): boolean => Math.abs(acrossFence(o, x, z)) <= o.width / 2;
+
 /** At a route choice: is the horse between the flags of another way through? */
 function throughOther(s: RaceState, o: Obstacle): boolean {
   if (o.group === undefined) return false;
-  return s.course.obstacles.some((f) => f !== o && f.group === o.group && Math.abs(s.x - f.cx) <= f.width / 2);
+  return s.course.obstacles.some((f) => f !== o && f.group === o.group && between(f, s.x, s.z));
 }
 
 /** Height a horse must clear over the solid part of a fence, and that part's z range. */
@@ -50,9 +53,10 @@ export function solidAt(course: Course, x: number, z: number, y: number, rx = 0,
   const obstacles = course.obstacles;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
-    if (Math.abs(x - o.cx) > o.width / 2 + rx) continue;
     const solid = solidPart(o);
-    if (solid && z >= solid.z0 - rz && z <= solid.z1 + rz && y < solid.top) return i;
+    if (!solid || y >= solid.top || Math.abs(acrossFence(o, x, z)) > o.width / 2 + rx) continue;
+    const along = alongFence(o, x, z);
+    if (along >= solid.z0 - rz && along <= solid.z1 + rz) return i;
   }
   return -1;
 }
@@ -103,13 +107,12 @@ function jumpPeak(o: Obstacle): number | null {
 /** The horse has just taken off (s.vy): how well was that timed for the fence it will come to in the air? */
 export function judgeJump(s: RaceState): void {
   s.landing = null;
-  const forward = s.speed * Math.cos(s.heading);
-  if (forward <= 0) return;
   const rise = s.vy / GRAVITY; // s to the top of the jump
   for (const o of s.course.obstacles) {
     const peak = jumpPeak(o);
-    if (peak === null || Math.abs(s.x - o.cx) > o.width / 2) continue;
-    const off = (peak - s.z) / forward - rise; // + took off too early, − too late
+    const forward = s.speed * Math.cos(s.heading - o.turn);
+    if (peak === null || forward <= 0 || !between(o, s.x, s.z)) continue;
+    const off = (peak - alongFence(o, s.x, s.z)) / forward - rise; // + took off too early, − too late
     if (off < -rise || off > rise) continue; // behind, or out of reach of this jump
     const by = Math.abs(off);
     s.jumpTiming = by <= PERFECT_WITHIN ? 'perfect' : by <= GOOD_WITHIN ? 'good' : off > 0 ? 'early' : 'late';
@@ -128,13 +131,12 @@ export function judgeJump(s: RaceState): void {
 
 /** Index of a fence whose solid part starts within `reach` metres in front of the horse, or -1. */
 export function fenceAhead(s: RaceState, reach: number): number {
-  if (Math.cos(s.heading) <= 0) return -1;
   const obstacles = s.course.obstacles;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
     const solid = solidPart(o);
-    if (!solid || Math.abs(s.x - o.cx) > o.width / 2) continue;
-    const d = solid.z0 - s.z - CHEST;
+    if (!solid || Math.cos(s.heading - o.turn) <= 0 || !between(o, s.x, s.z)) continue;
+    const d = solid.z0 - alongFence(o, s.x, s.z) - CHEST;
     if (d >= 0 && d <= reach) return i;
   }
   return -1;
@@ -151,16 +153,17 @@ export function refuse(s: RaceState, i: number, atSpeed: boolean): void {
   if (atSpeed) s.lastRefusalTime = s.time;
   const course = s.course;
   const o = course.obstacles[i];
-  // Facing +z, turning left (heading up) swings the horse toward +x. Loop toward the middle.
-  const mid = centerX(course, o.z);
-  const dir = s.x > mid ? -1 : 1;
+  // All measured across the fence. Turning left (heading up) swings the horse toward +. Loop toward the middle.
+  const mid = acrossFence(o, centerX(course, o.z), o.z);
+  const x = acrossFence(o, s.x, s.z);
+  const dir = x > mid ? -1 : 1;
   // Come back on the same line, moved in if needed so the whole loop fits inside the rails / field.
-  const half = course.halfWidth - HORSE_HALF_WIDTH - 0.2;
+  const half = course.halfWidth * Math.cos(o.turn) - HORSE_HALF_WIDTH - 0.2;
   const loop = (2 * CIRCLE_SPEED) / CIRCLE_TURN;
   const lo = mid - half + (dir < 0 ? loop : 0);
   const hi = mid + half - (dir > 0 ? loop : 0);
-  const lineX = Math.min(Math.max(s.x, Math.min(lo, hi)), Math.max(lo, hi));
-  s.circle = { dir, phase: 0, turnAt: o.z - CIRCLE_BACK, lineX };
+  const line = Math.min(Math.max(x, Math.min(lo, hi)), Math.max(lo, hi));
+  s.circle = { fence: o, dir, phase: 0, turnAt: o.z - CIRCLE_BACK, line };
 }
 
 /** Turn the horse toward `target` in direction `dir` (never the short way back). True once it's there. */
@@ -179,24 +182,26 @@ function turnTo(s: RaceState, target: number, dir: number, dt: number): boolean 
 /** Circling back after a refusal: steer the horse round; hand it back at a canter, straight at the fence. */
 export function steerCircle(s: RaceState, c: Circle, dt: number): void {
   if (s.refusal > 0) return; // still standing
+  const o = c.fence;
+  const away = wrapAngle(o.turn + Math.PI);
   if (c.phase === 0) {
-    if (turnTo(s, Math.PI, c.dir, dt)) c.phase = 1;
+    if (turnTo(s, away, c.dir, dt)) c.phase = 1;
   } else if (c.phase === 1) {
-    // Going back: line up so the turn back (radius speed / turn rate) ends on lineX.
-    const target = c.lineX + (c.dir * 2 * s.speed) / CIRCLE_TURN;
-    s.heading = Math.PI - Math.max(-0.5, Math.min(0.5, 0.5 * (target - s.x)));
-    if (s.z <= c.turnAt) c.phase = 2;
-  } else if (turnTo(s, 0, c.dir, dt)) {
+    // Going back: line up so the turn back (radius speed / turn rate) ends on the line.
+    const target = c.line + (c.dir * 2 * s.speed) / CIRCLE_TURN;
+    s.heading = wrapAngle(away - Math.max(-0.5, Math.min(0.5, 0.5 * (target - acrossFence(o, s.x, s.z)))));
+    if (alongFence(o, s.x, s.z) <= c.turnAt) c.phase = 2;
+  } else if (turnTo(s, o.turn, c.dir, dt)) {
     s.circle = null;
     s.pace = Math.max(s.pace, CANTER);
   }
 }
 
 /** Ran past fence i outside its flags (and outside every other way through, at a route choice)? */
-export function missedFence(s: RaceState, i: number, prevZ: number, inSpan: boolean): void {
+export function missedFence(s: RaceState, i: number, prevX: number, prevZ: number): void {
   const obstacles = s.course.obstacles;
   const o = obstacles[i];
-  if (OBSTACLES[o.type].flagged === false || s.missed[i] || !(prevZ < o.z && s.z >= o.z) || inSpan || throughOther(s, o)) return;
+  if (OBSTACLES[o.type].flagged === false || s.missed[i] || alongFence(o, prevX, prevZ) >= o.z || alongFence(o, s.x, s.z) < o.z || between(o, s.x, s.z) || throughOther(s, o)) return;
   s.missed[i] = true;
   s.lastMissTime = s.time;
   s.penalty += PENALTY_MISSED;

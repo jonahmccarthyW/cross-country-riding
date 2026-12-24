@@ -1,10 +1,10 @@
 // Off the horse: walking, riding double behind another player, getting off and on.
 import { OBSTACLES } from '../content/obstacles';
 import { PROPS } from '../content/props';
-import { centerX, groundHit, groundY } from '../course';
+import { alongFence, centerX, groundHit, groundY } from '../course';
 import { propsAt } from '../props';
 import { stepAnimals, throwOff } from './animals';
-import { missedFence, solidAt } from './fences';
+import { between, missedFence, solidAt } from './fences';
 import { wrapAngle } from '../math';
 import { CLIFF_WARN, DROP_OFF, FOOT_RADIUS, FOOT_SPEED, type Gait, GRAVITY, passMarkers, type RaceInput, type RaceState, restHorse, SHOVE_DECAY } from './state';
 
@@ -121,10 +121,11 @@ export function stepFoot(s: RaceState, input: RaceInput, dt: number): void {
   const xc = course.kind === 'xc';
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
-    const inSpan = Math.abs(s.x - o.cx) <= o.width / 2;
-    if (xc) missedFence(s, i, prevZ, inSpan);
+    if (xc) missedFence(s, i, prevX, prevZ);
     const inside = OBSTACLES[o.type].inside;
-    if (inSpan && inside?.water && s.grounded && s.z >= o.z + inside.from && s.z <= o.z + o.depth) s.inWater = true;
+    if (!inside?.water || !s.grounded || !between(o, s.x, s.z)) continue;
+    const z = alongFence(o, s.x, s.z);
+    if (z >= o.z + inside.from && z <= o.z + o.depth) s.inWater = true;
   }
 
   stepAnimals(s, dt);

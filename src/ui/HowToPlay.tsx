@@ -16,6 +16,7 @@ const RIDING = [
   { what: 'Jump', button: 'JUMP', keys: 'Space', how: 'Canter or gallop straight at the fence, between its flags, and jump just before it. Too slow and the horse stops and circles back.' },
   { what: 'Kick', button: 'KICK', keys: 'K', how: 'Shoves a rider beside you, or drives an animal off. Not bears or bulls.' },
   { what: 'Get off and on', button: 'GET OFF', keys: 'F', how: 'Stop first. Online you can climb up behind a friend.' },
+  { what: 'Leave the race', button: '✕', keys: 'Esc', how: 'Online you go back to the room.' },
 ];
 
 const JOUSTING = [

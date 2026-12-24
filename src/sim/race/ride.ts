@@ -1,12 +1,12 @@
 // One fixed step of the race, riding your own horse (on foot and riding double are in foot.ts).
 import { OBSTACLES } from '../content/obstacles';
 import { type PatchDef, PATCHES } from '../content/patches';
-import { centerX, type Course, groundHit, groundY, terrainY } from '../course';
+import { alongFence, centerX, type Course, groundHit, groundY, terrainY } from '../course';
 import { remount, SPOOK_TIME, SPOOK_VEER, stepAnimals, throwOff } from './animals';
 import { collideAnimals, collideProps } from './collisions';
-import { CANTER, CHEST, CIRCLE_SPEED, fenceAhead, fenceContact, hit, judgeJump, missedFence, refuse, REFUSE_SPEED, solidPart, steerCircle } from './fences';
+import { between, CANTER, CHEST, CIRCLE_SPEED, fenceAhead, fenceContact, hit, judgeJump, missedFence, refuse, REFUSE_SPEED, solidPart, steerCircle } from './fences';
 import { stepDouble, stepFoot } from './foot';
-import { wrapAngle } from '../math';
+import { ease, wrapAngle } from '../math';
 import { BLOWN_RECOVER, CLIFF_WARN, DROP_OFF, GAITS, GRAVITY, HORSE_HALF_WIDTH, passMarkers, type RaceInput, type RaceState, SHOVE_DECAY, SPEED, STAMINA_MAX, STAMINA_RATE, STEP } from './state';
 
 /** Fastest pace a blown or stumbling horse can go. */
@@ -14,7 +14,8 @@ const TIRED_PACE = GAITS.indexOf('trot');
 const ACCEL = 6;
 const DECEL = 10;
 const TURN_RATE = 1.4; // rad/s at canter and gallop; no limit, the horse can turn right round
-const SLOW_TURN_BONUS = 1; // up to +100% turn rate when standing still, so slow paces turn tighter
+const SLOW_TURN_BONUS = 1; // up to +100% turn rate, so slow paces turn tighter...
+const STANDING_TURN = 0.55; // ...but this much less standing still
 const JUMP_VY = 5.5;
 const JUMP_BUFFER = 0.12; // s a jump tap is remembered while airborne
 /** A jump asked for this close in front of a fence (m) counts as jumping that fence. */
@@ -120,8 +121,15 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   const prevHeading = s.heading;
   const turn = TURN_RATE * mods.agility * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter)) * (ice ? ICE_TURN : 1);
   const steer = Math.max(-1, Math.min(1, input.steer + (input.right ? 1 : 0) - (input.left ? 1 : 0)));
-  if (s.circle) steerCircle(s, s.circle, dt);
-  else s.heading -= turn * steer * dt;
+  if (s.circle) {
+    steerCircle(s, s.circle, dt);
+    s.turning = 0;
+  } else {
+    // Standing, it steps round: slower, and the turn builds up. The faster it goes, the quicker it answers.
+    const standing = Math.max(0, 1 - s.speed / SPEED.trot);
+    s.turning += (turn * (1 - STANDING_TURN * standing) * steer - s.turning) * ease(4 + 5 * s.speed, dt);
+    s.heading -= s.turning * dt;
+  }
   if (s.spook > 0) {
     if (s.spook > SPOOK_TIME - SPOOK_VEER) s.heading += s.spookDir * s.spookRate * dt; // shies away
     s.spook = Math.max(0, s.spook - dt);
@@ -169,7 +177,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
       s.x = prevX;
       s.z = prevZ;
       const o = course.obstacles[contact.i];
-      if (contact.chest && prevZ + Math.cos(prevHeading) * CHEST < o.z && Math.cos(s.heading) > 0 && !s.circle) {
+      if (contact.chest && alongFence(o, prevX, prevZ) + Math.cos(prevHeading - o.turn) * CHEST < o.z && Math.cos(s.heading - o.turn) > 0 && !s.circle) {
         refuse(s, contact.i, s.speed > NUDGE_SPEED);
       } else if (s.circle) {
         // Circling away from a fence it's standing against: let it turn on the spot, or it'd be stuck.
@@ -250,18 +258,17 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   const xc = course.kind === 'xc';
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
-    const inSpan = Math.abs(s.x - o.cx) <= o.width / 2;
-
     const def = OBSTACLES[o.type];
-    if (xc) missedFence(s, i, prevZ, inSpan);
+    if (xc) missedFence(s, i, prevX, prevZ);
 
-    if (!inSpan || s.z < o.z - 1 || s.z > o.z + o.depth) continue;
+    const z = alongFence(o, s.x, s.z);
+    if (z < o.z - 1 || z > o.z + o.depth || !between(o, s.x, s.z)) continue;
 
     const solid = solidPart(o);
-    if (solid && s.z >= solid.z0 && s.z <= solid.z1 && s.y < solid.top) hit(s, i, PART_FENCE);
+    if (solid && z >= solid.z0 && z <= solid.z1 && s.y < solid.top) hit(s, i, PART_FENCE);
 
     const inside = def.inside;
-    if (inside && s.grounded && s.z >= o.z + inside.from) {
+    if (inside && s.grounded && z >= o.z + inside.from) {
       if (inside.water) s.inWater = true;
       if (inside.ditch) {
         s.inDitch = true;

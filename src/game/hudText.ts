@@ -1,5 +1,6 @@
 // Writes the race into the HUD every frame (straight to the page, no React state).
 import { liveGap, type OnlineSession } from '../net/session';
+import { acrossFence, alongFence, type Obstacle } from '../sim/course';
 import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, type JumpTiming, type RaceState } from '../sim/race';
 import { fenceCards } from './content/obstacles';
 import { formatTime, type HudRefs } from '../ui/Hud';
@@ -61,12 +62,13 @@ function fenceCaption(race: RaceState): string {
   if (race.finished || race.circle || race.thrown > 0 || race.time - race.lastJumpTime < 1) return '';
   const cards = fenceCards(race.course);
   let best = -1;
+  const across = (o: Obstacle) => Math.abs(acrossFence(o, race.x, race.z));
   race.course.obstacles.forEach((o, i) => {
-    const ahead = o.z - race.z;
+    const ahead = o.z - alongFence(o, race.x, race.z);
     if (cards[i].number === 0 || ahead < 0 || ahead > CAPTION_FROM) return;
     const b = race.course.obstacles[best];
     const sameFence = b && cards[i].number === cards[best].number;
-    if (!b || (sameFence ? Math.abs(race.x - o.cx) < Math.abs(race.x - b.cx) : o.z < b.z)) best = i;
+    if (!b || (sameFence ? across(o) < across(b) : o.z < b.z)) best = i;
   });
   return best < 0 ? '' : `FENCE ${cards[best].number} · ${cards[best].style.name}`;
 }

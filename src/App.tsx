@@ -420,6 +420,13 @@ export function App() {
   const isHost = myIdRef.current !== null && myIdRef.current === lobby.hostId;
   const best = phase === 'daily' ? dailyBest(day, dailyRace) : null;
   const inRace = phase === 'countdown' || phase === 'racing';
+  const exitRace = session ? withdraw : () => setPhase('menu');
+  useEffect(() => {
+    if (!inRace) return;
+    const key = (e: KeyboardEvent) => e.code === 'Escape' && exitRace();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [inRace, session]);
   // Worked out as a race starts, not while a name is being typed.
   const riding = inRace || phase === 'finished';
   // Making the course takes a phone a while, so the menu comes up first.
@@ -467,7 +474,7 @@ export function App() {
           isHost={isHost && phase === 'racing'}
           onResume={() => setMenuOpen(false)}
           onRestart={replaySolo}
-          onQuit={session ? withdraw : () => setPhase('menu')}
+          onQuit={exitRace}
           onCancelAll={() => connRef.current?.send({ t: 'cancel' })}
           players={lobby.players}
           hostId={lobby.hostId}

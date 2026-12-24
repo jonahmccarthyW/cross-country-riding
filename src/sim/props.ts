@@ -3,7 +3,7 @@
 // them. Things outside the field (which the horse can't reach) are only scenery, see Scenery.tsx.
 import { PROPS, type Prop } from './content/props';
 import { OBSTACLES } from './content/obstacles';
-import { centerX, routeHeading, terrainY, type Course } from './course';
+import { byFence, centerX, fencePoint, routeHeading, terrainY, type Course } from './course';
 import { createRng, range, type Rng } from './rng';
 
 /** How one kind of prop is scattered over the field. */
@@ -27,11 +27,7 @@ export const RUN_IN = 75;
 
 /** Near a fence (or a drop fence's run-up). */
 export function nearFence(course: Course, x: number, z: number, margin: number): boolean {
-  return course.obstacles.some((o) => {
-    const z0 = o.z - (OBSTACLES[o.type].runUp ?? 0) - margin;
-    const z1 = o.z + o.depth + margin;
-    return z > z0 && z < z1 && Math.abs(x - o.cx) < o.width / 2 + margin;
-  });
+  return course.obstacles.some((o) => byFence(o, x, z, margin));
 }
 
 /** Grandstand placement: right-hand side (−x) of the run-in, just before the finish line. Faces +x locally. */
@@ -102,7 +98,10 @@ export function generateProps(course: Course, placements: PropPlacement[]): Prop
   // Flag posts at both ends of every fence.
   for (const o of course.obstacles) {
     if (OBSTACLES[o.type].flagged === false) continue;
-    for (const side of [-1, 1]) add('flagpost', o.cx + side * (o.width / 2 + 0.35), o.z, 1, 0);
+    for (const side of [-1, 1]) {
+      const at = fencePoint(o, side * (o.width / 2 + 0.35), o.z);
+      add('flagpost', at.x, at.z, 1, o.turn);
+    }
   }
 
   // Checkpoint posts, each side of the lane.

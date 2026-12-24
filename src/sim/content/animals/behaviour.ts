@@ -1,6 +1,6 @@
 // What animals share: moving (round trees and fences), living quietly in a herd, noticing horses,
 // running away, and where they start.
-import { centerX, footprint, type Course } from '../../course';
+import { acrossFence, alongFence, byFence, centerX, fencePoint, type Course } from '../../course';
 import { BODY_POINTS, wrapAngle } from '../../math';
 import { nearFence, propsAt } from '../../props';
 import { range, type Rng } from '../../rng';
@@ -37,8 +37,7 @@ function blocked(course: Course, x: number, z: number): boolean {
   }
   for (const o of course.obstacles) {
     if (o.width > course.halfWidth) continue; // a river: wade it
-    const f = footprint(o);
-    if (z > f.z0 - ELBOW && z < f.z1 + ELBOW && Math.abs(x - o.cx) < f.halfW + ELBOW) return true;
+    if (byFence(o, x, z, ELBOW, ELBOW, (OBSTACLES[o.type].padSpread ?? 0) + ELBOW)) return true;
   }
   return false;
 }
@@ -328,6 +327,9 @@ export function spotsBesideLane(course: Course, rng: Rng, perKm: number, size: [
   return out;
 }
 
+/** Somewhere in this water. */
+const spotIn = (w: Water, rng: Rng) => fencePoint(w.fence, range(rng, -w.half, w.half), range(rng, w.z0, w.z1));
+
 /** Spots in the course's water: `perWater` animals in each pond or water jump, three times that in a river. */
 export function spotsInWater(course: Course, rng: Rng, perWater: number): SpawnSpot[] {
   const out: SpawnSpot[] = [];
@@ -338,8 +340,8 @@ export function spotsInWater(course: Course, rng: Rng, perWater: number): SpawnS
     const want = perWater * (wide ? 3 : 1);
     const n = Math.floor(want) + (rng() < want - Math.floor(want) ? 1 : 0);
     const half = Math.min(o.width / 2, course.halfWidth) - 1;
-    const water: Water = { x0: o.cx - half, x1: o.cx + half, z0: o.z + inside.from + 0.7, z1: o.z + o.depth - 0.7, y: o.base + (inside.surface ?? 0) };
-    for (let k = 0; k < n; k++) out.push({ x: range(rng, water.x0, water.x1), z: range(rng, water.z0, water.z1), heading: range(rng, -Math.PI, Math.PI), group, water });
+    const water: Water = { fence: o, half, z0: o.z + inside.from + 0.7, z1: o.z + o.depth - 0.7, y: o.base + (inside.surface ?? 0) };
+    for (let k = 0; k < n; k++) out.push({ ...spotIn(water, rng), heading: range(rng, -Math.PI, Math.PI), group, water });
   });
   return out;
 }
@@ -348,12 +350,13 @@ export function spotsInWater(course: Course, rng: Rng, perWater: number): SpawnS
 export function keepInWater(a: Animal): boolean {
   const q = a.water;
   if (!q) return false;
-  const x = Math.min(q.x1, Math.max(q.x0, a.x));
-  const z = Math.min(q.z1, Math.max(q.z0, a.z));
-  const out = x !== a.x || z !== a.z;
-  a.x = x;
-  a.z = z;
-  return out;
+  const across = acrossFence(q.fence, a.x, a.z);
+  const along = alongFence(q.fence, a.x, a.z);
+  const dx = Math.min(q.half, Math.max(-q.half, across));
+  const z = Math.min(q.z1, Math.max(q.z0, along));
+  if (dx === across && z === along) return false;
+  Object.assign(a, fencePoint(q.fence, dx, z));
+  return true;
 }
 
 /** Swim about slowly, from place to place in its water. */
@@ -362,8 +365,9 @@ export function paddle(a: Animal, w: AnimalWorld, speed: number, dt: number): vo
   if (!q) return;
   a.timer -= dt;
   if (a.timer <= 0 || Math.hypot(a.x - a.goalX, a.z - a.goalZ) < 0.8) {
-    a.goalX = range(w.rng, q.x0, q.x1);
-    a.goalZ = range(w.rng, q.z0, q.z1);
+    const goal = spotIn(q, w.rng);
+    a.goalX = goal.x;
+    a.goalZ = goal.z;
     a.timer = range(w.rng, 4, 12);
   }
   turnToward(a, headingTo(a, a.goalX, a.goalZ), 1.2, dt);

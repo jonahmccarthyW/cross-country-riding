@@ -1,7 +1,7 @@
 // What an animal is: where it starts and how it behaves. One file per animal in this folder;
 // index.ts lists them all. Behaviour runs in the race sim (fixed steps), so it's the same on every
 // phone for the same course and inputs.
-import type { Course } from '../../course';
+import type { Course, Obstacle } from '../../course';
 import type { Rng } from '../../rng';
 
 /** One animal in a race. */
@@ -40,10 +40,11 @@ export interface Animal {
   sign?: number;
 }
 
-/** A stretch of water an animal stays in. */
+/** A stretch of water an animal stays in, measured across and along its fence (see acrossFence). */
 export interface Water {
-  x0: number;
-  x1: number;
+  fence: Obstacle;
+  /** Half its width. */
+  half: number;
   z0: number;
   z1: number;
   /** Height of its surface. */
