@@ -25,9 +25,9 @@ export function HorseMenu({ horse, onHorse, rider, onRider, onClose }: Character
   const open = useCallback((d: HTMLDialogElement | null) => {
     if (d && !d.open) d.showModal();
   }, []);
-  // Every breed in this coat, or this breed in every coat.
+  // Every breed in the coat it's known for, or this breed in every coat.
   const horses: { name: string; horse: HorseChoice }[] =
-    tab === 'horse' ? BREEDS.map((b) => ({ name: b.name, horse: { ...horse, breed: b.id } })) : tab === 'coat' ? COATS.map((c) => ({ name: c.name, horse: { ...horse, coat: c.id } })) : [];
+    tab === 'horse' ? BREEDS.map((b) => ({ name: b.name, horse: { breed: b.id, coat: b.coat } })) : tab === 'coat' ? COATS.map((c) => ({ name: c.name, horse: { ...horse, coat: c.id } })) : [];
   return (
     <dialog className="stable" ref={open} onClose={onClose} aria-label="Choose your horse and rider">
       <div className="stable-view">
@@ -45,7 +45,7 @@ export function HorseMenu({ horse, onHorse, rider, onRider, onClose }: Character
           {horses.map((h) => {
             const picture = pictureOf(h.horse);
             return (
-              <Tile key={h.name} name={h.name} active={h.horse.breed === horse.breed && h.horse.coat === horse.coat} onPick={() => onHorse(h.horse)}>
+              <Tile key={h.name} name={h.name} active={h.horse.breed === horse.breed && (tab === 'horse' || h.horse.coat === horse.coat)} onPick={() => onHorse(h.horse)}>
                 {picture && <img src={picture} alt="" draggable={false} />}
               </Tile>
             );

@@ -153,7 +153,7 @@ function paintCoat(m: HorseModel, coat: Coat): void {
   setMarks(m.mesh.material as THREE.Material, coat);
 }
 
-function makeModel(gltf: GLTF, fine: boolean, { muscle }: Breed): HorseModel {
+function makeModel(gltf: GLTF, fine: boolean, breed: Breed): HorseModel {
   const scene = cloneSkinned(gltf.scene);
   const bones = new Map<string, THREE.Bone>();
   const meshes = new Map<string, THREE.SkinnedMesh>();
@@ -175,14 +175,14 @@ function makeModel(gltf: GLTF, fine: boolean, { muscle }: Breed): HorseModel {
 
   const skin = mesh.geometry;
   const geometry = skin.clone();
-  geometry.setAttribute('position', shaped(skin, muscle));
+  geometry.setAttribute('position', shaped(skin, breed));
   const region = skin.getAttribute('_region');
   geometry.deleteAttribute('_region');
   const n = region.count;
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   geometry.setAttribute('coat', new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => 1 - Math.max(region.getY(i), region.getZ(i), region.getW(i))), 1));
   mesh.geometry = geometry;
-  mesh.material = coatMaterial(mesh.material as THREE.MeshStandardMaterial, fine);
+  mesh.material = coatMaterial(mesh.material as THREE.MeshStandardMaterial, fine, breed.gleam);
   mesh.frustumCulled = false; // jumps and scaled bones move it outside its rest bounds
   mesh.castShadow = true;
 
@@ -325,10 +325,11 @@ function HorseModelView({ rig, horse, cloth, fine, dress }: { rig: HorseRig; hor
 function growHair(model: HorseModel, breed: Breed, coat: Coat): () => void {
   const { body, standing, legs } = hairFor(breed, model.skin, model.hair.geometry);
   const { map, normalMap, normalScale } = model.hair.material as THREE.MeshStandardMaterial;
+  const locks = { map, normalMap, normalScale, alphaTest: 0.3 };
   const grown = [
-    { geometry: body, color: new THREE.Color(coat.points).multiplyScalar(1.3), look: { map, normalMap, normalScale, alphaTest: 0.3 } },
-    ...(standing ? [{ geometry: standing, color: coat.points, look: { vertexColors: true } }] : []),
-    ...(legs ? [{ geometry: legs, color: coat.marks?.socks || coat.marks?.pattern === 'patches' ? '#efe9dc' : coat.legs, look: { vertexColors: true } }] : []),
+    { geometry: body, color: new THREE.Color(coat.points).multiplyScalar(1.3), look: locks },
+    ...(standing ? [{ geometry: standing, color: new THREE.Color(coat.body).multiplyScalar(1.7), look: { vertexColors: true } }] : []),
+    ...(legs ? [{ geometry: legs, color: coat.marks?.socks || coat.marks?.pattern === 'patches' ? '#efe9dc' : coat.legs, look: { ...locks, vertexColors: true } }] : []),
   ].map(({ geometry, color, look }) => wear(model.mesh, geometry, blown(new THREE.MeshStandardMaterial({ color, roughness: 0.55, side: THREE.DoubleSide, ...look }), model.wind), true));
   return () =>
     grown.forEach((m) => {
@@ -425,9 +426,8 @@ function gaitWeights(speed: number, out: number[]): void {
 function applyBuild(m: HorseModel, b: BreedBuild): void {
   for (const bone of m.legTops) bone.scale.setScalar(b.legLength);
   for (const bone of m.ribs) bone.scale.setScalar(b.girth);
-  const neck = (b.neckLength + b.neckThick) / 2;
-  m.neck.scale.setScalar(neck);
-  m.head.scale.setScalar(b.headSize / neck);
+  m.neck.scale.setScalar(b.neckLength);
+  m.head.scale.setScalar(b.headSize / b.neckLength);
   if (b.tailLift) m.tail.quaternion.multiply(_q.setFromAxisAngle(m.tailAxis, b.tailLift));
 }
 

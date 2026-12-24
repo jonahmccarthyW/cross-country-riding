@@ -8,8 +8,8 @@ import { NOISE } from './noise';
 export const CLOTH_REPEAT = 1.5;
 
 /** The lie of its neck and head (at rest): from the withers, and from the poll between the ears. */
-const WITHERS = new THREE.Vector3(0, 1.55, 0.45);
-const UP_NECK = new THREE.Vector3(0, 0.524, 0.852);
+export const WITHERS = new THREE.Vector3(0, 1.55, 0.45);
+export const UP_NECK = new THREE.Vector3(0, 0.524, 0.852);
 export const OFF_CREST = new THREE.Vector3(0, 0.852, -0.524);
 const POLL = new THREE.Vector3(0, 1.97, 1.17);
 const DOWN_FACE = new THREE.Vector3(0, -0.843, 0.538);
@@ -30,8 +30,8 @@ const PATTERNS: Record<CoatPattern, number> = { dapple: 1, patches: 2, leopard: 
 const FACES = { star: 1, stripe: 2, blaze: 3 };
 
 /** The coat's material: painted by vertex colour (attribute `coat`: 0 on hooves, muzzle and eyes) over the model's own shading, with the markings drawn over it. */
-export function coatMaterial({ map, normalMap, normalScale }: THREE.MeshStandardMaterial, fine: boolean): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, map, ...(fine && { normalMap, normalScale }) });
+export function coatMaterial({ map, normalMap, normalScale }: THREE.MeshStandardMaterial, fine: boolean, gleam = false): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: gleam ? 0.36 : 0.6, metalness: gleam ? 0.3 : 0, map, ...(fine && { normalMap, normalScale }) });
   m.userData.marks = { socks: { value: new THREE.Vector4() }, blaze: { value: 0 }, pattern: { value: 0 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData.marks);
