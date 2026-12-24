@@ -30,6 +30,9 @@
 
 /* ---------- Top bar ---------- */
 .mancala header {
+  /* Over the arm that reaches in from the top */
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
