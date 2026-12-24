@@ -5,7 +5,7 @@
 import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { seatOf, type HorseRig } from './Horse';
-import { ease } from '../sim/math';
+import { clamp01, ease } from '../sim/math';
 import { egg, soft } from './lowpoly';
 import { flap, tumble } from './tumble';
 import { BUILD_SCALE, HAIR_COLOURS, HEIGHT_SCALE, RIDER_COLOURS, SKINS, type Pattern, type RiderChoice } from '../../shared/riders';
@@ -288,7 +288,6 @@ export function placeOnSeat(r: RiderRig, seat: THREE.Object3D): void {
   _m.copy(seat.matrixWorld).decompose(r.root.position, r.root.quaternion, _s);
 }
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 function setLimbs(r: RiderRig, thigh: number, splay: number, knee: number, shoulder: number, elbow: number, inward = 0.24): void {
   for (let i = 0; i < 2; i++) {
@@ -306,6 +305,7 @@ export function poseRider(r: RiderRig, p: RiderPose, dt: number): void {
   r.body.position.set(0, 0, 0);
   r.body.rotation.set(0, 0, 0);
   r.head.rotation.set(0, 0, 0);
+  r.torso.rotation.set(0, 0, 0);
   switch (p.mode) {
     case 'hidden':
       return;

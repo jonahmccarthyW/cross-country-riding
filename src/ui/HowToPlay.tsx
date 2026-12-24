@@ -43,15 +43,13 @@ function Steps({ title, goal, steps }: { title: string; goal: string; steps: typ
   );
 }
 
-export const HowToRide = () => <Steps title="Riding" goal="Jump every fence in order and be first through the finish posts. Running past a fence costs 10 seconds." steps={RIDING} />;
-export const HowToJoust = () => <Steps title="Jousting" goal="Best score after three passes wins. Knock them off and you win at once." steps={JOUSTING} />;
-
-export function HowToPlay({ onBack }: { onBack: () => void }) {
+/** `joust`: only the jousting. */
+export function HowToPlay({ joust = false, onBack }: { joust?: boolean; onBack: () => void }) {
   return (
     <div className="overlay">
       <h1>How to play</h1>
-      <HowToRide />
-      <HowToJoust />
+      {!joust && <Steps title="Riding" goal="Jump every fence in order and be first through the finish posts. Running past a fence costs 10 seconds." steps={RIDING} />}
+      <Steps title="Jousting" goal="Best score after three passes wins. Knock them off and you win at once." steps={JOUSTING} />
       <button className="big" onClick={onBack}>
         Got it
       </button>

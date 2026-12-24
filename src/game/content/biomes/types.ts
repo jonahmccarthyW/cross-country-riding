@@ -1,11 +1,11 @@
-import type { TextureName } from '../../textures';
+import type { GroundName } from '../../textures';
 
 type RGB = [number, number, number];
 
 /** How a biome looks: ground, sky, light and the scenery beyond the field. */
 export interface BiomeLook {
   /** Field texture, and the two shades (multiplying it) its patches blend between. */
-  ground: TextureName;
+  ground: GroundName;
   shadeA: RGB;
   shadeB: RGB;
   /** Bare or worn ground showing through here and there. */
@@ -22,6 +22,8 @@ export interface BiomeLook {
   farHills: string;
   nearHills: string;
   clouds: string;
+  /** The hills beyond the field and on the skyline: how high (1 = gentle country), and round (0) to craggy (1). */
+  hills: { height: number; jagged: number };
   /** Light from the sky and bounced off the ground; the sun's colour. */
   skyLight: string;
   groundLight: string;

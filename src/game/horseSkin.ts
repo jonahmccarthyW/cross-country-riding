@@ -2,16 +2,26 @@
 // (saddle cloth, bridle, armour), which are the same skin again, pushed outwards and cut to shape.
 import * as THREE from 'three';
 import type { Coat, CoatPattern } from '../../shared/horses';
+import { NOISE } from './noise';
 
 /** Cloth pattern repeats this often (per m). */
 export const CLOTH_REPEAT = 1.5;
 
+/** The lie of its neck and head (at rest): from the withers, and from the poll between the ears. */
+const WITHERS = new THREE.Vector3(0, 1.55, 0.45);
+const UP_NECK = new THREE.Vector3(0, 0.524, 0.852);
+export const OFF_CREST = new THREE.Vector3(0, 0.852, -0.524);
+export const POLL = new THREE.Vector3(0, 1.97, 1.17);
+export const DOWN_FACE = new THREE.Vector3(0, -0.843, 0.538);
+export const OFF_FACE = new THREE.Vector3(0, 0.538, 0.843);
+
+const vec3 = (v: THREE.Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(3)).join(', ')})`;
 /** Distance along the neck from the withers, and along the face from the poll; and how far in front of the skull. */
 const ALONG = `
-  float neck = dot(p - vec3(0.0, 1.55, 0.45), vec3(0.0, 0.524, 0.852));
-  float under = dot(p - vec3(0.0, 1.55, 0.45), vec3(0.0, 0.852, -0.524));
-  float face = dot(p - vec3(0.0, 1.97, 1.17), vec3(0.0, -0.843, 0.538));
-  float front = dot(p - vec3(0.0, 1.97, 1.17), vec3(0.0, 0.538, 0.843));
+  float neck = dot(p - ${vec3(WITHERS)}, ${vec3(UP_NECK)});
+  float under = dot(p - ${vec3(WITHERS)}, ${vec3(OFF_CREST)});
+  float face = dot(p - ${vec3(POLL)}, ${vec3(DOWN_FACE)});
+  float front = dot(p - ${vec3(POLL)}, ${vec3(OFF_FACE)});
 `;
 
 // ---------- Smoothing ----------
@@ -132,20 +142,7 @@ export function coatMaterial(): THREE.MeshStandardMaterial {
         uniform vec4 socks;
         uniform float blaze;
         uniform float pattern;
-        float hash3(vec3 q) {
-          q = fract(q * vec3(0.1031, 0.1030, 0.0973));
-          q += dot(q, q.yxz + 33.33);
-          return fract((q.x + q.y) * q.z);
-        }
-        float cloudy(vec3 q) {
-          vec3 i = floor(q);
-          vec3 f = fract(q);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
-            mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y),
-            f.z);
-        }
+        ${NOISE}
         // Scattered spots of different sizes: 1 inside one.
         float spots(vec3 q, float size) {
           vec3 i = floor(q);

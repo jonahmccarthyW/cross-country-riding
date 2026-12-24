@@ -1,8 +1,11 @@
-// Textures drawn on canvases at start-up (no image files). Each is seamless, drawn once and shared;
-// `tex(name, rx, ry)` hands out a copy with its own repeat that shares the same image on the GPU.
+// Textures: photos (public/textures) for the ground, bark and boards, the rest drawn on canvases. Each is
+// seamless, made once and shared; `tex(name, rx, ry)` hands out a copy with its own repeat that shares the
+// same image on the GPU. A photo is a plain colour until it has loaded.
 import * as THREE from 'three';
 
-export type TextureName = 'grass' | 'dirt' | 'bark' | 'logEnd' | 'planks' | 'brush' | 'earth' | 'stripes' | 'water' | 'dot' | 'sand' | 'snow' | 'straw';
+/** What the ground can be made of: each has a second picture of its bumps. */
+export type GroundName = 'grass' | 'dirt' | 'sand' | 'snow';
+export type TextureName = GroundName | `${GroundName}Bumps` | 'bark' | 'logEnd' | 'planks' | 'brush' | 'earth' | 'stripes' | 'dot' | 'straw';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -27,20 +30,6 @@ function wrapped(size: number, x: number, y: number, r: number, draw: (x: number
       if (px + r < 0 || px - r > size || py + r < 0 || py - r > size) continue;
       draw(px, py);
     }
-  }
-}
-
-function blotches(ctx: Ctx, size: number, count: number, rMin: number, rMax: number, colour: () => string): void {
-  for (let i = 0; i < count; i++) {
-    const r = between(rMin, rMax);
-    const c = colour();
-    wrapped(size, rnd() * size, rnd() * size, r, (x, y) => {
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, c);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    });
   }
 }
 
@@ -74,61 +63,33 @@ function speckles(ctx: Ctx, size: number, count: number, rMax: number, colour: (
   }
 }
 
-const PAINTERS: Record<TextureName, { size: number; paint: (ctx: Ctx, s: number) => void; srgb?: boolean }> = {
-  grass: {
-    size: 1024,
-    paint(ctx, s) {
-      ctx.fillStyle = hsl(95, 42, 33);
-      ctx.fillRect(0, 0, s, s);
-      blotches(ctx, s, 60, 60, 200, () => hsl(between(80, 110), 45, between(27, 40), 0.3));
-      // Blades: shaded ones underneath, sunlit ones on top.
-      strokes(ctx, s, 9000, [6, 16], [-Math.PI / 2 - 0.9, -Math.PI / 2 + 0.9], 2, () => hsl(between(88, 112), between(38, 52), between(22, 31), 0.7));
-      strokes(ctx, s, 9000, [5, 14], [-Math.PI / 2 - 0.7, -Math.PI / 2 + 0.7], 1.6, () => hsl(between(78, 104), between(38, 56), between(33, 46), 0.7));
-      speckles(ctx, s, 350, 2.2, () => hsl(between(44, 62), 42, between(38, 54), 0.5));
-    },
-  },
-  sand: {
-    size: 512,
-    paint(ctx, s) {
-      ctx.fillStyle = hsl(38, 52, 68);
-      ctx.fillRect(0, 0, s, s);
-      blotches(ctx, s, 45, 40, 110, () => hsl(between(30, 44), 50, between(58, 76), 0.35));
-      // Wind ripples
-      strokes(ctx, s, 700, [20, 50], [-0.15, 0.15], 2, () => hsl(36, 45, between(56, 64), 0.25));
-      speckles(ctx, s, 3000, 1.2, () => hsl(between(25, 45), between(25, 50), between(45, 80), 0.6));
-    },
-  },
-  snow: {
-    size: 512,
-    paint(ctx, s) {
-      ctx.fillStyle = hsl(205, 30, 93);
-      ctx.fillRect(0, 0, s, s);
-      blotches(ctx, s, 45, 40, 120, () => hsl(between(200, 215), 35, between(84, 97), 0.4));
-      speckles(ctx, s, 1500, 1.4, () => hsl(205, 25, between(96, 100), 0.8));
-      speckles(ctx, s, 400, 1.2, () => hsl(210, 30, between(78, 86), 0.4));
-    },
-  },
-  dirt: {
-    size: 512,
-    paint(ctx, s) {
-      ctx.fillStyle = hsl(30, 38, 42);
-      ctx.fillRect(0, 0, s, s);
-      blotches(ctx, s, 50, 30, 90, () => hsl(between(24, 36), 35, between(30, 50), 0.4));
-      // Hoof-churned scuffs
-      strokes(ctx, s, 500, [5, 14], [0, Math.PI * 2], 3, () => hsl(28, 35, between(28, 36), 0.35));
-      speckles(ctx, s, 2500, 1.8, () => hsl(between(25, 40), between(15, 35), between(25, 60), 0.7));
-      speckles(ctx, s, 120, 3.5, () => hsl(35, 10, between(55, 70), 0.8)); // small stones
-    },
-  },
-  bark: {
-    size: 256,
-    paint(ctx, s) {
-      ctx.fillStyle = hsl(28, 30, 26);
-      ctx.fillRect(0, 0, s, s);
-      strokes(ctx, s, 400, [20, 70], [Math.PI / 2 - 0.08, Math.PI / 2 + 0.08], 3, () => hsl(28, between(20, 35), between(14, 34), 0.8));
-      speckles(ctx, s, 300, 2, () => hsl(80, 20, between(30, 40), 0.4)); // lichen
-    },
-  },
+interface Painter {
+  size: number;
+  paint: (ctx: Ctx, s: number) => void;
+  srgb?: boolean;
+  /** Its photo goes over the top once it has loaded. */
+  photo?: boolean;
+}
+
+const plain = (colour: string) => (ctx: Ctx, s: number) => {
+  ctx.fillStyle = colour;
+  ctx.fillRect(0, 0, s, s);
+};
+const photo = (size: number, colour: string): Painter => ({ size, paint: plain(colour), photo: true });
+const bumps: Painter = { ...photo(1024, 'rgb(128, 128, 255)'), srgb: false };
+
+const PAINTERS: Record<TextureName, Painter> = {
+  grass: photo(1024, 'rgb(80, 109, 47)'),
+  dirt: photo(1024, 'rgb(146, 108, 70)'),
+  sand: photo(1024, 'rgb(214, 186, 133)'),
+  snow: photo(1024, 'rgb(233, 239, 245)'),
+  grassBumps: bumps,
+  dirtBumps: bumps,
+  sandBumps: bumps,
+  snowBumps: bumps,
+  earth: photo(512, 'rgb(101, 76, 53)'),
+  bark: photo(512, 'rgb(88, 68, 50)'),
+  planks: photo(512, 'rgb(142, 104, 68)'),
   logEnd: {
     size: 128,
     paint(ctx, s) {
@@ -148,18 +109,6 @@ const PAINTERS: Record<TextureName, { size: number; paint: (ctx: Ctx, s: number)
       ctx.stroke();
     },
   },
-  planks: {
-    size: 256,
-    paint(ctx, s) {
-      ctx.fillStyle = hsl(30, 40, 40);
-      ctx.fillRect(0, 0, s, s);
-      strokes(ctx, s, 500, [30, 120], [-0.03, 0.03], 1.5, () => hsl(28, 40, between(28, 48), 0.6));
-      // Seams between planks
-      ctx.fillStyle = hsl(25, 35, 20, 0.9);
-      for (let y = 0; y < s; y += s / 4) ctx.fillRect(0, y, s, 3);
-      speckles(ctx, s, 40, 2.5, () => hsl(25, 30, 22, 0.8)); // knots
-    },
-  },
   brush: {
     size: 256,
     paint(ctx, s) {
@@ -169,16 +118,6 @@ const PAINTERS: Record<TextureName, { size: number; paint: (ctx: Ctx, s: number)
         rnd() < 0.35 ? hsl(30, 30, between(20, 32), 0.9) : hsl(between(90, 120), 45, between(20, 40), 0.9),
       );
       speckles(ctx, s, 900, 2.5, () => hsl(between(85, 115), 50, between(28, 46), 0.85));
-    },
-  },
-  earth: {
-    size: 256,
-    paint(ctx, s) {
-      ctx.fillStyle = hsl(28, 32, 30);
-      ctx.fillRect(0, 0, s, s);
-      blotches(ctx, s, 25, 20, 60, () => hsl(26, 30, between(20, 38), 0.45));
-      strokes(ctx, s, 120, [8, 25], [0, Math.PI * 2], 1.2, () => hsl(30, 25, between(40, 50), 0.5)); // roots
-      speckles(ctx, s, 600, 2.4, () => hsl(30, between(5, 25), between(25, 60), 0.75));
     },
   },
   straw: {
@@ -200,15 +139,6 @@ const PAINTERS: Record<TextureName, { size: number; paint: (ctx: Ctx, s: number)
         ctx.fillStyle = i % 2 === 0 ? '#d62f2f' : '#f6f6f2';
         ctx.fillRect(0, (i * s) / 4, s, s / 4);
       }
-    },
-  },
-  water: {
-    size: 256,
-    paint(ctx, s) {
-      ctx.fillStyle = hsl(205, 55, 42);
-      ctx.fillRect(0, 0, s, s);
-      blotches(ctx, s, 30, 20, 60, () => hsl(between(195, 215), 55, between(36, 52), 0.5));
-      strokes(ctx, s, 220, [10, 30], [-0.2, 0.2], 1.6, () => hsl(200, 60, between(65, 85), 0.5)); // ripples
     },
   },
   dot: {
@@ -242,6 +172,14 @@ function baseTexture(name: TextureName): THREE.CanvasTexture {
   t.colorSpace = p.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   t.anisotropy = 8;
   base.set(name, t);
+  if (p.photo) {
+    const image = new Image();
+    image.onload = () => {
+      ctx.drawImage(image, 0, 0, p.size, p.size);
+      for (const c of [t!, ...copies.values()]) if (c.source === t!.source) c.needsUpdate = true;
+    };
+    image.src = `/textures/${name}.jpg`;
+  }
   return t;
 }
 

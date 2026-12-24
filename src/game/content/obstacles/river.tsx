@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RIVER_DEPTH, RIVER_SURFACE } from '../../../sim/content/obstacles/river';
 import { createRng, range } from '../../../sim/rng';
 import { tex } from '../../textures';
-import { Water } from './parts';
+import { Water } from '../../Water';
 import type { FenceStyle, ObstacleLook } from './types';
 
 /** Reeds in clumps along both banks, leaving the lane clear. */
@@ -43,7 +43,7 @@ const crossing: FenceStyle = {
           <planeGeometry args={[w, d + 1]} />
           <meshLambertMaterial map={tex('earth', Math.round(w / 3), 3)} color="#6b5a40" />
         </mesh>
-        <Water w={w} d={d + 0.6} y={RIVER_SURFACE} opacity={0.82} />
+        <Water w={w} d={d + 0.6} y={RIVER_SURFACE} />
         <mesh geometry={reedMesh}>
           <meshLambertMaterial color="#6f8f3a" flatShading />
         </mesh>

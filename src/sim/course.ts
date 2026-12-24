@@ -387,6 +387,7 @@ const CLIFF_EDGE = 5;
 // Levelled pad around each fence: fully flat within PAD_FULL of its footprint,
 // blending back into the hills over PAD_FADE (course.padFade, longer on big hills).
 const PAD_FULL = 2;
+const LONGEST_RUN_UP = Math.max(...Object.values(OBSTACLES).map((d) => d.runUp ?? 0));
 const PAD_FADE = 6;
 
 /** Footprint of an obstacle on the ground (z0..z1 along, halfW across). */
@@ -404,6 +405,7 @@ export function terrainY(course: Course, x: number, z: number): number {
   const obstacles = course.obstacles;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i];
+    if (z < o.z - LONGEST_RUN_UP - reach || z > o.z + o.depth + reach) continue; // most of them, quickly
     const f = footprint(o);
     const outZ = Math.max(f.z0 - z, z - f.z1, 0);
     if (outZ >= reach) continue;

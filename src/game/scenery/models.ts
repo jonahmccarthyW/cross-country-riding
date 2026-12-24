@@ -71,7 +71,7 @@ export function sceneryMaterial(o: MaterialOptions = {}): THREE.MeshLambertMater
       #ifdef USE_INSTANCING
         float gust = uWind * 1.4 + instanceMatrix[3].x * 0.25 + instanceMatrix[3].z * 0.18;
         transformed.x += (sin(gust) + 0.4 * sin(gust * 2.7 + position.y)) * ${sway.toFixed(4)} * position.y;
-        ${o.fade ? `vFar = mix(1.0, smoothstep(${o.fade.swap[0].toFixed(1)}, ${o.fade.swap[1].toFixed(1)}, abs(instanceMatrix[3].z - cameraPosition.z)), uDetail);` : ''}
+        ${o.fade ? `vFar = mix(1.0, smoothstep(${o.fade.swap[0].toFixed(1)}, ${o.fade.swap[1].toFixed(1)}, distance(instanceMatrix[3].xz, cameraPosition.xz)), uDetail);` : ''}
       #endif`,
     );
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;\nvarying float vFar;');

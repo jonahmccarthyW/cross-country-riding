@@ -422,6 +422,13 @@ export function App() {
   const inRace = phase === 'countdown' || phase === 'racing';
   // Worked out as a race starts, not while a name is being typed.
   const riding = inRace || phase === 'finished';
+  // Making the course takes a phone a while, so the menu comes up first.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 50);
+    return () => clearTimeout(timer);
+  }, []);
+
   const lastRacers = useRef<Racer[]>([]);
   const racers = useMemo(() => {
     if (riding) lastRacers.current = (session?.racers ?? [{ name, rider }]).map((r) => ({ name: r.name, colour: RIDER_COLOURS[r.rider.silks] }));
@@ -433,7 +440,7 @@ export function App() {
 
   return (
     <div className="app">
-      <Scene
+      {shown && <Scene
         course={course}
         raceRef={raceRef}
         inputRef={inputRef}
@@ -445,9 +452,10 @@ export function App() {
         riderHolder={riderHolder}
         hud={hud}
         running={phase === 'racing' && !(menuOpen && !session)}
+        still={phase === 'soloSetup' || phase === 'lobby'}
         quality={quality}
         onFinish={onFinish}
-      />
+      />}
       {inRace && <Hud refs={hud} />}
       {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} online={!!session} />}
       {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}

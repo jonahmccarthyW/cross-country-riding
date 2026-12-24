@@ -56,7 +56,7 @@ forwards the game connection to the server.
   settings and presses Play, and everyone in the room races at the same time on the same course.
   The host can remove a rider from the lobby list or the race menu (they can rejoin with the code).
   Several races can run on one server at once, each in its own room.
-- **Horse and rider:** use the arrows to flick through the 20 breeds and the ready-made riders, and
+- **Horse and rider:** pick one of the 20 breeds and a ready-made rider from the menus, and
   tap a dot for your horse's colour. They only look different:
   every horse rides the same. Your choice is saved on your phone, and online everyone sees it.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
@@ -244,7 +244,9 @@ going to sleep also ends it.
 - [Bear](https://poly.pizza/m/kLLBpmcw0w) and [duck](https://poly.pizza/m/4plJcFXhim) by madtrollstudio,
   [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); the bear was given moving legs, the duck
   recoloured.
+- Ground, bark and board photos (`public/textures`): [ambientCG](https://ambientcg.com) and
+  [Poly Haven](https://polyhaven.com), CC0, recoloured.
 - Sounds: recordings from [Freesound](https://freesound.org) and
   [OpenGameArt](https://opengameart.org), all CC0.  The lance, armour and trumpet sounds are made in code.
 
-Everything else (ground, fences, riders, the grandstand) is made in code.
+Everything else (water, fences, riders, the grandstand) is made in code.

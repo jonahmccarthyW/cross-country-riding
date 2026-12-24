@@ -16,7 +16,7 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #000;
+  background: var(--green);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: #fff;
   touch-action: none;
@@ -31,6 +31,17 @@ body,
   position: relative;
   width: 100%;
   height: 100%;
+}
+
+/* Behind the game, so it shows until there's something to see */
+.app::before {
+  content: 'Loading…';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--cream);
+  font: 700 20px var(--display);
 }
 
 .scene {
@@ -303,7 +314,7 @@ body,
   text-align: left;
 }
 
-/* Horse and rider: a preview, and arrows to flick through them */
+/* Horse and rider: a preview, and menus to pick them from */
 .horse-preview {
   width: 100% !important;
   height: 190px !important;
@@ -314,7 +325,7 @@ body,
 /* One dot per coat colour */
 .coat-dots {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
   gap: 6px;
   justify-items: center;
 }
@@ -333,26 +344,29 @@ body,
   box-shadow: 0 0 0 2px #ffd84a;
 }
 
-.stepper {
+.choice {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.stepper button {
-  flex: 0 0 44px;
-  height: 44px;
-  border: none;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-  font-size: 26px;
-  line-height: 1;
-}
-
-.stepper-name {
-  flex: 1;
+  gap: 10px;
   font-weight: 700;
+}
+
+.choice span {
+  width: 3em;
+  text-align: left;
+}
+
+.choice select {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid rgba(247, 240, 222, 0.3);
+  border-radius: 10px;
+  background: var(--green);
+  color: var(--cream);
+  font: inherit;
+  font-size: 16px;
 }
 
 /* Lobby: players and course settings side by side, stacked on narrow screens */
@@ -563,7 +577,8 @@ button:disabled {
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 3px solid var(--brass);
   outline-offset: 2px;
 }
@@ -1129,8 +1144,47 @@ kbd {
   opacity: 0.35;
 }
 
-/* Keep the knight in view behind the menu */
+/* Keep the knight in view: the title above, everything to press below */
 .joust-setup {
-  justify-content: space-between;
-  background: linear-gradient(rgba(10, 24, 18, 0.5), transparent 35%, transparent 60%, rgba(10, 24, 18, 0.6));
+  justify-content: flex-start;
+  background: linear-gradient(rgba(10, 24, 18, 0.55), transparent 30%, transparent 55%, rgba(10, 24, 18, 0.7));
+}
+
+.joust-setup .panel {
+  width: min(480px, 100%);
+}
+
+.joust-setup .character {
+  margin-top: auto;
+}
+
+.joust-setup .result-time + p {
+  margin-bottom: auto;
+}
+
+.joust-setup .menu-row {
+  flex-wrap: nowrap;
+  width: min(480px, 100%);
+}
+
+.joust-setup .menu-row button {
+  flex: 1 1 auto;
+  padding: 14px 10px;
+  white-space: nowrap;
+}
+
+.joust-setup .menu-row .big {
+  flex-grow: 2;
+}
+
+/* On its side there's no room under the knight, so it all goes down the left */
+@media (max-height: 480px) {
+  .joust-setup {
+    align-items: flex-start;
+  }
+
+  .joust-setup .panel,
+  .joust-setup .menu-row {
+    width: min(360px, 50vw);
+  }
 }

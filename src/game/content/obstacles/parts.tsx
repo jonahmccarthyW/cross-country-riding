@@ -1,5 +1,4 @@
 // Shapes shared by the fence looks.
-import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -241,25 +240,6 @@ export function Pole({ w, y, look }: { w: number; y: number; look: Look }) {
     <mesh position={[0, y, 0]} rotation-z={Math.PI / 2} castShadow={look.shadows}>
       <cylinderGeometry args={[0.05, 0.05, w, 8]} />
       <meshLambertMaterial map={tex('stripes', 1, Math.round(w / 1.2))} />
-    </mesh>
-  );
-}
-
-/** Rippling water: its texture drifts slowly. */
-export function Water({ w, d, y, z = 0, opacity = 0.9 }: { w: number; d: number; y: number; z?: number; opacity?: number }) {
-  const map = useMemo(() => {
-    const t = tex('water', w / 3, d / 3).clone();
-    t.needsUpdate = true;
-    return t;
-  }, [w, d]);
-  useFrame((_, delta) => {
-    map.offset.x += delta * 0.03;
-    map.offset.y += delta * 0.012;
-  });
-  return (
-    <mesh rotation-x={-Math.PI / 2} position={[0, y, z]} receiveShadow>
-      <planeGeometry args={[w, d]} />
-      <meshPhongMaterial map={map} color="#cfe6ff" specular="#ffffff" shininess={90} transparent opacity={opacity} />
     </mesh>
   );
 }

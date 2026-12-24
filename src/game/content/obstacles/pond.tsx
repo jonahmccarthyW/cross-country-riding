@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { POND_ENTRY, POND_SURFACE } from '../../../sim/content/obstacles/pond';
 import { tex } from '../../textures';
 import { barStyles } from './bars';
-import { Box, reeds, Water } from './parts';
+import { Box, reeds } from './parts';
+import { Water } from '../../Water';
 import type { ObstacleLook } from './types';
 
 export const pond: ObstacleLook = {
@@ -16,7 +17,7 @@ export const pond: ObstacleLook = {
           <planeGeometry args={[w + 2, waterDepth + 1.5]} />
           <meshLambertMaterial map={tex('earth', Math.round(w / 2), 4)} color="#8a7a5e" />
         </mesh>
-        <Water w={w} d={waterDepth} y={POND_SURFACE} z={POND_ENTRY / 2} opacity={0.85} />
+        <Water w={w} d={waterDepth} y={POND_SURFACE} z={POND_ENTRY / 2} />
         <mesh geometry={reedMesh} position-z={POND_ENTRY / 2}>
           <meshLambertMaterial color="#6f8f3a" flatShading />
         </mesh>

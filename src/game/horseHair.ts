@@ -3,16 +3,12 @@
 import * as THREE from 'three';
 import type { BreedHair } from '../../shared/horses';
 import { createRng, range } from '../sim/rng';
+import { DOWN_FACE, OFF_CREST, OFF_FACE, POLL } from './horseSkin';
 
 /** Along the top of the neck from the withers to the poll (m, at rest). */
 const CREST = new THREE.CatmullRomCurve3(
   [[1.6, 0.44], [1.643, 0.506], [1.68, 0.559], [1.777, 0.687], [1.835, 0.812], [1.897, 0.943], [1.945, 1.046], [1.962, 1.15]].map(([y, z]) => new THREE.Vector3(0, y, z)),
 );
-/** Straight up out of the crest; down the face, and out from it. */
-const UP = new THREE.Vector3(0, 0.852, -0.524);
-const DOWN_FACE = new THREE.Vector3(0, -0.843, 0.538);
-const OFF_FACE = new THREE.Vector3(0, 0.538, 0.843);
-const POLL = new THREE.Vector3(0, 1.97, 1.17);
 /** The left fetlocks (x mirrored for the right). */
 const FETLOCKS = [[0.148, 0.575], [0.19, -0.765]];
 
@@ -87,7 +83,7 @@ const ALONG = new THREE.Vector3(0, 0, 1);
 const steps = (n: number, at: (t: number) => THREE.Vector3) => Array.from({ length: n + 1 }, (_, i) => at(i / n));
 
 /** Mane, forelock and tail. `skin`: the horse at rest, whose bones they follow. */
-export function maneAndTail(skin: THREE.BufferGeometry, hair: BreedHair): THREE.BufferGeometry {
+function maneAndTail(skin: THREE.BufferGeometry, hair: BreedHair): THREE.BufferGeometry {
   const locks = new Locks(skin);
   const { rng } = locks;
   const MANE = 64;
@@ -97,7 +93,7 @@ export function maneAndTail(skin: THREE.BufferGeometry, hair: BreedHair): THREE.
       // Clipped to stand up in an arch.
       const tall = 0.075 + 0.045 * Math.sin((i / MANE) * Math.PI);
       const lean = range(rng, -0.014, 0.014);
-      locks.add(steps(3, (t) => root.clone().addScaledVector(UP, t * tall - 0.01).setX(lean * t)), 0.05, ALONG, SIDE, 0.12);
+      locks.add(steps(3, (t) => root.clone().addScaledVector(OFF_CREST, t * tall - 0.01).setX(lean * t)), 0.05, ALONG, SIDE, 0.12);
       continue;
     }
     // Over the crest and down the horse's right side, lying on the neck.
@@ -138,7 +134,7 @@ export function maneAndTail(skin: THREE.BufferGeometry, hair: BreedHair): THREE.
 }
 
 /** Long hair round the fetlocks, as heavy horses have. */
-export function feathers(skin: THREE.BufferGeometry, amount: number): THREE.BufferGeometry {
+function feathers(skin: THREE.BufferGeometry, amount: number): THREE.BufferGeometry {
   const locks = new Locks(skin);
   const { rng } = locks;
   for (const s of [-1, 1]) {
@@ -153,4 +149,20 @@ export function feathers(skin: THREE.BufferGeometry, amount: number): THREE.Buff
     }
   }
   return locks.geometry();
+}
+
+export interface Hair {
+  body: THREE.BufferGeometry;
+  /** Round the fetlocks, if it has any there. */
+  legs: THREE.BufferGeometry | null;
+}
+
+const grown = new Map<string, Hair>();
+
+/** A breed's hair, made once for all its horses (don't dispose it). */
+export function hairFor(skin: THREE.BufferGeometry, hair: BreedHair): Hair {
+  const key = JSON.stringify(hair);
+  let made = grown.get(key);
+  if (!made) grown.set(key, (made = { body: maneAndTail(skin, hair), legs: hair.feather ? feathers(skin, hair.feather) : null }));
+  return made;
 }

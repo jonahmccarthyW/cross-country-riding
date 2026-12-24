@@ -13,8 +13,7 @@ import { useSceneryModels } from '../game/scenery/models';
 import { STAND, standTier } from '../game/scenery/layout';
 import { Scatter, type Placed } from '../game/scenery/Scatter';
 import { GEOMETRY, Instances } from '../game/Scenery';
-import { tex } from '../game/textures';
-import { GroundMaterial } from '../game/Track';
+import { GRASS_TILE, GroundMaterial, surface } from '../game/Track';
 import { createRng, pick, range } from '../sim/rng';
 import { reflect } from './armour';
 
@@ -215,11 +214,11 @@ export function Arena({ look, quality }: { look: CourseLook; quality: QualitySet
     <group>
       <mesh rotation-x={-Math.PI / 2} receiveShadow={sh}>
         <planeGeometry args={[700, 900]} />
-        <GroundMaterial map={tex('grass', 700 / 6, 900 / 6)} />
+        <GroundMaterial worn {...surface('grass', quality, 700 / GRASS_TILE, 900 / GRASS_TILE)} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position-y={0.02} receiveShadow={sh}>
         <planeGeometry args={[RAIL_X * 2, LISTS * 2]} />
-        <GroundMaterial layer={1} map={tex('dirt', 3, 38)} />
+        <GroundMaterial layer={1} {...surface('dirt', quality, 4, 50)} />
       </mesh>
       {[SHAPES.barrier, SHAPES.rails].map((g, i) => (
         <mesh key={i} geometry={g} castShadow={sh} receiveShadow={sh}>

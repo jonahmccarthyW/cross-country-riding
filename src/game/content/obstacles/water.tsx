@@ -1,5 +1,6 @@
 import { tex } from '../../textures';
-import { Edge, Water, type EdgeKind } from './parts';
+import { Edge, type EdgeKind } from './parts';
+import { Water } from '../../Water';
 import type { FenceStyle, ObstacleLook } from './types';
 
 const style = (name: string, made: string, edge?: EdgeKind): FenceStyle => ({

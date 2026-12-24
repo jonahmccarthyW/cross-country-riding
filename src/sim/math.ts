@@ -1,6 +1,8 @@
+export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
 /** 0 below 0, 1 above 1, a smooth S between. */
 export function smoothstep(t: number): number {
-  const c = Math.min(1, Math.max(0, t));
+  const c = clamp01(t);
   return c * c * (3 - 2 * c);
 }
 

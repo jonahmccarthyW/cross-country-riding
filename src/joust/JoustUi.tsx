@@ -1,10 +1,10 @@
 // The joust's screens: who you're riding against, the target to aim at, the controls, and how it went.
-import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { PASSES, strike, TARGET, TOP_SPEED, ZONE_POINTS, type Zone } from '../../shared/joust';
 import { setText } from '../game/hudText';
 import { CharacterPicker, type CharacterProps } from '../ui/CharacterPicker';
 import { TapButton } from '../ui/Controls';
-import { HowToJoust } from '../ui/HowToPlay';
+import { HowToPlay } from '../ui/HowToPlay';
 import { PauseMenu, RaceMenuButton } from '../ui/Screens';
 import { listenKeys } from '../ui/useKeyboard';
 import { BEAT, gapOf, offBeat, SPUR_WINDOW, type Bout, type JoustInput, type Side } from './sim';
@@ -193,12 +193,16 @@ export function JoustControls({ input, refs, onPause }: { input: JoustInput; ref
 }
 
 export function JoustSetup({ onStart, onFriend, connecting, onBack, ...character }: CharacterProps & { onStart: () => void; onFriend: () => void; connecting: boolean; onBack: () => void }) {
+  const [help, setHelp] = useState(false);
+  if (help) return <HowToPlay joust onBack={() => setHelp(false)} />;
   return (
     <div className="overlay joust-setup">
       <h1>Joust</h1>
-      <HowToJoust />
+      <button className="secondary" onClick={() => setHelp(true)}>
+        How to play
+      </button>
       <CharacterPicker {...character} preview={false} />
-      <div className="menu-row go">
+      <div className="menu-row">
         <button className="secondary" onClick={onBack} disabled={connecting}>
           Back
         </button>

@@ -1,6 +1,8 @@
 // How someone falls when they're thrown or knocked down: up and over backwards, a bounce, then a slide to
 // a stop with their limbs following. Used for riders, knights and the crowd.
 
+import { clamp01 } from '../sim/math';
+
 const FLY = 0.62; // s in the air
 const BOUNCE = 0.3;
 const SLIDE = 0.4;
@@ -19,8 +21,6 @@ export interface Tumble {
   /** 0 as they were .. 1 on the ground. */
   down: number;
 }
-
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** `since`: seconds since it began. */
 export function tumble(since: number): Tumble {

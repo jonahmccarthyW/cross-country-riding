@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { HorseChoice } from '../../shared/horses';
 import { START_GAP, TOP_SPEED } from '../../shared/joust';
 import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
-import { Backdrop, Sun } from '../game/Atmosphere';
+import { Backdrop, Sun, VIEW } from '../game/Atmosphere';
 import { courseLook } from '../game/content/skies';
 import { animateHorse, createHorseRig, Horse, seatOf, type HorsePose, type HorseRig } from '../game/Horse';
 import { QUALITY, type Quality, type QualitySettings } from '../game/quality';
@@ -15,6 +15,7 @@ import { createRiderPose, poseRider } from '../game/Rider';
 import { loop, play } from '../game/sound/player';
 import { eachHoof, HOOVES } from '../game/sound/raceSounds';
 import { ease } from '../sim/math';
+import { useWarmUp, WarmUp } from '../game/WarmUp';
 import type { CharacterProps } from '../ui/CharacterPicker';
 import { Arena, Reflections } from './Arena';
 import { buildKnight, poseKnight, type KnightModel, type KnightPose } from './armour';
@@ -262,8 +263,11 @@ function Loop({ me, foe, boutRef, input, hud, duel, screen, paused, onOver }: Lo
     if (screen === 'setup') {
       spin.current += real * 0.22;
       const a = 0.7 + spin.current;
-      _cam.set(x + Math.sin(a) * 5.2, 2.1, z + Math.cos(a) * 5.2);
-      _look.set(x, 1.65, z);
+      // Back a little on a tall screen, and looking low, so the knight stands above the menu.
+      const tall = cam.aspect < 1;
+      const away = tall ? 7.4 : 6;
+      _cam.set(x + Math.sin(a) * away, 2.1, z + Math.cos(a) * away);
+      _look.set(x, tall ? 0.95 : 1.15, z);
       fov = 40;
     } else if (b.phase === 'salute') {
       const t = THREE.MathUtils.smoothstep(b.t, 0.9, 2.8);
@@ -334,9 +338,11 @@ function Stage({ horse, rider, them, quality: q, ...loopProps }: StageProps) {
 /** The picture: the arena and both knights. */
 function Lists(props: StageProps) {
   const { quality: q } = props;
+  const { frameloop, onReady } = useWarmUp();
   return (
-    <Canvas className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} camera={{ fov: 50, near: 0.2, far: 420, position: [3, 2.2, -START_GAP / 2 + 5] }}>
+    <Canvas className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} frameloop={frameloop} camera={{ fov: 50, near: 0.2, far: VIEW, position: [3, 2.2, -START_GAP / 2 + 5] }}>
       <Stage {...props} />
+      <WarmUp onReady={onReady} />
     </Canvas>
   );
 }

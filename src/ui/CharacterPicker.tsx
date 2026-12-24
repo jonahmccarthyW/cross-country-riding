@@ -1,11 +1,12 @@
-// Pick your horse and rider: a turning 3D preview, arrows to flick through breeds and ready-made riders,
-// and a dot for each coat.
+// Pick your horse and rider: a turning 3D preview, menus of breeds and ready-made riders, and a dot
+// for each coat.
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import { BREEDS, breedOf, COATS, coatOf, type Coat, type CoatId, type HorseChoice } from '../../shared/horses';
+import { BREEDS, COATS, type Coat, type CoatId, type HorseChoice } from '../../shared/horses';
 import { RIDER_COLOURS, RIDER_PRESETS, sameRider, type RiderChoice } from '../../shared/riders';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from '../game/Horse';
 import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from '../game/Rider';
+import { useWarmUp, WarmUp } from '../game/WarmUp';
 
 const PREVIEW_SPEED = 9; // canter on the spot
 
@@ -32,8 +33,9 @@ function Turntable({ horse, rider }: { horse: HorseChoice; rider: RiderChoice })
 }
 
 function HorsePreview({ horse, rider }: { horse: HorseChoice; rider: RiderChoice }) {
+  const { frameloop, onReady } = useWarmUp();
   return (
-    <Canvas className="horse-preview" dpr={[1, 2]} camera={{ fov: 35, position: [0, 1.9, 6] }} onCreated={({ camera }) => camera.lookAt(0, 1.3, 0)}>
+    <Canvas className="horse-preview" frameloop={frameloop} dpr={[1, 2]} camera={{ fov: 35, position: [0, 1.9, 6] }} onCreated={({ camera }) => camera.lookAt(0, 1.3, 0)}>
       <hemisphereLight args={['#ffffff', '#4f8a3a', 1.2]} />
       <directionalLight position={[3, 6, 4]} intensity={1.6} />
       <mesh rotation-x={-Math.PI / 2}>
@@ -41,22 +43,24 @@ function HorsePreview({ horse, rider }: { horse: HorseChoice; rider: RiderChoice
         <meshLambertMaterial color="#5f9e45" />
       </mesh>
       <Turntable horse={horse} rider={rider} />
+      <WarmUp onReady={onReady} />
     </Canvas>
   );
 }
 
-/** ‹ name ›: flick through a list, round and round. */
-function Stepper({ label, name, index, count, onPick }: { label: string; name: string; index: number; count: number; onPick: (index: number) => void }) {
+/** A menu of names to pick from. */
+function Choice({ label, names, index, onPick }: { label: string; names: string[]; index: number; onPick: (index: number) => void }) {
   return (
-    <div className="stepper">
-      <button onClick={() => onPick((index + count - 1) % count)} aria-label={`Previous ${label}`}>
-        ‹
-      </button>
-      <span className="stepper-name">{name}</span>
-      <button onClick={() => onPick((index + 1) % count)} aria-label={`Next ${label}`}>
-        ›
-      </button>
-    </div>
+    <label className="choice">
+      <span>{label}</span>
+      <select value={index} onChange={(e) => onPick(Number(e.target.value))}>
+        {names.map((name, i) => (
+          <option key={name} value={i}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -97,9 +101,9 @@ export function CharacterPicker({ horse, onHorse, rider, onRider, preview = true
   return (
     <div className="panel character">
       {preview && <HorsePreview horse={horse} rider={rider} />}
-      <Stepper label="horse" name={`${coatOf(horse.coat).name} ${breedOf(horse.breed).name}`} index={h} count={BREEDS.length} onPick={(i) => onHorse({ ...horse, breed: BREEDS[i].id })} />
+      <Choice label="Horse" names={BREEDS.map((b) => b.name)} index={h} onPick={(i) => onHorse({ ...horse, breed: BREEDS[i].id })} />
       <CoatDots value={horse.coat} onPick={(coat) => onHorse({ ...horse, coat })} />
-      <Stepper label="rider" name={`${RIDER_PRESETS[r].name} rider`} index={r} count={RIDER_PRESETS.length} onPick={(i) => onRider(RIDER_PRESETS[i].rider)} />
+      <Choice label="Rider" names={RIDER_PRESETS.map((p) => p.name)} index={r} onPick={(i) => onRider(RIDER_PRESETS[i].rider)} />
     </div>
   );
 }

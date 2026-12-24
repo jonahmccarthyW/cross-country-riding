@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
 import type { Dress, HorseModel } from '../game/Horse';
-import { blown, CLOTH_REPEAT, cut, fix, wear, type Piece, type Wind } from '../game/horseSkin';
+import { blown, CLOTH_REPEAT, cut, fix, partOf, wear, type Piece, type Wind } from '../game/horseSkin';
 import { soft } from '../game/lowpoly';
 import { silksTexture } from '../game/Rider';
 import { copyMetal, FINISHES, release } from './armour';
@@ -12,16 +12,16 @@ import type { Metal } from './knights';
 
 const PLATES: Piece[] = [
   // Face plate, with a ridge down the middle.
-  { off: 0.014, mask: 'min(min(0.088 - 0.1 * face - abs(p.x), front - 0.0), min(face + 0.05, 0.4 - face))', height: '0.012 * exp(-p.x * p.x / 0.000256)' },
+  { off: 0.014, mask: 'min(min(0.088 - 0.1 * face - abs(p.x), front - 0.0), min(face + 0.05, 0.4 - face))', height: '0.012 * exp(-p.x * p.x / 0.000256)', near: (_x, y, z) => z > 0.9 && y > 1.5 },
   // Neck: overlapping bands.
-  { off: 0.02, mask: 'min(min(neck - 0.08, 0.62 - neck), min(under + 0.11, 0.5 - mane))', height: '0.012 * fract(neck * 11.0)' },
+  { off: 0.02, mask: 'min(min(neck - 0.08, 0.62 - neck), min(under + 0.11, 0.5 - mane))', height: '0.012 * fract(neck * 11.0)', near: (_x, y, z) => z > 0.1 && y > 1.3 },
   // Chest and rump, fluted, over the cloth.
-  { off: 0.046, mask: 'min(min(p.z - 0.46, p.y - 1.0), 1.33 - p.y)', height: '0.007 * abs(sin(atan(p.x, p.z - 0.2) * 14.0))' },
-  { off: 0.042, mask: 'min(min(-0.42 - p.z, p.y - 1.17), p.z + 0.8)', height: '0.006 * abs(sin(p.x * 26.0 + p.z * 4.0))' },
+  { off: 0.046, mask: 'min(min(p.z - 0.46, p.y - 1.0), 1.33 - p.y)', height: '0.007 * abs(sin(atan(p.x, p.z - 0.2) * 14.0))', near: (_x, y, z) => z > 0.35 && y > 0.9 && y < 1.45 },
+  { off: 0.042, mask: 'min(min(-0.42 - p.z, p.y - 1.17), p.z + 0.8)', height: '0.006 * abs(sin(p.x * 26.0 + p.z * 4.0))', near: (_x, y, z) => z < -0.3 && y > 1.05 },
 ];
 
 /** The cloth from the withers to the rump, down past the shoulders; not the neck or tail. */
-const CLOTH: Piece = { off: 0.024, mask: 'min(min(p.y - 0.98, p.z + 0.83), max(0.03 - neck, 1.33 - p.y))' };
+const CLOTH: Piece = { off: 0.024, mask: 'min(min(p.y - 0.98, p.z + 0.83), max(0.03 - neck, 1.33 - p.y))', near: (_x, y, z) => y > 0.85 && z > -0.95 };
 
 /**
  * The skirt: pleated cloth hanging round the horse from under the cloth on its back, open behind for the
@@ -105,12 +105,17 @@ export function bard(choice: RiderChoice, metal: Metal, shadows: boolean): Dress
       return m;
     };
     const skinned = (g: THREE.BufferGeometry, m: THREE.Material, cast: boolean) => void added.push(wear(mesh, g, m, cast, shadows));
+    const partFor = (piece: Piece) => {
+      const g = partOf(mesh.geometry, piece.near!);
+      geometries.push(g);
+      return g;
+    };
     const paint = silksTexture(main, RIDER_COLOURS[choice.accent], choice.pattern, true);
     const skirt = skirtGeometry(mesh.skeleton.bones);
     geometries.push(skirt);
-    skinned(mesh.geometry, cut(own(new THREE.MeshStandardMaterial({ map: paint, color: paint ? '#ffffff' : main, roughness: 0.85 })), CLOTH, accent), false);
+    skinned(partFor(CLOTH), cut(own(new THREE.MeshStandardMaterial({ map: paint, color: paint ? '#ffffff' : main, roughness: 0.85 })), CLOTH, accent), false);
     skinned(skirt, own(skirtMaterial(paint, main, accent, model.wind)), shadows);
-    for (const plate of PLATES) skinned(mesh.geometry, cut(own(copyMetal(f.plate)), plate, f.trim.color), false);
+    for (const plate of PLATES) skinned(partFor(plate), cut(own(copyMetal(f.plate)), plate, f.trim.color), false);
 
     const piece = (bone: string, m: THREE.Material, g: THREE.BufferGeometry, at: [number, number, number], tilt = 0) => {
       geometries.push(g);

@@ -7,7 +7,7 @@ import type { Course } from '../sim/course';
 import type { RaceInput, RaceState } from '../sim/race';
 import type { HudRefs } from '../ui/Hud';
 import { Animals } from './Animals';
-import { Backdrop, Sun } from './Atmosphere';
+import { Backdrop, Sun, VIEW } from './Atmosphere';
 import type { Racer } from './content/animals';
 import { courseLook } from './content/skies';
 import { Effects } from './Effects';
@@ -20,6 +20,7 @@ import { Rain } from './Rain';
 import { Scenery } from './Scenery';
 import { Rider, type RiderHolder } from './Rider';
 import { Track } from './Track';
+import { useWarmUp, WarmUp } from './WarmUp';
 
 interface Props {
   course: Course;
@@ -34,16 +35,19 @@ interface Props {
   riderHolder: RiderHolder;
   hud: HudRefs;
   running: boolean;
+  /** Behind a menu with a 3D picture of its own: not worth drawing every frame. */
+  still: boolean;
   quality: Quality;
   onFinish: (time: number, penalty: number) => void;
 }
 
-export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, racers, riderHolder, hud, running, quality, onFinish }: Props) {
+export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, racers, riderHolder, hud, running, still, quality, onFinish }: Props) {
   const q = QUALITY[quality];
   const look = courseLook(course);
+  const { frameloop, onReady } = useWarmUp(still);
   return (
     // Remounts when the quality changes, so shadows and materials are set up fresh.
-    <Canvas key={quality} className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} camera={{ fov: 60, near: 0.3, far: 420, position: [0, 3.2, -7] }}>
+    <Canvas key={quality} className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} frameloop={frameloop} camera={{ fov: 60, near: 0.3, far: VIEW, position: [0, 3.2, -7] }}>
       <color attach="background" args={[look.haze]} />
       <fog attach="fog" args={[look.haze, ...look.fog]} />
       <Backdrop look={look} />
@@ -58,6 +62,7 @@ export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, r
       <Effects raceRef={raceRef} course={course} quality={q} />
       {look.rain && <Rain drops={q.particles * 4} />}
       <GameLoop raceRef={raceRef} inputRef={inputRef} session={session} rig={rig} rider={riderHolder} hud={hud} running={running} onFinish={onFinish} />
+      <WarmUp onReady={onReady} />
     </Canvas>
   );
 }

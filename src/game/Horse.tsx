@@ -7,10 +7,11 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { breedOf, coatOf, DEFAULT_HORSE, type Breed, type BreedBuild, type BreedHair, type Coat, type HorseChoice } from '../../shared/horses';
-import { ease, wrapAngle } from '../sim/math';
-import { feathers, maneAndTail } from './horseHair';
+import { clamp01, ease, wrapAngle } from '../sim/math';
+import { hairFor } from './horseHair';
 import { blown, coatMaterial, createWind, fix, refine, setMarks, wear, type Refined, type Wind } from './horseSkin';
 import { tackUp, type Tack } from './horseTack';
+import { Ready } from './WarmUp';
 
 export const HORSE_URL = '/models/horse.glb';
 useGLTF.preload(HORSE_URL);
@@ -61,6 +62,8 @@ export interface HorseModel {
   paint: Paint;
   /** See refine(). */
   ends: Refined['ends'];
+  /** The skin as it came. */
+  skin: THREE.BufferGeometry;
   /** Moves its hair, and anything else that blows about. */
   wind: Wind;
   mixer: THREE.AnimationMixer;
@@ -227,8 +230,9 @@ function makeModel(gltf: GLTF, fine: boolean): HorseModel {
   const mesh = meshes[0];
   if (!mesh) throw new Error('Horse model has no skinned mesh');
 
-  const paint = paintInfo(mesh.geometry, mesh.skeleton.bones);
-  const { geometry: skin, ends } = fine ? refine(mesh.geometry) : { geometry: mesh.geometry, ends: [] };
+  const gltfSkin = mesh.geometry;
+  const paint = paintInfo(gltfSkin, mesh.skeleton.bones);
+  const { geometry: skin, ends } = fine ? refine(gltfSkin) : { geometry: gltfSkin, ends: [] };
   const geometry = skin.clone();
   const n = geometry.getAttribute('position').count;
   geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -273,6 +277,7 @@ function makeModel(gltf: GLTF, fine: boolean): HorseModel {
     tack,
     paint,
     ends,
+    skin: gltfSkin,
     wind: createWind(),
     mixer,
     idle: action('Idle'),
@@ -311,11 +316,14 @@ export interface HorseRig {
   /** Gait cycle 0..1, shared by walk / trot / canter / gallop so they blend in step. */
   cycle: number;
   idleTime: number;
-  /** Seconds stood still. */
+  /** Seconds stood still; and the fidget it's at: which, how far into it (s), and how strongly (0..1). */
   still: number;
+  fidget: { which: number; at: number; weight: number };
   /** How it's turning (radians/s, + left) and gathering speed (m/s²), smoothed; and the heading and speed last frame. */
   turn: number;
   push: number;
+  /** Tipped over sideways into the turn (radians). */
+  lean: number;
   lastHeading: number;
   lastSpeed: number;
   /** Jump clip time and weight; flying = in a jump right now. */
@@ -334,8 +342,10 @@ export function createHorseRig(): HorseRig {
     cycle: 0,
     idleTime: 0,
     still: Math.random() * FIDGET_EVERY, // so a row of horses doesn't fidget as one
+    fidget: { which: 0, at: 0, weight: 0 },
     turn: 0,
     push: 0,
+    lean: 0,
     lastHeading: NaN,
     lastSpeed: 0,
     jumpT: 0,
@@ -355,6 +365,7 @@ function HorseModelView({ rig, horse, cloth, fine, dress }: { rig: HorseRig; hor
     return () => {
       if (rig.model === model) rig.model = null;
       model.mesh.geometry.dispose();
+      model.mesh.skeleton.dispose();
       (model.mesh.material as THREE.Material).dispose();
       model.tack.dispose();
     };
@@ -370,14 +381,14 @@ const PLAIN: BreedHair = { mane: 0.4, feather: 0 };
 
 /** Mane, tail and feathers for this breed and coat; returns how to take them off. */
 function growHair(model: HorseModel, { hair = PLAIN }: Breed, coat: Coat): () => void {
+  const { body, legs } = hairFor(model.skin, hair);
   const grown = [
-    { geometry: maneAndTail(model.mesh.geometry, hair), color: coat.points },
-    ...(hair.feather ? [{ geometry: feathers(model.mesh.geometry, hair.feather), color: coat.marks?.socks || coat.marks?.pattern === 'patches' ? '#efe9dc' : coat.legs }] : []),
+    { geometry: body, color: coat.points },
+    ...(legs ? [{ geometry: legs, color: coat.marks?.socks || coat.marks?.pattern === 'patches' ? '#efe9dc' : coat.legs }] : []),
   ].map(({ geometry, color }) => wear(model.mesh, geometry, blown(new THREE.MeshStandardMaterial({ color, vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), model.wind), true));
   return () =>
     grown.forEach((m) => {
       m.removeFromParent();
-      m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     });
 }
@@ -405,7 +416,9 @@ export function Horse({ rig, horse = DEFAULT_HORSE, cloth = '#1d2b55', fine = tr
       <group ref={(g) => { rig.body = g; }} position-y={d.pivotY}>
         <group position-y={d.lift - d.pivotY} scale={[d.scaleX, d.scale, d.scaleZ]}>
           <Suspense fallback={null}>
-            <HorseModelView rig={rig} horse={horse} cloth={cloth} fine={fine} dress={dress} />
+            <Ready>
+              <HorseModelView rig={rig} horse={horse} cloth={cloth} fine={fine} dress={dress} />
+            </Ready>
           </Suspense>
         </group>
       </group>
@@ -450,7 +463,6 @@ function overlayWeight(since: number, duration: number): number {
 const _q = new THREE.Quaternion();
 const _weights = [0, 0, 0, 0, 0];
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Weights for idle, walk, trot, canter, gallop at this speed (they sum to 1). */
 function gaitWeights(speed: number, out: number[]): void {
@@ -520,20 +532,24 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   m.hurt.setEffectiveWeight(hw * over);
   // Standing: steps round when it turns on the spot; now and then tosses its head, paws or grazes.
   const stand = _weights[0] * rest;
-  rig.still = p.speed < 0.2 && Math.abs(rig.turn) < 0.15 && rest > 0.99 ? rig.still + dt : 0;
   const step = stand * THREE.MathUtils.smoothstep(Math.abs(rig.turn), 0.15, 0.6);
   m.turns.forEach((a, i) => {
     a.time = (rig.idleTime * 1.2) % a.getClip().duration;
     a.setEffectiveWeight((i === 0) === rig.turn > 0 ? step : 0);
   });
-  const now = Math.floor(rig.still / FIDGET_EVERY);
-  let fidget = 0;
+  const f = rig.fidget;
+  rig.still = p.speed < 0.2 && Math.abs(rig.turn) < 0.15 && rest > 0.99 ? rig.still + dt : 0;
+  const turnOf = Math.floor(rig.still / FIDGET_EVERY);
+  if (turnOf > 0) {
+    f.which = turnOf % m.fidgets.length;
+    f.at = rig.still % FIDGET_EVERY;
+  } else f.at += dt; // disturbed: it fades out
+  const wanted = turnOf > 0 ? overlayWeight(f.at, Math.min(m.fidgets[f.which].getClip().duration, FIDGET_EVERY)) : 0;
+  f.weight += THREE.MathUtils.clamp(wanted - f.weight, -dt / 0.25, dt / 0.08);
+  const fidget = f.weight * stand;
   m.fidgets.forEach((a, i) => {
-    const at = rig.still % FIDGET_EVERY;
-    const w = now > 0 && now % m.fidgets.length === i ? overlayWeight(at, Math.min(a.getClip().duration, FIDGET_EVERY)) * stand : 0;
-    a.time = w > 0 ? at : 0;
-    a.setEffectiveWeight(w);
-    fidget += w;
+    if (i === f.which) a.time = Math.min(f.at, a.getClip().duration);
+    a.setEffectiveWeight(i === f.which ? fidget : 0);
   });
   m.idle.time = rig.idleTime % m.idle.getClip().duration;
   m.idle.setEffectiveWeight(Math.max(0, stand - step - fidget));
@@ -571,9 +587,12 @@ export function animateHorse(rig: HorseRig, p: HorsePose, dt: number): void {
 
   if (dt > 0) {
     const turned = Number.isNaN(rig.lastHeading) || p.spinning ? 0 : wrapAngle(p.heading - rig.lastHeading) / dt;
-    const k = ease(7, dt);
+    const k = ease(4, dt);
     rig.turn += (THREE.MathUtils.clamp(turned, -3, 3) - rig.turn) * k;
     rig.push += (THREE.MathUtils.clamp((p.speed - rig.lastSpeed) / dt, -12, 12) - rig.push) * k;
+    // Leans into a turn, more the faster it goes. A heavy animal: it takes a while to tip over, so quick taps left and right hardly show.
+    const lean = -THREE.MathUtils.clamp(Math.atan((p.speed * rig.turn) / 9.8) * 0.4, -0.16, 0.16) * (1 - rig.air);
+    rig.lean += (lean - rig.lean) * ease(2, dt);
     rig.lastHeading = p.heading;
     rig.lastSpeed = p.speed;
   }
@@ -587,8 +606,8 @@ export function animateHorse(rig: HorseRig, p: HorsePose, dt: number): void {
     let pitch = -Math.atan(p.slope) * (1 - rig.air);
     if (p.stumble > 0) pitch += Math.sin((p.stumble / 0.8) * Math.PI) * 0.25;
     rig.body.rotation.x = pitch;
-    // Leans into a turn, more the faster it goes, from the hooves.
-    const lean = -THREE.MathUtils.clamp(Math.atan((p.speed * rig.turn) / 9.8) * 0.55, -0.3, 0.3) * (1 - rig.air);
+    // From the hooves.
+    const { lean } = rig;
     rig.body.position.x = -Math.sin(lean) * rig.dims.pivotY;
     rig.body.position.y = Math.cos(lean) * rig.dims.pivotY;
     rig.body.rotation.z = lean + (p.sinceHit < 0.4 ? Math.sin(p.sinceHit * 40) * 0.12 * (1 - p.sinceHit / 0.4) : 0);

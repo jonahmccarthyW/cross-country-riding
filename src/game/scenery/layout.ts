@@ -6,6 +6,7 @@ import { OBSTACLES } from '../../sim/content/obstacles';
 import { centerX, groundY, routeHeading, terrainY, type Course } from '../../sim/course';
 import { inFinishArea, marqueeSpots, nearFence, standSpot } from '../../sim/props';
 import { createRng, range, type Rng } from '../../sim/rng';
+import { landY } from '../land';
 import type { BiomeLook } from '../content/biomes';
 import { placeProp, SHIRT_COLOURS } from '../content/props';
 import type { QualitySettings } from '../quality';
@@ -68,7 +69,7 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
   const z1 = course.length + Z_AFTER;
   const out: Layout = { placed: [], landmarks: [], flags: [], marquees: [], stand: placeStand(course) };
   const blocked = (x: number, z: number, margin: number) => nearFence(course, x, z, margin) || inFinishArea(course, x, z);
-  const add = (type: string, x: number, z: number, s: number, rot = rng() * Math.PI * 2, y = terrainY(course, x, z)) => {
+  const add = (type: string, x: number, z: number, s: number, rot = rng() * Math.PI * 2, y = landY(course, x, z)) => {
     const def = PROPS[type];
     const p = placeProp({ type, x, y, z, s, rot, r: def ? def.radius * s : 0, shade: rng() * 2 - 1 });
     if (p) out.placed.push(p);
@@ -112,19 +113,20 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
 
   // Landmarks, spaced out along the course: each entry is one building or a small group.
   const nLandmarks = Math.round((look.landmarks.perKm * course.length) / 1000);
-  for (let n = 0; n < nLandmarks; n++) {
-    const s = side();
-    const group = pickFrom(look.landmarks.groups);
-    const z = 40 + ((n + range(rng, 0.2, 0.8)) / nLandmarks) * (course.length - 60);
-    const off = reach + range(rng, 9, 24);
+  const landmark = (rng: Rng, s: number, z: number, off: number) => {
+    const group = look.landmarks.groups[Math.floor(rng() * look.landmarks.groups.length)];
     group.forEach((model, k) => {
       const lz = z + k * 13;
       const x = centerX(course, lz) + s * (off + (k % 2) * 4);
       if (inFinishArea(course, x, lz) || marqueeSpots(course).some((m) => Math.hypot(m.x - x, m.z - lz) < 16)) return;
       // Stand it on the lowest ground under it.
-      const y = Math.min(...[-4, 0, 4].flatMap((dx) => [-4, 0, 4].map((dz) => terrainY(course, x + dx, lz + dz))));
+      const y = Math.min(...[-4, 0, 4].flatMap((dx) => [-4, 0, 4].map((dz) => landY(course, x + dx, lz + dz))));
       out.landmarks.push({ model, scale: (CRAGS[model] ?? 1) * range(rng, 0.9, 1.2), x, y, z: lz, rot: routeHeading(course, lz) - (s * Math.PI) / 2 + range(rng, -0.35, 0.35) });
     });
+  };
+  for (let n = 0; n < nLandmarks; n++) {
+    const s = side();
+    landmark(rng, s, 40 + ((n + range(rng, 0.2, 0.8)) / nLandmarks) * (course.length - 60), reach + range(rng, 9, 24));
   }
   const nearLandmark = (x: number, z: number) => out.landmarks.some((l) => Math.hypot(l.x - x, l.z - z) < LANDMARK_CLEAR);
 
@@ -140,6 +142,19 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
       if (Math.abs(tx - centerX(course, tz)) < reach || blocked(tx, tz, 8) || nearLandmark(tx, tz)) continue;
       add(pickFrom(look.decorTrees), tx, tz, range(rng, 0.8, 1.5));
     }
+  }
+
+  // Woods and a few buildings on the hills, all round the course. Their own random numbers again.
+  const hills = createRng(course.seed ^ 0x2748774c);
+  const farSide = () => (course.cliffSide !== 0 ? -course.cliffSide : sideOf(hills));
+  for (let n = Math.floor((course.length / 400) * q.scenery); n > 0; n--) landmark(hills, farSide(), range(hills, 60, course.length), reach + range(hills, 70, 170));
+  for (let n = Math.floor(((course.length + 500) / 16) * q.scenery * Math.min(look.decorAmount, 1.3)); n > 0; n--) {
+    const z = range(hills, -250, course.length + 330);
+    // Past the ends they stand across the way as well.
+    const past = z < -120 || z > course.length + 150;
+    const x = centerX(course, z) + farSide() * (past ? range(hills, 0, 250) : reach + 60 + 210 * hills());
+    const kind = look.decorTrees[Math.floor(hills() * look.decorTrees.length)];
+    for (let k = 3 + Math.floor(hills() * 6); k > 0; k--) add(kind, x + range(hills, -13, 13), z + range(hills, -13, 13), range(hills, 0.9, 1.8), hills() * Math.PI * 2);
   }
 
   // Bushes along the rails (steeplechase) or just outside the field edge.

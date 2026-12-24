@@ -8,6 +8,7 @@ import type { BiomeLook } from './content/biomes';
 import { courseLook } from './content/skies';
 import { box, build, cyl, type Part } from './lowpoly';
 import type { QualitySettings } from './quality';
+import { Ready } from './WarmUp';
 import { layout, STAND, standTier, type Landmark, type Layout, type Spot } from './scenery/layout';
 import { blowWind, useSceneryModels, type ModelPart, type Models } from './scenery/models';
 import { Scatter } from './scenery/Scatter';
@@ -172,7 +173,9 @@ export function Scenery({ course, quality }: { course: Course; quality: QualityS
   return (
     <group>
       <Suspense fallback={null}>
-        <ModelScenery items={items} look={look} quality={quality} />
+        <Ready>
+          <ModelScenery items={items} look={look} quality={quality} />
+        </Ready>
       </Suspense>
       <Instances geometry={GEOMETRY.pole} items={poles} shadows={sh} />
       <Instances geometry={GEOMETRY.pennant} items={items.flags} shadows={sh} doubleSide />

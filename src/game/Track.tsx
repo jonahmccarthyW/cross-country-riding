@@ -6,7 +6,9 @@ import type { QualitySettings } from './quality';
 import type { BiomeLook } from './content/biomes';
 import { courseLook } from './content/skies';
 import { PATCH_LOOKS } from './content/patches';
-import { tex } from './textures';
+import { landY } from './land';
+import { NOISE } from './noise';
+import { tex, type GroundName } from './textures';
 
 const SAMPLE = 2; // metres between track samples
 const POST_SPACING = 5;
@@ -16,27 +18,42 @@ const Z_BEFORE = 40;
 const Z_AFTER = 80;
 
 /** Metres per repeat of the ground textures. */
-const GRASS_TILE = 6;
-const DIRT_TILE = 5;
+export const GRASS_TILE = 3;
+const DIRT_TILE = 3;
 
-/** Stops the ground repeating like tiles: mixes in the same picture bigger and turned, more so further off. */
-const unrepeat: THREE.Material['onBeforeCompile'] = (s) => {
-  s.fragmentShader = s.fragmentShader.replace(
+/**
+ * Stops the ground repeating like tiles: it changes over, patch by patch, between the picture and the same
+ * picture turned, with a bigger one mixed in further off; and it's lighter and darker over whole stretches.
+ * With WORN, soil shows through where the turf has gone.
+ */
+function groundShader(this: THREE.Material, s: Parameters<THREE.Material['onBeforeCompile']>[0]): void {
+  if (this.defines?.WORN !== undefined) s.uniforms.soil = { value: tex('dirt') };
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\nuniform sampler2D soil;`).replace(
     '#include <map_fragment>',
     `#ifdef USE_MAP
-      vec4 closeUp = texture2D(map, vMapUv);
-      vec4 broad = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.31);
-      diffuseColor *= mix(closeUp, broad, 0.3 + 0.35 * smoothstep(12.0, 70.0, vViewPosition.z));
+      vec4 turned = texture2D(map, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 0.83 + 0.37);
+      vec4 near = mix(texture2D(map, vMapUv), turned, smoothstep(0.42, 0.58, cloudy(vec3(vMapUv * 0.6, 3.0))));
+      vec4 broad = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.17);
+      vec3 ground = mix(near, broad, 0.15 + 0.4 * smoothstep(12.0, 90.0, vViewPosition.z)).rgb;
+      ground *= mix(vec3(0.84, 0.88, 0.86), vec3(1.16, 1.11, 1.0), cloudy(vec3(vMapUv * 0.09, 5.0)));
+      #ifdef WORN
+        float bare = cloudy(vec3(vMapUv * 0.22, 1.0)) + 0.35 * cloudy(vec3(vMapUv * 1.3, 2.0)) - 0.6 * dot(near.rgb, vec3(0.33));
+        ground = mix(ground, texture2D(soil, vMapUv).rgb, smoothstep(0.86, 0.96, bare));
+      #endif
+      diffuseColor.rgb *= ground;
     #endif`,
   );
-};
+}
+
+/** A ground's picture and, on High graphics, its bumps, to spread on a GroundMaterial. */
+export const surface = (name: GroundName, quality: QualitySettings, rx = 1, ry = 1) => ({ map: tex(name, rx, ry), normalMap: quality.detail ? tex(`${name}Bumps`, rx, ry) : null });
 
 /**
  * The material of every ground surface. `layer`: how many surfaces lie under it. Each layer is drawn as
- * if a touch nearer, so they never flicker through each other.
+ * if a touch nearer, so they never flicker through each other. `worn`: soil shows through here and there.
  */
-export function GroundMaterial({ layer = 0, ...props }: { layer?: number } & ThreeElements['meshLambertMaterial']) {
-  return <meshLambertMaterial onBeforeCompile={unrepeat} polygonOffset={layer > 0} polygonOffsetFactor={-layer} polygonOffsetUnits={-layer * 4} {...props} />;
+export function GroundMaterial({ layer = 0, worn = false, ...props }: { layer?: number; worn?: boolean } & ThreeElements['meshLambertMaterial']) {
+  return <meshLambertMaterial onBeforeCompile={groundShader} defines={worn ? { WORN: '' } : {}} polygonOffset={layer > 0} polygonOffsetFactor={-layer} polygonOffsetUnits={-layer * 4} {...props} />;
 }
 
 /** A thin band on the ground from (x0, z) to (x1, z), `depth` along the course. Adds to `positions` and `indices`. */
@@ -126,12 +143,13 @@ function rail(course: Course, off: number, y0: number, y1: number): THREE.Buffer
 
 // Field columns (offsets from the route): fine near the lane, coarser further out. The lane's own
 // columns are among them and rows are every SAMPLE metres, so the lane sits exactly on the field.
+const FIELD_ENDS = 380; // how far it goes past both ends of the course (m)
 const FIELD_OFFSETS = (() => {
-  const half = [0, 1, 2, 3, 4, 5, 6.5, 8, 10, 12, 15, 18, 22, 26, 30, 35, 40, 44, 46, 50, 57, 66, 78, 92, 110, 135, 165, 200, 245, 290];
+  const half = [0, 1, 2, 3, 4, 5, 6.5, 8, 10, 12, 15, 18, 22, 26, 30, 35, 40, 44, 46, 50, 57, 66, 78, 92, 110, 130, 150, 170, 190, 215, 240, 270, 300, 340, 390];
   return [...half.slice(1).reverse().map((x) => -x), ...half];
 })();
 
-/** Rolling field for cross country, following the route, with patchy shades over the grass texture. */
+/** The rolling field, following the route, and the hills round it, with patchy shades over the ground's picture. */
 function terrainGeometry(course: Course, look: BiomeLook): THREE.BufferGeometry {
   const shadeA = new THREE.Color(...look.shadeA);
   const shadeB = new THREE.Color(...look.shadeB);
@@ -144,17 +162,17 @@ function terrainGeometry(course: Course, look: BiomeLook): THREE.BufferGeometry 
   const indices: number[] = [];
   const c = new THREE.Color();
   let row = 0;
-  for (let z = -Z_BEFORE - 120; z <= course.length + Z_AFTER + 120; z += SAMPLE) {
+  for (let z = -FIELD_ENDS; z <= course.length + FIELD_ENDS; z += SAMPLE) {
     const cx = centerX(course, z);
     for (let i = 0; i < cols; i++) {
       const x = cx + FIELD_OFFSETS[i];
-      const y = terrainY(course, x, z);
+      const y = landY(course, x, z);
       positions.push(x, y, z);
       uvs.push(x / GRASS_TILE, z / GRASS_TILE);
-      const patch = 0.5 + 0.25 * Math.sin(x * 0.045 + z * 0.031) + 0.2 * Math.sin(x * 0.13 - z * 0.09) + y * 0.03;
+      const patch = 0.5 + 0.25 * Math.sin(x * 0.045 + z * 0.031) + 0.2 * Math.sin(x * 0.13 - z * 0.09) + Math.min(y, 12) * 0.03;
       c.copy(shadeA).lerp(shadeB, Math.min(1, Math.max(0, patch)));
       // Worn patches: irregular islands, more of them on the high ground.
-      const worn = Math.sin(x * 0.11 + 1.7 * Math.sin(z * 0.053)) * Math.sin(z * 0.087 + 1.3 * Math.sin(x * 0.071)) + 0.25 * Math.sin(x * 0.43 + z * 0.37) + y * 0.02;
+      const worn = Math.sin(x * 0.11 + 1.7 * Math.sin(z * 0.053)) * Math.sin(z * 0.087 + 1.3 * Math.sin(x * 0.071)) + 0.25 * Math.sin(x * 0.43 + z * 0.37) + Math.min(y, 12) * 0.02;
       c.lerp(shadeC, THREE.MathUtils.smoothstep(worn, 0.45, 0.95) * 0.75);
       // Bare rock down a cliff face.
       if (course.cliffSide !== 0 && FIELD_OFFSETS[i] * course.cliffSide > course.halfWidth + 0.5) c.copy(rock);
@@ -324,8 +342,10 @@ function SteeplechaseTrack({ course, quality }: { course: Course; quality: Quali
   const hw = course.halfWidth;
   const railX = hw + RAIL_GAP;
   const sh = quality.shadows;
+  const look = courseLook(course);
   const geos = useMemo(
     () => ({
+      field: terrainGeometry(course, look),
       // Dirt track (solid), with edges that fade into the grass over a metre and a bit.
       surface: strip(
         course,
@@ -354,21 +374,19 @@ function SteeplechaseTrack({ course, quality }: { course: Course; quality: Quali
         rail(course, -railX, 0.4, 0.5),
       ],
     }),
-    [course, hw, railX],
+    [course, look, hw, railX],
   );
-  const groundLength = course.length + 600;
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0, course.length / 2]} receiveShadow={sh}>
-        <planeGeometry args={[640, groundLength]} />
-        <GroundMaterial map={tex('grass', 640 / GRASS_TILE, groundLength / GRASS_TILE)} />
+      <mesh geometry={geos.field} receiveShadow={sh}>
+        <GroundMaterial worn={look.ground === 'grass'} {...surface(look.ground, quality)} vertexColors />
       </mesh>
       <mesh geometry={geos.surface} receiveShadow={sh}>
-        <GroundMaterial layer={1} map={tex('dirt')} />
+        <GroundMaterial layer={1} {...surface('dirt', quality)} />
       </mesh>
       {geos.edges.map((g, i) => (
         <mesh key={i} geometry={g} receiveShadow={sh}>
-          <GroundMaterial layer={1} map={tex('dirt')} vertexColors transparent depthWrite={false} />
+          <GroundMaterial layer={1} {...surface('dirt', quality)} vertexColors transparent depthWrite={false} />
         </mesh>
       ))}
       {geos.rails.map((g, i) => (
@@ -424,14 +442,14 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
   return (
     <group>
       <mesh geometry={geos.terrain} receiveShadow={sh}>
-        <GroundMaterial map={tex(ground)} vertexColors />
+        <GroundMaterial worn={ground === 'grass'} {...surface(ground, quality)} vertexColors />
       </mesh>
       <mesh geometry={geos.lane} receiveShadow={sh}>
-        <GroundMaterial layer={1} map={tex(ground)} vertexColors />
+        <GroundMaterial layer={1} {...surface(ground, quality)} vertexColors />
       </mesh>
       {geos.laneEdges.map((g, i) => (
         <mesh key={i} geometry={g} receiveShadow={sh}>
-          <GroundMaterial layer={1} map={tex(ground)} vertexColors transparent depthWrite={false} />
+          <GroundMaterial layer={1} {...surface(ground, quality)} vertexColors transparent depthWrite={false} />
         </mesh>
       ))}
       {geos.rails.map((g, i) => (
