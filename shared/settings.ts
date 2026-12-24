@@ -38,7 +38,7 @@ export interface CourseSettings {
 
 type NumericSetting = Exclude<keyof CourseSettings, 'kind' | 'biome' | 'sky'>;
 
-export const DEFAULT_SETTINGS: CourseSettings = { kind: 'steeplechase', length: 1200, obstacles: 3, curves: 2, hills: 2, biome: 'meadow', sky: 'day' };
+export const DEFAULT_SETTINGS: CourseSettings = { kind: 'steeplechase', length: 800, obstacles: 3, curves: 2, hills: 2, biome: 'meadow', sky: 'day' };
 
 export const SETTING_LIMITS: Record<NumericSetting, { min: number; max: number; step: number }> = {
   length: { min: 600, max: 2400, step: 200 },
