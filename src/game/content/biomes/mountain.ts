@@ -24,6 +24,7 @@ export const mountain: BiomeLook = {
   decorAmount: 0.8,
   grass: { root: '#3a5a2a', tip: '#a3c46a', amount: 0.6 },
   undergrowth: [{ type: 'flower', perMetre: 1.1 }, { type: 'longgrass', perMetre: 1.4 }, { type: 'fern', perMetre: 0.6 }],
+  dressing: [{ type: 'pine', count: 2, scale: [0.13, 0.19] }, { type: 'flower', count: 3, scale: [0.8, 1.2] }],
   landmarks: { groups: [['rock1', 'rock3'], ['rock3'], ['tent', 'tent'], ['stable'], ['rock1']], perKm: 4 },
   snow: false,
 };

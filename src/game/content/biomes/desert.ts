@@ -24,6 +24,7 @@ export const desert: BiomeLook = {
   decorAmount: 0.8,
   grass: { root: '#8a7a48', tip: '#d8c48a', amount: 0.2 },
   undergrowth: [{ type: 'drygrass', perMetre: 0.7 }],
+  dressing: [{ type: 'drybush', count: 2, scale: [0.4, 0.7] }],
   landmarks: { groups: [['redrock', 'redrock'], ['redrock'], ['tent', 'tent'], ['windmill'], ['redrock']], perKm: 5 },
   snow: false,
 };

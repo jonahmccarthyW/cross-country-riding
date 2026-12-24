@@ -24,6 +24,7 @@ export const forest: BiomeLook = {
   decorAmount: 2,
   grass: { root: '#2e5220', tip: '#86b450', amount: 0.8 },
   undergrowth: [{ type: 'fern', perMetre: 2.6 }, { type: 'mushroom', perMetre: 0.5 }, { type: 'flower', perMetre: 0.7 }, { type: 'longgrass', perMetre: 1.2 }],
+  dressing: [{ type: 'pine', count: 2, scale: [0.13, 0.19] }, { type: 'bush', count: 1, scale: [0.35, 0.5] }, { type: 'flower', count: 5, scale: [0.8, 1.2] }],
   landmarks: { groups: [['stable'], ['tent', 'tent']], perKm: 2 },
   snow: false,
 };

@@ -24,6 +24,7 @@ export const meadow: BiomeLook = {
   decorAmount: 1,
   grass: { root: '#355f24', tip: '#9cc95c', amount: 1 },
   undergrowth: [{ type: 'flower', perMetre: 2.2 }, { type: 'longgrass', perMetre: 2 }, { type: 'fern', perMetre: 0.2 }],
+  dressing: [{ type: 'pine', count: 2, scale: [0.13, 0.19] }, { type: 'bush', count: 1, scale: [0.35, 0.5] }, { type: 'flower', count: 5, scale: [0.8, 1.2] }],
   landmarks: { groups: [['barn', 'silo'], ['stable'], ['windmill'], ['barn'], ['windmill']], perKm: 3.5 },
   edgeFence: true,
   snow: false,

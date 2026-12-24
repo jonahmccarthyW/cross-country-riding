@@ -1,11 +1,12 @@
 // Shapes shared by the fence looks.
 import { useFrame } from '@react-three/fiber';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DROP_RAMP, DROP_SIDE, dropMoundHeight } from '../../../sim/content/obstacles/drop';
 import type { Obstacle } from '../../../sim/course';
 import { createRng, range } from '../../../sim/rng';
+import { box, build, type Part } from '../../lowpoly';
 import { tex } from '../../textures';
 
 /** Set uv from a planar projection: u = x, v = (y + z) (metres / tile). */
@@ -157,18 +158,87 @@ function logMaterials(w: number): THREE.Material[] {
   return mats;
 }
 
-export function Log({ w, r, y, z = 0, look }: { w: number; r: number; y: number; z?: number; look: Look }) {
+/** A log: across the fence, or sloping up away from the rider if `tilt` is set (its angle from upright). */
+export interface LogAt {
+  at: readonly [number, number, number];
+  r: number;
+  len: number;
+  tilt?: number;
+}
+
+const LOG = new THREE.CylinderGeometry(1, 1.05, 1, 12);
+
+/** Logs of the same length, drawn together. */
+export function Logs({ logs, look }: { logs: LogAt[]; look: Look }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const o = new THREE.Object3D();
+    logs.forEach(({ at, r, len, tilt }, i) => {
+      o.position.set(...at);
+      o.rotation.set(tilt ?? 0, 0, tilt === undefined ? Math.PI / 2 : 0);
+      o.scale.set(r, len, r);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [logs]);
+  return <instancedMesh key={logs.length} ref={ref} args={[LOG, logMaterials(logs[0].len), logs.length]} castShadow={look.shadows} receiveShadow={look.shadows} />;
+}
+
+export function Log({ w, r, y, look }: { w: number; r: number; y: number; look: Look }) {
+  const logs = useMemo(() => [{ at: [0, y, 0] as const, r, len: w }], [w, r, y]);
+  return <Logs logs={logs} look={look} />;
+}
+
+/** A shape from build(), in its own colours. */
+export function Built({ geo, look }: { geo: THREE.BufferGeometry; look: Look }) {
   return (
-    <mesh position={[0, y, z]} rotation-z={Math.PI / 2} material={logMaterials(w)} castShadow={look.shadows} receiveShadow={look.shadows}>
-      <cylinderGeometry args={[r, r * 1.05, w, 12]} />
+    <mesh geometry={geo} castShadow={look.shadows} receiveShadow={look.shadows}>
+      <meshLambertMaterial vertexColors side={THREE.DoubleSide} />
     </mesh>
   );
 }
 
-/** Red-and-white striped pole across the fence. */
-export function Pole({ w, y, z, look }: { w: number; y: number; z: number; look: Look }) {
+/** A dry stone wall, standing on the ground. */
+function stoneWall(w: number, h: number, d: number): THREE.BufferGeometry {
+  const rng = createRng(Math.round(w * 100));
+  const rows = Math.max(1, Math.round(h / 0.22));
+  const parts: Part[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let x = -w / 2; x < w / 2 - 0.05; ) {
+      const len = Math.min(range(rng, 0.3, 0.6), w / 2 - x);
+      parts.push({ geo: box(len - 0.02, h / rows - 0.015, d * range(rng, 0.85, 1)), color: rng() < 0.3 ? '#8d8a80' : '#aaa598', at: [x + len / 2, ((r + 0.5) * h) / rows, 0] });
+      x += len;
+    }
+  }
+  return build(parts, 0.12);
+}
+
+export type EdgeKind = 'timber' | 'stone' | 'bark';
+
+/** Edging across a fence, `h` high from `y` up: a plank, stones, or a stack of logs. */
+export function Edge({ kind, w, h, d, y = 0, z, look }: { kind: EdgeKind; w: number; h: number; d: number; y?: number; z: number; look: Look }) {
+  const stones = useMemo(() => (kind === 'stone' ? stoneWall(w, h, d) : null), [kind, w, h, d]);
+  const logs = useMemo((): LogAt[] => {
+    const n = Math.max(1, Math.round(h / 0.27));
+    return Array.from({ length: n }, (_, i) => ({ at: [0, ((i + 0.5) * h) / n, 0], r: h / n / 2, len: w }));
+  }, [w, h]);
   return (
-    <mesh position={[0, y, z]} rotation-z={Math.PI / 2} castShadow={look.shadows}>
+    <group position={[0, y, z]}>
+      {kind === 'timber' && <Box size={[w, h, d]} at={[0, h / 2, 0]} map={tex('planks', Math.round(w / 2), 0.25)} look={look} />}
+      {kind === 'bark' && <Logs logs={logs} look={look} />}
+      {stones && <Built geo={stones} look={look} />}
+    </group>
+  );
+}
+
+/** Red-and-white striped pole across the fence. */
+export function Pole({ w, y, look }: { w: number; y: number; look: Look }) {
+  return (
+    <mesh position={[0, y, 0]} rotation-z={Math.PI / 2} castShadow={look.shadows}>
       <cylinderGeometry args={[0.05, 0.05, w, 8]} />
       <meshLambertMaterial map={tex('stripes', 1, Math.round(w / 1.2))} />
     </mesh>
@@ -194,23 +264,20 @@ export function Water({ w, d, y, z = 0, opacity = 0.9 }: { w: number; d: number;
   );
 }
 
-/** Red flag on the rider's right (−x), white on the left (+x). */
+/** Slim white posts with small flags: red on the rider's right (−x), white on the left (+x). */
 export function Flags({ w, top, look }: { w: number; top: number; look: Look }) {
-  return (
-    <group>
-      {([
-        [-1, '#d62f2f'],
-        [1, '#ffffff'],
-      ] as const).map(([side, color]) => (
-        <group key={side} position={[side * (w / 2 + 0.35), 0, 0]}>
-          <Box size={[0.08, top + 1.6, 0.08]} at={[0, (top + 1.6) / 2 - 0.2, 0]} color="#dddddd" look={look} />
-          <mesh position={[side * 0.3, top + 1.15, 0]} castShadow={look.shadows}>
-            <boxGeometry args={[0.6, 0.4, 0.03]} />
-            <meshLambertMaterial color={color} side={THREE.DoubleSide} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
+  const geo = useMemo(() => {
+    const h = top + 1.4;
+    return build(
+      ([[-1, '#d62f2f'], [1, '#ffffff']] as const).flatMap(([side, color]): Part[] => {
+        const x = side * (w / 2 + 0.35);
+        return [
+          { geo: box(0.06, h + 0.2, 0.06), color: '#f6f6f2', at: [x, (h - 0.2) / 2, 0] },
+          { geo: box(0.42, 0.3, 0.03), color, at: [x + side * 0.22, h - 0.17, 0] },
+        ];
+      }),
+      0,
+    );
+  }, [w, top]);
+  return <Built geo={geo} look={look} />;
 }
-

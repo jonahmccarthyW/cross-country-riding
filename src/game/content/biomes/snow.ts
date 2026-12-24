@@ -24,6 +24,7 @@ export const snow: BiomeLook = {
   decorAmount: 1.3,
   grass: { root: '#7a8a6a', tip: '#c8d2b8', amount: 0 },
   undergrowth: [{ type: 'longgrass', perMetre: 0.25 }],
+  dressing: [{ type: 'snowpine', count: 2, scale: [0.13, 0.19] }],
   landmarks: { groups: [['stable'], ['barn'], ['tent'], ['rock3', 'rock1']], perKm: 3 },
   edgeFence: true,
   snow: true,

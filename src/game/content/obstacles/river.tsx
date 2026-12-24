@@ -5,7 +5,7 @@ import { RIVER_DEPTH, RIVER_SURFACE } from '../../../sim/content/obstacles/river
 import { createRng, range } from '../../../sim/rng';
 import { tex } from '../../textures';
 import { Water } from './parts';
-import type { ObstacleLook } from './types';
+import type { FenceStyle, ObstacleLook } from './types';
 
 /** Reeds in clumps along both banks, leaving the lane clear. */
 function bankReeds(w: number, d: number, seed: number): THREE.BufferGeometry {
@@ -31,7 +31,9 @@ function bankReeds(w: number, d: number, seed: number): THREE.BufferGeometry {
   return geo;
 }
 
-export const river: ObstacleLook = {
+const crossing: FenceStyle = {
+  name: 'The River',
+  made: 'water',
   Mesh: ({ o, w }) => {
     const d = o.depth;
     const reedMesh = useMemo(() => bankReeds(w, d, Math.floor(o.z * 5)), [o, w, d]);
@@ -48,5 +50,6 @@ export const river: ObstacleLook = {
       </group>
     );
   },
-  top: () => 0,
 };
+
+export const river: ObstacleLook = { styles: [crossing], top: () => 0 };

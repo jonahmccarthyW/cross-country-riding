@@ -1,6 +1,8 @@
-import { Log } from './parts';
+import { barStyles } from './bars';
 import type { ObstacleLook } from './types';
 
 export const log: ObstacleLook = {
-  Mesh: ({ o, w, look }) => <Log w={w} r={o.height / 2} y={o.height / 2} look={look} />,
+  styles: barStyles({ bark: 'Fallen Oak', hollow: 'Hollow Oak', woodpile: 'Woodpile', straw: 'Straw Bales', boxes: 'White Boxes' }, ({ o, w, look, Bar }) => (
+    <Bar w={w} d={o.depth} h={o.height} look={look} />
+  )),
 };

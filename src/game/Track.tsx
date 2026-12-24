@@ -194,21 +194,26 @@ function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: 
   );
 }
 
-/** A disc that follows the ground, for an ice or mud patch. */
-function patchGeometry(course: Course, cx: number, cz: number, r: number): THREE.BufferGeometry {
+/**
+ * A disc that follows the ground (`height`), for ice, mud or worn earth. `rz`: its size along the
+ * course, if it isn't round. Its vertex colours fade out at the edge, for materials that use them.
+ */
+export function patchGeometry(course: Course, cx: number, cz: number, r: number, rz = r, height = terrainY): THREE.BufferGeometry {
   const RINGS = 4;
   const SEGS = 20;
-  const positions: number[] = [cx, terrainY(course, cx, cz) + 0.05, cz];
+  const positions: number[] = [cx, height(course, cx, cz) + 0.05, cz];
+  const colors: number[] = [1, 1, 1, 1];
   const indices: number[] = [];
   for (let ring = 1; ring <= RINGS; ring++) {
-    const rr = (r * ring) / RINGS;
+    const out = ring / RINGS;
     for (let k = 0; k < SEGS; k++) {
       const a = (k / SEGS) * Math.PI * 2;
       // A wobbly edge, so patches don't look like perfect circles.
       const wob = ring === RINGS ? 1 + 0.12 * Math.sin(a * 3 + cx) + 0.08 * Math.sin(a * 5 + cz) : 1;
-      const x = cx + Math.cos(a) * rr * wob;
-      const z = cz + Math.sin(a) * rr * wob;
-      positions.push(x, terrainY(course, x, z) + 0.05, z);
+      const x = cx + Math.cos(a) * r * out * wob;
+      const z = cz + Math.sin(a) * rz * out * wob;
+      positions.push(x, height(course, x, z) + 0.05, z);
+      colors.push(1, 1, 1, ring === RINGS ? 0 : 1);
     }
   }
   const at = (ring: number, k: number) => (ring === 0 ? 0 : 1 + (ring - 1) * SEGS + (k % SEGS));
@@ -218,6 +223,8 @@ function patchGeometry(course: Course, cx: number, cz: number, r: number): THREE
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(positions.flatMap((_, i) => (i % 3 === 0 ? [positions[i] / 2, positions[i + 2] / 2] : [])), 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;

@@ -2,7 +2,8 @@
 // only for looks: trees beyond the field, undergrowth, farm buildings, the crowd, flags and marquees.
 import * as THREE from 'three';
 import { PROPS } from '../../sim/content/props';
-import { centerX, routeHeading, terrainY, type Course } from '../../sim/course';
+import { OBSTACLES } from '../../sim/content/obstacles';
+import { centerX, groundY, routeHeading, terrainY, type Course } from '../../sim/course';
 import { inFinishArea, marqueeSpots, nearFence, standSpot } from '../../sim/props';
 import { createRng, range, type Rng } from '../../sim/rng';
 import type { BiomeLook } from '../content/biomes';
@@ -59,6 +60,31 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
   for (const p of course.props) {
     const at = placeProp(p);
     if (at) out.placed.push(at);
+  }
+
+  // Small firs, bushes and flowers beside both flags of every fence, on the take-off side. Their own
+  // random numbers, so the rest of the scenery stays where it was. Low graphics: only the first kind.
+  if (xc) {
+    const dress = createRng(course.seed ^ 0x71374491);
+    const kinds = q.detail ? look.dressing : look.dressing.slice(0, 1);
+    for (const o of course.obstacles) {
+      if (OBSTACLES[o.type].flagged === false) continue;
+      for (const s of [-1, 1]) {
+        for (const k of kinds) {
+          for (let n = 0; n < k.count; n++) {
+            const x = o.cx + s * (o.width / 2 + range(dress, 0.95, 1.9));
+            const z = o.z + range(dress, -0.5, 0.9);
+            const size = range(dress, k.scale[0], k.scale[1]);
+            const rot = dress() * Math.PI * 2;
+            const shade = dress() * 2 - 1;
+            const off = x - centerX(course, z);
+            if (Math.abs(off) > hw - 1) continue; // past the field's edge (maybe over the cliff)
+            const p = placeProp({ type: k.type, x, y: groundY(course, x, z), z, s: size, rot, r: 0, shade });
+            if (p) out.placed.push(p);
+          }
+        }
+      }
+    }
   }
 
   // Out of reach: beyond the cross-country field edge, or outside the steeplechase rails.

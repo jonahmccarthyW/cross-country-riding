@@ -13,6 +13,8 @@ export interface HudRefs {
   wrongWay: HTMLElement | null;
   /** How well the last jump was timed. */
   jump: HTMLElement | null;
+  /** Number and name of the fence coming up. */
+  fence: HTMLElement | null;
 }
 
 export function createHudRefs(): HudRefs {
@@ -28,6 +30,7 @@ export function createHudRefs(): HudRefs {
     gap: null,
     wrongWay: null,
     jump: null,
+    fence: null,
   };
 }
 
@@ -64,6 +67,7 @@ export function Hud({ refs }: { refs: HudRefs }) {
       </div>
       <div className="hud-gap" ref={(e) => { refs.gap = e; }} />
       <div className="hud-status" ref={(e) => { refs.status = e; }} />
+      <div className="hud-fence" ref={(e) => { refs.fence = e; }} />
     </div>
     </>
   );

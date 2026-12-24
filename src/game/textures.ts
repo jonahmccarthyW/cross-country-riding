@@ -2,7 +2,7 @@
 // `tex(name, rx, ry)` hands out a copy with its own repeat that shares the same image on the GPU.
 import * as THREE from 'three';
 
-export type TextureName = 'grass' | 'dirt' | 'bark' | 'logEnd' | 'planks' | 'brush' | 'earth' | 'stripes' | 'water' | 'dot' | 'sand' | 'snow';
+export type TextureName = 'grass' | 'dirt' | 'bark' | 'logEnd' | 'planks' | 'brush' | 'earth' | 'stripes' | 'water' | 'dot' | 'sand' | 'snow' | 'straw';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -177,6 +177,17 @@ const PAINTERS: Record<TextureName, { size: number; paint: (ctx: Ctx, s: number)
       blotches(ctx, s, 25, 20, 60, () => hsl(26, 30, between(20, 38), 0.45));
       strokes(ctx, s, 120, [8, 25], [0, Math.PI * 2], 1.2, () => hsl(30, 25, between(40, 50), 0.5)); // roots
       speckles(ctx, s, 600, 2.4, () => hsl(30, between(5, 25), between(25, 60), 0.75));
+    },
+  },
+  straw: {
+    size: 256,
+    paint(ctx, s) {
+      ctx.fillStyle = hsl(44, 58, 52);
+      ctx.fillRect(0, 0, s, s);
+      strokes(ctx, s, 2200, [10, 34], [-0.35, 0.35], 1.6, () => hsl(between(38, 50), between(45, 70), between(36, 72), 0.85));
+      // Twine round the bale
+      ctx.fillStyle = hsl(28, 40, 28, 0.9);
+      for (const x of [0.25, 0.75]) ctx.fillRect(x * s - 2, 0, 4, s);
     },
   },
   stripes: {

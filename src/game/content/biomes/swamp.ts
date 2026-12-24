@@ -24,6 +24,7 @@ export const swamp: BiomeLook = {
   decorAmount: 1,
   grass: { root: '#3d4a22', tip: '#8fa55a', amount: 1 },
   undergrowth: [{ type: 'fern', perMetre: 1.3 }, { type: 'longgrass', perMetre: 2.4 }, { type: 'mushroom', perMetre: 0.4 }, { type: 'reeds', perMetre: 0.25 }],
+  dressing: [{ type: 'fern', count: 3, scale: [0.8, 1.2] }],
   landmarks: { groups: [['tent'], ['stable']], perKm: 1.2 },
   snow: false,
 };

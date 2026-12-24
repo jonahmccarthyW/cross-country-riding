@@ -37,6 +37,8 @@ export interface BiomeLook {
   grass: { root: string; tip: string; amount: number };
   /** Other plants on the ground (looks in content/props), and how many per metre of course (× quality). */
   undergrowth: { type: string; perMetre: number }[];
+  /** Plants set out at both ends of every fence (looks in content/props): how many each end, and their size. */
+  dressing: { type: string; count: number; scale: [number, number] }[];
   /** Buildings and camps beyond the field: groups of scenery models (a rock is a whole crag), and how many groups per km. */
   landmarks: { groups: string[][]; perKm: number };
   /** Farm fences along stretches of the field's edge. */

@@ -1,6 +1,7 @@
 // Writes the race into the HUD every frame (straight to the page, no React state).
 import { liveGap, type OnlineSession } from '../net/session';
 import { FOOT_SPEED, isWrongWay, PENALTY_MISSED, PENALTY_REFUSAL, type JumpTiming, type RaceState } from '../sim/race';
+import { fenceCards } from './content/obstacles';
 import { formatTime, type HudRefs } from '../ui/Hud';
 
 const FOOT_NAMES = ['STANDING', 'WALK', 'RUN'];
@@ -51,6 +52,24 @@ function statusText(race: RaceState, session: OnlineSession | null): string {
   return '';
 }
 
+/** The fence is named from this far off (m). */
+const CAPTION_FROM = 50;
+
+/** The number and name of the fence coming up: at a route choice, the way over it you're nearest to. */
+function fenceCaption(race: RaceState): string {
+  if (race.finished || race.circle || race.thrown > 0 || race.time - race.lastJumpTime < 1) return '';
+  const cards = fenceCards(race.course);
+  let best = -1;
+  race.course.obstacles.forEach((o, i) => {
+    const ahead = o.z - race.z;
+    if (cards[i].number === 0 || ahead < 0 || ahead > CAPTION_FROM) return;
+    const b = race.course.obstacles[best];
+    const sameFence = b && cards[i].number === cards[best].number;
+    if (!b || (sameFence ? Math.abs(race.x - o.cx) < Math.abs(race.x - b.cx) : o.z < b.z)) best = i;
+  });
+  return best < 0 ? '' : `FENCE ${cards[best].number} · ${cards[best].style.name}`;
+}
+
 export function updateHud(hud: HudRefs, race: RaceState, session: OnlineSession | null, running: boolean): void {
   setText(hud.time, formatTime(race.time));
   setText(hud.distance, `${Math.max(0, Math.ceil(race.course.length - race.z))} m`);
@@ -65,6 +84,7 @@ export function updateHud(hud: HudRefs, race: RaceState, session: OnlineSession 
   }
   setText(hud.staminaPct, `${Math.round(race.stamina)}%`);
   setText(hud.status, statusText(race, session));
+  setText(hud.fence, fenceCaption(race));
   if (hud.jump) showJump(hud.jump, race);
   if (hud.wrongWay) hud.wrongWay.classList.toggle('show', running && !race.finished && !race.circle && race.thrown <= 0 && race.spook <= 0 && isWrongWay(race));
   if (hud.gap) {
