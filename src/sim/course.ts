@@ -6,6 +6,7 @@ import { clampSettings, DEFAULT_SETTINGS, type BiomeId, type CourseKind, type Co
 import { BIOMES } from './content/biomes';
 import { OBSTACLE_LIST, OBSTACLES } from './content/obstacles';
 import { ANIMALS, type SpawnSpot } from './content/animals';
+import { signHolders } from './content/animals/people';
 import type { Patch } from './content/patches';
 import type { Prop } from './content/props';
 import { smoothstep } from './math';
@@ -232,6 +233,8 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
   course.props = generateProps(course, features.props);
   course.propGrid = buildPropGrid(course.props);
   if (xc) course.animals = placeAnimals(course, [...features.animals, ...CROWD], createRng(seed ^ 0x3c6ef372));
+  // Last, with their own random numbers, so everything else stays as it was.
+  course.animals.push(...signHolders(course, createRng(seed ^ 0x243185be)));
   return course;
 }
 

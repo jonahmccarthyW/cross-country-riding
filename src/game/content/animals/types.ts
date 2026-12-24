@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { Animal } from '../../../sim/content/animals';
+import type { Racer } from './signs';
 
 /** Clips the animal models have (each has some of them). */
 export type Clip = 'idle' | 'eat' | 'walk' | 'run' | 'attack' | 'jump' | 'cheer';
@@ -21,6 +22,8 @@ export interface AnimalLook {
   recolour?(c: THREE.Color, x: number, y: number, z: number, variant: number): void;
   /** How many different colourings there are (`variant` 0, 1...). Default 1. */
   variants?: number;
+  /** Finish one animal's own copy of the model, once (a sign to hold). */
+  dress?(model: THREE.Object3D, a: Animal, racers: Racer[]): void;
   /** Extra parts, added to the model (wings, a wake); `pose` can find them by name. */
   extras?(): THREE.Object3D[];
 }

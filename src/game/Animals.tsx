@@ -9,7 +9,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { Animal } from '../sim/content/animals';
 import { groundY, type Course } from '../sim/course';
 import { ANIMAL_RANGE, type RaceState } from '../sim/race';
-import { ANIMAL_LOOKS, type AnimalLook, type Clip } from './content/animals';
+import { ANIMAL_LOOKS, type AnimalLook, type Clip, type Racer } from './content/animals';
 import type { QualitySettings } from './quality';
 
 /** Beyond this from the camera (m), animals stand level and are animated less often. */
@@ -96,8 +96,9 @@ interface Actor {
   pitch: number;
 }
 
-function makeActor(animal: Animal, t: Template): Actor {
+function makeActor(animal: Animal, t: Template, look: AnimalLook, racers: Racer[]): Actor {
   const model = cloneSkinned(t.scene);
+  look.dress?.(model, animal, racers);
   model.scale.setScalar(0.94 + (animal.nerve - 0.75) * 0.24); // no two quite the same size
   const meshes: THREE.Mesh[] = [];
   model.traverse((o) => void (o instanceof THREE.Mesh && meshes.push(o)));
@@ -154,15 +155,15 @@ function place(actor: Actor, look: AnimalLook, course: Course, close: boolean, t
 }
 
 /** All the animals of one kind (suspends while their model loads). */
-function Kind({ type, race, raceRef, quality }: { type: string; race: RaceState; raceRef: RefObject<RaceState>; quality: QualitySettings }) {
+function Kind({ type, race, raceRef, racers, quality }: { type: string; race: RaceState; raceRef: RefObject<RaceState>; racers: Racer[]; quality: QualitySettings }) {
   const look = ANIMAL_LOOKS[type];
   const gltf = useGLTF(`/models/animals/${look.model}.glb`) as unknown as GLTF;
   const { group, actors } = useMemo(() => {
-    const list = race.animals.filter((a) => a.type === type).map((a) => makeActor(a, templateFor(type, gltf, look, a.id % (look.variants ?? 1))));
+    const list = race.animals.filter((a) => a.type === type).map((a) => makeActor(a, templateFor(type, gltf, look, a.id % (look.variants ?? 1)), look, racers));
     const g = new THREE.Group();
     g.add(...list.map((a) => a.model));
     return { group: g, actors: list };
-  }, [gltf, look, race, type]);
+  }, [gltf, look, race, racers, type]);
 
   useFrame(({ camera }, delta) => {
     if (raceRef.current !== race) return;
@@ -189,15 +190,15 @@ function Kind({ type, race, raceRef, quality }: { type: string; race: RaceState;
   return <primitive object={group} />;
 }
 
-/** `course`: changes with each new course; the race itself is read from `raceRef`. */
-export function Animals({ course, raceRef, quality }: { course: Course; raceRef: RefObject<RaceState>; quality: QualitySettings }) {
+/** `racers`: who the crowd's signs are for. `course`: changes with each new course; the race itself is read from `raceRef`. */
+export function Animals({ course, raceRef, racers, quality }: { course: Course; raceRef: RefObject<RaceState>; racers: Racer[]; quality: QualitySettings }) {
   const race = raceRef.current;
   const types = useMemo(() => [...new Set(course.animals.map((a) => a.type))].filter((t) => ANIMAL_LOOKS[t]), [course]);
   return (
     <>
       {types.map((t) => (
         <Suspense key={t} fallback={null}>
-          <Kind type={t} race={race} raceRef={raceRef} quality={quality} />
+          <Kind type={t} race={race} raceRef={raceRef} racers={racers} quality={quality} />
         </Suspense>
       ))}
     </>

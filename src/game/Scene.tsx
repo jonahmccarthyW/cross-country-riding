@@ -8,6 +8,7 @@ import type { RaceInput, RaceState } from '../sim/race';
 import type { HudRefs } from '../ui/Hud';
 import { Animals } from './Animals';
 import { Backdrop, Sun } from './Atmosphere';
+import type { Racer } from './content/animals';
 import { courseLook } from './content/skies';
 import { Effects } from './Effects';
 import { GameLoop } from './GameLoop';
@@ -28,6 +29,8 @@ interface Props {
   rig: HorseRig;
   horse: HorseChoice;
   rider: RiderChoice;
+  /** Everyone in this race, for the crowd's signs. */
+  racers: Racer[];
   riderHolder: RiderHolder;
   hud: HudRefs;
   running: boolean;
@@ -35,7 +38,7 @@ interface Props {
   onFinish: (time: number, penalty: number) => void;
 }
 
-export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, riderHolder, hud, running, quality, onFinish }: Props) {
+export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, racers, riderHolder, hud, running, quality, onFinish }: Props) {
   const q = QUALITY[quality];
   const look = courseLook(course);
   return (
@@ -48,7 +51,7 @@ export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, r
       <Track course={course} quality={q} />
       <Scenery course={course} quality={q} />
       <Obstacles course={course} quality={q} />
-      <Animals course={course} raceRef={raceRef} quality={q} />
+      <Animals course={course} raceRef={raceRef} racers={racers} quality={q} />
       <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.cloth]} />
       <Rider holder={riderHolder} rider={rider} shadows={q.shadows} />
       {session && <Ghosts session={session} course={course} />}

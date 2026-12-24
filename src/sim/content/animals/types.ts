@@ -36,6 +36,8 @@ export interface Animal {
   alt: number;
   /** The water it lives in, if it does. */
   water?: Water;
+  /** A person holding up a sign: which one (0, 1...). */
+  sign?: number;
 }
 
 /** A stretch of water an animal stays in. */
@@ -91,6 +93,7 @@ export interface SpawnSpot {
   heading: number;
   group: number;
   water?: Water;
+  sign?: number;
 }
 
 export interface AnimalDef {

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Animal } from '../../../sim/content/animals';
 import { SHIRT_COLOURS, SKIN_COLOURS } from '../props';
+import { addSign, moveSign } from './signs';
 import type { AnimalLook } from './types';
 
 /** Repaint in one colour, keeping the light and dark of the original. */
@@ -77,7 +78,9 @@ const person = (model: string, size: number): AnimalLook => ({
   walkAt: 1.4,
   runAt: 4.5,
   variants: SHIRT_COLOURS.length,
-  clip: (a) => (a.mode === 'cheer' && a.speed < 0.2 ? 'cheer' : null),
+  clip: (a) => ((a.mode === 'cheer' || a.sign !== undefined) && a.speed < 0.2 ? 'cheer' : null),
+  dress: (m, a, racers) => void (a.sign !== undefined && addSign(m, a.sign, racers)),
+  pose: moveSign,
   recolour(c, _x, _y, _z, variant) {
     if (c.r > 0.98 && c.g < 0.02 && c.b > 0.98) c.copy(SHIRT_COLOURS[variant]);
     else if (c.r < 0.02 && c.g > 0.98 && c.b > 0.98) c.copy(SKIN_COLOURS[(variant * 3) % SKIN_COLOURS.length]);
@@ -141,4 +144,5 @@ export const ANIMAL_LOOKS: Record<string, AnimalLook> = {
     },
   },
 };
+export type { Racer } from './signs';
 export type { AnimalLook, Clip } from './types';

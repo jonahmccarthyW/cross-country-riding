@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyCourse, dayOf, total, type DailyBoard } from '../shared/daily';
 import type { HostVote, PlayerInfo, ResultRow, ServerMsg, ServerPhase } from '../shared/protocol';
 import { clampHorse, HORSE_PRESETS, type HorseChoice } from '../shared/horses';
-import { clampRider, DEFAULT_RIDER, RIDER_PRESETS, sameRider, type RiderChoice } from '../shared/riders';
+import { clampRider, DEFAULT_RIDER, RIDER_COLOURS, RIDER_PRESETS, sameRider, type RiderChoice } from '../shared/riders';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
+import type { Racer } from './game/content/animals';
 import { Scene } from './game/Scene';
 import { createHorseRig } from './game/Horse';
 import type { RiderHolder } from './game/Rider';
@@ -388,6 +389,13 @@ export function App() {
   const isHost = myIdRef.current !== null && myIdRef.current === lobby.hostId;
   const best = phase === 'daily' ? dailyBest(day) : null;
   const inRace = phase === 'countdown' || phase === 'racing';
+  // Worked out as a race starts, not while a name is being typed.
+  const riding = inRace || phase === 'finished';
+  const lastRacers = useRef<Racer[]>([]);
+  const racers = useMemo(() => {
+    if (riding) lastRacers.current = (session?.racers ?? [{ name, rider }]).map((r) => ({ name: r.name, colour: RIDER_COLOURS[r.rider.silks] }));
+    return lastRacers.current; // kept afterwards, so the crowd isn't made again as you leave
+  }, [riding, session]);
 
   return (
     <div className="app">
@@ -399,6 +407,7 @@ export function App() {
         rig={rig}
         horse={horse}
         rider={rider}
+        racers={racers}
         riderHolder={riderHolder}
         hud={hud}
         running={phase === 'racing' && !(menuOpen && !session)}

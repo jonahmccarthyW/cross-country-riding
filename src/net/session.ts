@@ -47,6 +47,8 @@ export interface Opponent {
 export interface OnlineSession {
   myId: number;
   opponents: Map<number, Opponent>;
+  /** Everyone in the race, me too, as the server names them. */
+  racers: { name: string; rider: RiderChoice }[];
   /** My own furthest-distance history (only grows). */
   mine: { rt: number; z: number }[];
   lastSent: number;
@@ -83,7 +85,7 @@ export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSe
         lastMode: 0,
       });
   }
-  return { myId, opponents, mine: [], lastSent: -Infinity, kickedBy: '', doubles: new Map(), rigs: new Map(), send };
+  return { myId, opponents, racers, mine: [], lastSent: -Infinity, kickedBy: '', doubles: new Map(), rigs: new Map(), send };
 }
 
 /** Samples kept per horse: a few seconds is plenty to draw from (the gap uses `progress`). */

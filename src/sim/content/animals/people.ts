@@ -1,5 +1,6 @@
-// Spectators along the cross-country run-in. They watch the horses and cheer, jump out of the way of
-// one coming at them, and walk back to their place when it has gone. They never block or slow you.
+// Spectators along the cross-country run-in, and people with signs all round every course. They watch
+// the horses and cheer, jump out of the way of one coming at them, and walk back to their place when it
+// has gone. They never block or slow you.
 import { centerX, type Course } from '../../course';
 import { inFinishArea, nearFence, RUN_IN } from '../../props';
 import { range, type Rng } from '../../rng';
@@ -15,6 +16,9 @@ const CLEAR = 2.8;
 const RUN = 5.5;
 const WALK = 1.4;
 const CHEER_RANGE = 45;
+/** Sign holders turn to you from further off, so you can read their sign. */
+const SIGN_RANGE = 90;
+const SIGN_EVERY = 45; // m
 
 /** Which way out of this horse's path: −1 or 1 across it, or 0 if they aren't in it. */
 function wayOut(a: Animal, h: SeenHorse): number {
@@ -41,7 +45,8 @@ function squeezeOut(a: Animal, h: SeenHorse): void {
 
 function update(a: Animal, w: AnimalWorld, dt: number): void {
   a.timer -= dt;
-  for (const h of w.horses) {
+  // Steeplechase: they're safe behind the rails.
+  if (w.course.kind === 'xc') for (const h of w.horses) {
     if (h.down) continue;
     const way = wayOut(a, h);
     if (way !== 0) {
@@ -64,7 +69,7 @@ function update(a: Animal, w: AnimalWorld, dt: number): void {
   // Standing, turned to the nearest horse, or to the lane.
   speedToward(a, 0, 12, dt);
   if (a.speed > 0) move(a, w, dt);
-  const i = nearestHorse(a, w, CHEER_RANGE);
+  const i = nearestHorse(a, w, a.sign === undefined ? CHEER_RANGE : SIGN_RANGE);
   a.mode = i >= 0 ? 'cheer' : 'idle';
   const see = i >= 0 ? w.horses[i] : { x: centerX(w.course, a.z), z: a.z };
   turnToward(a, headingTo(a, see.x, see.z), 2, dt);
@@ -78,6 +83,25 @@ function spawn(course: Course, rng: Rng): SpawnSpot[] {
     const x = centerX(course, z) + side * range(rng, 6.5, 10);
     if (inFinishArea(course, x, z) || nearFence(course, x, z, 2)) continue;
     out.push({ x, z, heading: Math.atan2(-side, 0), group: 0 });
+  }
+  return out;
+}
+
+/** People holding up signs, one every so often along the whole course, on either side. */
+export function signHolders(course: Course, rng: Rng): (SpawnSpot & { type: string })[] {
+  const out: (SpawnSpot & { type: string })[] = [];
+  for (let at = 30; at < course.length - 5; at += SIGN_EVERY) {
+    // A few tries at a clear spot; none, and this stretch goes without.
+    for (let k = 0; k < 6; k++) {
+      const z = Math.min(course.length - 3, at + range(rng, 0, SIGN_EVERY * 0.7));
+      const side = rng() < 0.5 ? -1 : 1;
+      // Beside the lane or the rails; along the run-in, behind the crowd.
+      const near = z > course.length - RUN_IN - 5 ? (course.kind === 'xc' ? 10.6 : 8.7) : 6.8;
+      const x = centerX(course, z) + side * (near + range(rng, 0, 1.2));
+      if (inFinishArea(course, x, z) || nearFence(course, x, z, 3) || course.props.some((p) => distTo(p, { x, z }) < p.r + 1.2)) continue;
+      out.push({ type: rng() < 0.5 ? 'man' : 'woman', x, z, heading: Math.atan2(-side, 0), group: 0, sign: out.length });
+      break;
+    }
   }
   return out;
 }

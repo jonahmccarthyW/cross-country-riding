@@ -276,6 +276,7 @@ export function createRace(course: Course, mods: HorseModifiers = NO_MODIFIERS):
       goalZ: a.z,
       alt: 0,
       water: a.water,
+      sign: a.sign,
     })),
     others: [],
     prevDoubleZ: 0,

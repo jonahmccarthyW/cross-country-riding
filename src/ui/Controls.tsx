@@ -80,7 +80,7 @@ export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef
   const { pace, foot, mount, mountName } = useControlState(raceRef);
   const names = foot ? FOOT_NAMES : PACE_NAMES;
   const top = (foot ? FOOT_NAMES.length : GAITS.length) - 1;
-  const kick = online || raceRef.current.animals.length > 0;
+  const kick = online || raceRef.current.course.kind === 'xc';
   return (
     <div className="controls" onContextMenu={(e) => e.preventDefault()}>
       <div className="controls-pace">
