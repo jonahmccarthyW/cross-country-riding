@@ -23,9 +23,8 @@ export interface Duel {
 
 type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
 
-export function createDuel(myId: number, knights: PlayerInfo[], send: Duel['send']): Duel | null {
-  const foe = knights.find((k) => k.id !== myId);
-  if (!foe || knights.length !== 2) return null;
+export function createDuel(myId: number, knights: PlayerInfo[], send: Duel['send']): Duel {
+  const foe = knights.find((k) => k.id !== myId)!; // there are always two
   return { startedAt: performance.now(), bout: createBout(null, Math.floor(Math.random() * 2 ** 31)), myId, foe, left: false, send, lastSent: -Infinity, struck: 0 };
 }
 

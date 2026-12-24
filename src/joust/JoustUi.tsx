@@ -4,9 +4,9 @@ import { PASSES, strike, TARGET, TOP_SPEED, ZONE_POINTS, type Zone } from '../..
 import { setText } from '../game/hudText';
 import { CharacterPicker, type CharacterProps } from '../ui/CharacterPicker';
 import { TapButton } from '../ui/Controls';
+import { HowToJoust } from '../ui/HowToPlay';
 import { PauseMenu, RaceMenuButton } from '../ui/Screens';
 import { listenKeys } from '../ui/useKeyboard';
-import { OPPONENTS } from './knights';
 import { BEAT, gapOf, offBeat, SPUR_WINDOW, type Bout, type JoustInput, type Side } from './sim';
 
 /** Written by the game loop every frame, with no React state. */
@@ -38,7 +38,10 @@ function wordFor(b: Bout): string {
   if (b.phase === 'salute') return b.pass > PASSES ? 'All square! Ride again' : b.t > 1.2 ? 'Get ready' : '';
   if (b.me.brace > 0) return 'BRACED';
   if (b.spur && b.t - b.spur.at < 0.45) return b.spur.good ? 'GOOD SPUR!' : 'OFF THE BEAT';
-  return b.t < 2 ? 'Tap SPUR as the ring closes' : '';
+  // The first pass talks you through it.
+  if (b.pass > 1) return '';
+  const gap = gapOf(b);
+  return gap > 100 ? 'Tap SPUR as the ring closes' : gap > 45 ? 'AIM: put the red dot on them' : gap > 20 ? 'Get ready to BRACE' : b.me.braced ? '' : 'BRACE!';
 }
 
 export function updateJoustHud(r: JoustHudRefs, b: Bout): void {
@@ -193,21 +196,16 @@ export function JoustSetup({ onStart, onFriend, connecting, onBack, ...character
   return (
     <div className="overlay joust-setup">
       <h1>Joust</h1>
-      <div className="panel">
-        <p>Beat all {OPPONENTS.length} knights to win the tournament, or joust a friend online.</p>
-        <p>
-          <strong>Spur</strong> in time with the ring to go faster. <strong>Aim</strong> your lance. <strong>Brace</strong> just before you meet, or you may be knocked off.
-        </p>
-      </div>
+      <HowToJoust />
       <CharacterPicker {...character} preview={false} />
       <div className="menu-row go">
-        <button className="secondary" onClick={onBack}>
+        <button className="secondary" onClick={onBack} disabled={connecting}>
           Back
         </button>
         <button className="secondary" onClick={onFriend} disabled={connecting}>
           {connecting ? 'Connecting…' : 'Play a friend'}
         </button>
-        <button className="big" onClick={onStart}>
+        <button className="big" onClick={onStart} disabled={connecting}>
           Start
         </button>
       </div>
@@ -229,7 +227,7 @@ export function JoustPaused({ online, onResume, onQuit }: { online?: boolean; on
 /** How the bout ended; what to do next is its children. `left`: the other player went. */
 export function JoustOver({ title, won, left, them, bout: { me, foe }, children }: { title?: string; won: boolean; left?: boolean; them: string; bout: Bout; children: ReactNode }) {
   const fall = won ? me.blow?.unhorsed : foe.blow?.unhorsed;
-  const how = left ? `${them} left.` : !fall ? `${won ? 'You' : them} broke the better lances.` : won ? `${them} was knocked off.` : `${them} knocked you off.`;
+  const how = left ? `${them} gave up.` : !fall ? `${won ? 'You' : them} broke the better lances.` : won ? `${them} was knocked off.` : `${them} knocked you off.`;
   return (
     <div className="overlay joust-setup">
       <h1>{title ?? (won ? 'You won!' : 'You lost')}</h1>

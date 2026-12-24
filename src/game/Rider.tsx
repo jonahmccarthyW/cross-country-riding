@@ -4,8 +4,10 @@
 // Posed through RiderRig, with no React state per frame.
 import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { seatOf, type HorseRig } from './Horse';
+import { ease } from '../sim/math';
+import { egg, soft } from './lowpoly';
+import { flap, tumble } from './tumble';
 import { BUILD_SCALE, HAIR_COLOURS, HEIGHT_SCALE, RIDER_COLOURS, SKINS, type Pattern, type RiderChoice } from '../../shared/riders';
 
 // ---------- Body measurements (m, medium height) ----------
@@ -99,22 +101,6 @@ function star(g: CanvasRenderingContext2D, x: number, y: number, r: number): voi
 }
 
 // ---------- Model ----------
-
-/** A soft, rounded shape filling `size`, `top` and `bottom` times as wide at its ends. */
-export function soft([x, y, z]: [number, number, number], top = 1, bottom = 1): THREE.BufferGeometry {
-  const g = new RoundedBoxGeometry(x, y, z, 4, Math.min(x, y, z) * 0.46);
-  const pos = g.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) {
-    const k = bottom + (top - bottom) * (pos.getY(i) / y + 0.5);
-    pos.setX(i, pos.getX(i) * k);
-    pos.setZ(i, pos.getZ(i) * k);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
-/** An egg shape filling `size`. */
-export const egg = ([x, y, z]: [number, number, number]) => new THREE.SphereGeometry(0.5, 16, 12).scale(x, y, z);
 
 export interface RiderRig {
   /** Placed in the world: on the saddle, or standing on the ground (at hip height). */
@@ -272,6 +258,9 @@ export interface RiderPose {
   speed: number;
   air: number;
   cycle: number;
+  /** Seated: how the horse is turning (radians/s, + left), and punching the air (0..1). */
+  turn: number;
+  cheer: number;
   /** On foot / fallen: where on the ground, and facing. */
   x: number;
   y: number;
@@ -287,7 +276,7 @@ export interface RiderPose {
 }
 
 export function createRiderPose(): RiderPose {
-  return { mode: 'seated', speed: 0, air: 0, cycle: 0, x: 0, y: 0, z: 0, heading: 0, hop: 0, since: 0, fromX: 0, fromY: 0, fromZ: 0 };
+  return { mode: 'seated', speed: 0, air: 0, cycle: 0, turn: 0, cheer: 0, x: 0, y: 0, z: 0, heading: 0, hop: 0, since: 0, fromX: 0, fromY: 0, fromZ: 0 };
 }
 
 const _m = new THREE.Matrix4();
@@ -332,7 +321,22 @@ export function poseRider(r: RiderRig, p: RiderPose, dt: number): void {
         const lean = 0.12 + gallop * 0.45 + air * 0.4;
         r.torso.rotation.x = lean;
         r.head.rotation.x = -lean * 0.8;
-        setLimbs(r, -1.15 - gallop * 0.2 - air * 0.15, 0.42, 1.25 + gallop * 0.35 + air * 0.2, -0.45 - lean * 0.7, -0.55);
+        // Hands go with the horse's head at a canter and gallop.
+        const push = clamp01((p.speed - 6) / 5) * Math.sin(p.cycle * Math.PI * 2) * 0.16;
+        setLimbs(r, -1.15 - gallop * 0.2 - air * 0.15, 0.42, 1.25 + gallop * 0.35 + air * 0.2, -0.45 - lean * 0.7 + push, -0.55 - push * 0.6);
+        // Looks round a turn, shoulders after, the inside hand drawing the rein back.
+        const turn = Math.max(-1, Math.min(1, p.turn * 0.8));
+        r.head.rotation.y = turn * 0.5;
+        r.torso.rotation.y = turn * 0.2;
+        const inside = turn > 0 ? 0 : 1;
+        r.elbows[inside].rotation.x -= Math.abs(turn) * 0.55;
+        r.shoulders[inside].rotation.x += Math.abs(turn) * 0.3;
+        if (p.cheer > 0) {
+          r.shoulders[1].rotation.x += (-2.9 + 0.25 * Math.sin(p.cycle * Math.PI * 4) - r.shoulders[1].rotation.x) * p.cheer;
+          r.elbows[1].rotation.x += (-0.35 - r.elbows[1].rotation.x) * p.cheer;
+          r.torso.rotation.x *= 1 - 0.7 * p.cheer;
+          r.head.rotation.x *= 1 - p.cheer;
+        }
       } else {
         // Behind the saddle: upright, holding on round the front rider.
         r.body.position.y = trot * Math.abs(Math.sin(p.cycle * Math.PI * 2)) * 0.04;
@@ -370,18 +374,20 @@ export function poseRider(r: RiderRig, p: RiderPose, dt: number): void {
       return;
     }
     case 'fallen': {
-      // Thrown: an arc off the horse to the side, then lying on the back.
-      const k = clamp01(p.since / 0.55);
-      const e = 1 - (1 - k) * (1 - k);
-      r.root.position.set(
-        p.fromX + (p.x - p.fromX) * e,
-        p.fromY + (p.y + 0.12 - p.fromY) * e + Math.sin(k * Math.PI) * 0.6,
-        p.fromZ + (p.z - p.fromZ) * e,
-      );
+      // Thrown off the horse to the side, over backwards, to end up lying on their back.
+      const t = tumble(p.since);
+      r.root.position.set(p.fromX + (p.x - p.fromX) * t.along, p.fromY + (p.y + 0.12 - p.fromY) * t.down ** 2 + t.lift, p.fromZ + (p.z - p.fromZ) * t.along);
       r.root.rotation.set(0, p.heading, 0);
-      r.body.rotation.x = (-Math.PI / 2) * e;
-      setLimbs(r, -0.3 * e - 1.1 * (1 - e), 0.15, 0.4, -0.3, -0.2);
-      for (let i = 0; i < 2; i++) r.shoulders[i].rotation.z = (i === 0 ? 1 : -1) * (-0.24 + 1.34 * e);
+      r.body.rotation.x = -t.over;
+      setLimbs(r, -0.3 * t.down - 1.1 * (1 - t.down), 0.15 + 0.1 * t.down, 0.4, -0.3, -0.2);
+      for (let i = 0; i < 2; i++) {
+        const side = i === 0 ? 1 : -1;
+        r.shoulders[i].rotation.set(-0.3 + flap(p.since, i, t.flail) * 1.3, 0, side * (-0.24 + 1.34 * t.down + 0.3 * t.flail));
+        r.elbows[i].rotation.x = -0.2 - 0.6 * Math.abs(flap(p.since, i + 4, t.flail));
+        r.hips[i].rotation.x += flap(p.since, i + 2, t.flail) * 0.8;
+        r.knees[i].rotation.x += 0.7 * Math.abs(flap(p.since, i + 6, t.flail));
+      }
+      r.head.rotation.x = 0.35 * flap(p.since, 8, t.flail);
       return;
     }
   }
@@ -431,6 +437,8 @@ export interface RiderPlacement {
   thrownOnFoot: boolean;
   /** Ground height where a thrown rider lands. */
   landY: number;
+  /** Past the finish: pleased about it. */
+  won: boolean;
 }
 
 const _spot = { x: 0, z: 0 };
@@ -449,6 +457,8 @@ export function placeRider(r: RiderRig, p: RiderPose, at: RiderPlacement, horse:
       p.speed = at.speed;
       p.air = horse.air;
       p.cycle = horse.cycle;
+      p.turn = horse.turn;
+      p.cheer += ((at.won ? 1 : 0) - p.cheer) * ease(6, dt);
       poseRider(r, p, dt);
       return;
     case 2: {
@@ -487,5 +497,5 @@ export function placeRider(r: RiderRig, p: RiderPose, at: RiderPlacement, horse:
 }
 
 export function createPlacement(): RiderPlacement {
-  return { mode: 0, x: 0, y: 0, z: 0, heading: 0, speed: 0, hop: 0, sinceThrown: 0, thrownOnFoot: false, landY: 0 };
+  return { mode: 0, x: 0, y: 0, z: 0, heading: 0, speed: 0, hop: 0, sinceThrown: 0, thrownOnFoot: false, landY: 0, won: false };
 }

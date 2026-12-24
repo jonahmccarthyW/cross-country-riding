@@ -1,5 +1,6 @@
 // Helpers for low-poly models built from simple shapes in code (no model files).
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface Part {
@@ -45,3 +46,19 @@ export const ico = (r: number, detail = 0) => new THREE.IcosahedronGeometry(r, d
 export const cyl = (r0: number, r1: number, h: number, seg = 6) => new THREE.CylinderGeometry(r1, r0, h, seg);
 export const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
 export const cone = (r: number, h: number, seg = 7) => new THREE.ConeGeometry(r, h, seg);
+
+/** A soft, rounded shape filling `size`, `top` and `bottom` times as wide at its ends. */
+export function soft([x, y, z]: [number, number, number], top = 1, bottom = 1): THREE.BufferGeometry {
+  const g = new RoundedBoxGeometry(x, y, z, 4, Math.min(x, y, z) * 0.46);
+  const pos = g.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const k = bottom + (top - bottom) * (pos.getY(i) / y + 0.5);
+    pos.setX(i, pos.getX(i) * k);
+    pos.setZ(i, pos.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** An egg shape filling `size`. */
+export const egg = ([x, y, z]: [number, number, number]) => new THREE.SphereGeometry(0.5, 16, 12).scale(x, y, z);

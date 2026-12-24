@@ -56,7 +56,7 @@ forwards the game connection to the server.
   settings and presses Play, and everyone in the room races at the same time on the same course.
   The host can remove a rider from the lobby list or the race menu (they can rejoin with the code).
   Several races can run on one server at once, each in its own room.
-- **Horse and rider:** use the arrows to flick through the breeds and the ready-made riders, and
+- **Horse and rider:** use the arrows to flick through the 20 breeds and the ready-made riders, and
   tap a dot for your horse's colour. They only look different:
   every horse rides the same. Your choice is saved on your phone, and online everyone sees it.
 - **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
@@ -90,7 +90,7 @@ forwards the game connection to the server.
   minute. You can canter all the way round. Cantering, trotting and walking bring it back (the
   slower, the quicker). At 0% the horse can only trot until it recovers to 30%.
 - **Fences are solid:** you can't run through one. Come to a fence too slowly (slower than a
-  canter), or don't jump in time, and the horse refuses: it stops (+4 s), then circles back by
+  canter), or don't jump in time, and the horse refuses: it stops, then circles back by
   itself and brings you round to the fence again at a canter. Then it's yours: jump!
 - **Where (cross country):** pick the biome. Each has its own ground, trees and dangers:
 
@@ -143,7 +143,7 @@ forwards the game connection to the server.
   Jump either one. Passing between them or outside both is a missed fence.
 - **Cross-country field:** trees, rocks and flag posts are solid: you slide round them, and running into one at speed makes the horse stumble. Bushes and reeds are
   soft but slow you to a trot. A big jump clears a low rock.
-- **Penalties:** a refusal adds 4 s. Knocking a fence (jumping too low) or landing in a ditch costs
+- **Penalties:** a refusal adds none: turning round costs time enough. Knocking a fence (jumping too low) or landing in a ditch costs
   no time, just a stumble. Missing a cross-country fence (passing outside its flags) adds 10 s.
   The fastest total time wins.
 

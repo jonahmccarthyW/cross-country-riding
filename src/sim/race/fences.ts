@@ -5,7 +5,6 @@ import { BODY_POINTS, wrapAngle } from '../math';
 import { type Circle, GAITS, GRAVITY, HIT_SPEED_FACTOR, HORSE_HALF_WIDTH, type RaceState, STUMBLE_TIME } from './state';
 
 export const PENALTY_MISSED = 10; // seconds for running past a fence outside its flags
-export const PENALTY_REFUSAL = 4; // seconds per refusal
 /** Slower than this at a fence and the horse refuses it (m/s; trot is 4.5, canter 11). */
 export const REFUSE_SPEED = 7;
 const REFUSE_TIME = 0.6; // s the horse stands after a refusal, before circling back
@@ -143,16 +142,13 @@ export function fenceAhead(s: RaceState, reach: number): number {
 
 /**
  * The horse stops in front of fence i, stands a moment, then circles back to come at it again.
- * It loops toward the middle of the course, so it has room to turn.
+ * There's no penalty: turning round costs time enough. It loops toward the middle of the course, so it has room to turn.
  */
-export function refuse(s: RaceState, i: number, penalty: boolean): void {
+export function refuse(s: RaceState, i: number, atSpeed: boolean): void {
   s.speed = 0;
   s.refusal = REFUSE_TIME;
   s.jumpBuffer = 0;
-  if (penalty) {
-    s.lastRefusalTime = s.time;
-    s.penalty += PENALTY_REFUSAL;
-  }
+  if (atSpeed) s.lastRefusalTime = s.time;
   const course = s.course;
   const o = course.obstacles[i];
   // Facing +z, turning left (heading up) swings the horse toward +x. Loop toward the middle.

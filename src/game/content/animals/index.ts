@@ -1,7 +1,7 @@
 // How each animal looks. To add one: put its model in public/models/animals and add it to a list here.
 import * as THREE from 'three';
 import type { Animal } from '../../../sim/content/animals';
-import { FALL_TIME } from '../../../sim/content/animals/people';
+import { flap, tumble } from '../../tumble';
 import { SHIRT_COLOURS, SKIN_COLOURS } from '../props';
 import { addSign, moveSign } from './signs';
 import type { AnimalLook } from './types';
@@ -76,6 +76,22 @@ const ducks: AnimalLook = {
   },
 };
 
+/** Height of someone's middle, which they turn over about (m). */
+const MIDDLE = 0.95;
+const LIMBS = /^(Upper|Lower)(Arm|Leg)/;
+const _turn = new THREE.Quaternion();
+const _angles = new THREE.Euler();
+
+/** Their arms and legs, as they were when they were hit. */
+function limbsOf(model: THREE.Object3D): { bone: THREE.Object3D; rest: THREE.Quaternion }[] {
+  if (!model.userData.limbs) {
+    const limbs: ReturnType<typeof limbsOf> = [];
+    model.traverse((o) => void (LIMBS.test(o.name) && limbs.push({ bone: o, rest: o.quaternion.clone() })));
+    model.userData.limbs = limbs;
+  }
+  return model.userData.limbs;
+}
+
 /** Someone in the crowd. The model's shirt is pure magenta and its skin pure cyan, for us to colour. */
 const person = (model: string, size: number): AnimalLook => ({
   model,
@@ -83,14 +99,21 @@ const person = (model: string, size: number): AnimalLook => ({
   walkAt: 1.4,
   runAt: 4.5,
   variants: SHIRT_COLOURS.length,
-  clip: (a) => (a.mode === 'dead' ? 'idle' : (a.mode === 'cheer' || a.sign !== undefined) && a.speed < 0.2 ? 'cheer' : null),
+  clip: (a) => ((a.mode === 'cheer' || a.sign !== undefined) && a.speed < 0.2 ? 'cheer' : null),
   dress: (m, a, racers) => void (a.sign !== undefined && addSign(m, a.sign, racers)),
   pose(model, a) {
     if (a.mode === 'dead') {
-      // Flat on their back.
-      const fall = 1 - Math.max(0, a.timer) / FALL_TIME;
-      model.rotation.x -= (Math.PI / 2) * fall;
-      model.position.y += 0.14 * fall;
+      // Over backwards about their middle, limbs flying, to end up flat on their back.
+      const since = -a.timer;
+      const t = tumble(since);
+      model.rotation.x -= t.over;
+      model.position.y += t.lift + MIDDLE * (1 - t.down) + 0.14 * t.down - MIDDLE * Math.cos(t.over);
+      model.position.x += Math.sin(a.heading) * MIDDLE * Math.sin(t.over);
+      model.position.z += Math.cos(a.heading) * MIDDLE * Math.sin(t.over);
+      limbsOf(model).forEach(({ bone, rest }, i) => {
+        const loose = 0.25 * Math.sin(a.id + i * 2.4) * t.down;
+        bone.quaternion.copy(rest).multiply(_turn.setFromEuler(_angles.set(flap(since, i, t.flail) + loose, 0, flap(since, i + 3, t.flail) * 0.7 + loose)));
+      });
     }
     moveSign(model);
   },

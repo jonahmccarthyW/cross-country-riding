@@ -21,6 +21,7 @@ import type { SoundSetting } from '../game/sound/player';
 import { CharacterPicker, type CharacterProps } from './CharacterPicker';
 import { formatTime } from './Hud';
 import { JoinQr } from './JoinQr';
+import { HowToPlay } from './HowToPlay';
 import { JoinRow } from './JoinRow';
 
 const SETTING_ROWS: {
@@ -130,6 +131,8 @@ export function Menu(props: {
 }) {
   // Came from a join link: joining is the main thing.
   const invited = props.joinCode.length === 5;
+  const [help, setHelp] = useState(false);
+  if (help) return <HowToPlay onBack={() => setHelp(false)} />;
   const join = (
     <div className="panel">
       <h2>Join a friend</h2>
@@ -150,6 +153,9 @@ export function Menu(props: {
       </div>
       {!invited && join}
       <div className="menu-row">
+        <button className="quiet" onClick={() => setHelp(true)}>
+          How to play
+        </button>
         <button className="quiet" onClick={() => props.onQuality(props.quality === 'high' ? 'low' : 'high')}>
           Graphics: {props.quality === 'high' ? 'High' : 'Low'}
         </button>

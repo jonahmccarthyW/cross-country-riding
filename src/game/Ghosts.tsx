@@ -11,7 +11,7 @@ import { MODE_DOUBLE, MODE_FOOT } from '../sim/race';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from './Horse';
 import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from './Rider';
 
-function Ghost({ opponent, course, session }: { opponent: Opponent; course: Course; session: OnlineSession }) {
+function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course: Course; session: OnlineSession; fine: boolean }) {
   const rig = useMemo(createHorseRig, []);
   const rider = useMemo<RiderHolder>(() => ({ rig: null }), []);
   const tag = useRef<THREE.Group>(null);
@@ -100,7 +100,7 @@ function Ghost({ opponent, course, session }: { opponent: Opponent; course: Cour
 
   return (
     <>
-      <Horse rig={rig} horse={opponent.horse} cloth={RIDER_COLOURS[opponent.rider.cloth]} />
+      <Horse fine={fine} rig={rig} horse={opponent.horse} cloth={RIDER_COLOURS[opponent.rider.cloth]} />
       <Rider holder={rider} rider={opponent.rider} />
       <group ref={tag}>
         <Html center zIndexRange={[10, 0]}>
@@ -113,11 +113,11 @@ function Ghost({ opponent, course, session }: { opponent: Opponent; course: Cour
   );
 }
 
-export function Ghosts({ session, course }: { session: OnlineSession; course: Course }) {
+export function Ghosts({ session, course, fine }: { session: OnlineSession; course: Course; fine: boolean }) {
   return (
     <>
       {[...session.opponents.values()].map((o) => (
-        <Ghost key={o.id} opponent={o} course={course} session={session} />
+        <Ghost fine={fine} key={o.id} opponent={o} course={course} session={session} />
       ))}
     </>
   );

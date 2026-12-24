@@ -2,7 +2,8 @@
 // turned and rounded shapes, each hung from the rider's joints so it moves with them.
 import * as THREE from 'three';
 import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
-import { buildRider, egg, placeOnSeat, SHIN, silksTexture, soft, THIGH, TORSO, type RiderParts, type RiderRig } from '../game/Rider';
+import { egg, soft } from '../game/lowpoly';
+import { buildRider, placeOnSeat, SHIN, silksTexture, THIGH, TORSO, type RiderParts, type RiderRig } from '../game/Rider';
 import type { Metal } from './knights';
 
 // ---------- Metals ----------

@@ -53,7 +53,7 @@ export interface Riding {
 const HARD: Record<Zone, number> = { helm: 1.08, shield: 1, body: 0.8, miss: 0 };
 
 /** `by` strikes a knight with this seat. `chance`: 0..1, a little luck in who stays on. */
-export function land(by: Pick<Riding, 'x' | 'y' | 'speed'>, on: { seat: number; bracing: boolean }, chance: number): Blow {
+function land(by: Pick<Riding, 'x' | 'y' | 'speed'>, on: { seat: number; bracing: boolean }, chance: number): Blow {
   const { zone, square } = strike(by.x, by.y);
   const power = (by.speed / TOP_SPEED) * HARD[zone] * (0.72 + 0.28 * Math.min(1, square * 1.6));
   const broken = power > 0.42;
@@ -61,11 +61,24 @@ export function land(by: Pick<Riding, 'x' | 'y' | 'speed'>, on: { seat: number; 
   return { zone, broken, points: broken ? ZONE_POINTS[zone] : 0, unhorsed: power * (0.92 + 0.16 * chance) > holds };
 }
 
+export interface Fighter {
+  points: number;
+  blow: Blow | null;
+}
+
+/** Both lances land: judge them and add up the points. `chance`: gives 0..1. */
+export function exchange(a: { knight: Fighter; riding: Parameters<typeof land>[0]; seat: number; bracing: boolean }, b: typeof a, chance: () => number): void {
+  for (const [by, on] of [[a, b], [b, a]]) {
+    by.knight.blow = land(by.riding, on, chance());
+    by.knight.points += by.knight.blow.points;
+  }
+}
+
 /**
  * Did the first of these two win the bout after this pass? null: ride again. One down ends it. Both
  * down, or level after the last pass: they ride until it's settled.
  */
-export function settle(pass: number, a: { points: number; blow: Blow | null }, b: { points: number; blow: Blow | null }): boolean | null {
+export function settle(pass: number, a: Fighter, b: Fighter): boolean | null {
   const aFell = !!b.blow?.unhorsed;
   const bFell = !!a.blow?.unhorsed;
   if (aFell !== bFell) return bFell;

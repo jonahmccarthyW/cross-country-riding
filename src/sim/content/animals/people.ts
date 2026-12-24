@@ -26,8 +26,6 @@ const SIGN_EVERY = 45; // m
 /** The odd one doesn't see you coming: at speed you knock them down, and they stay down. */
 const OBLIVIOUS = 0.08;
 const KNOCK_SPEED = 6; // m/s
-/** Time they take to fall (s). */
-export const FALL_TIME = 0.35;
 
 /** Is this one of those? The same people every time on a course. */
 const oblivious = (a: Animal, course: Course) => (a.id * 0.618 + course.seed * 0.367) % 1 < OBLIVIOUS;
@@ -59,7 +57,7 @@ function squeezeOut(a: Animal, h: SeenHorse): void {
 function update(a: Animal, w: AnimalWorld, dt: number): void {
   a.timer -= dt;
   if (a.mode === 'dead') {
-    speedToward(a, 0, 9, dt); // sliding to a stop
+    speedToward(a, 0, 5, dt); // through the air, then sliding to a stop
     if (a.speed !== 0) move(a, w, dt);
     return;
   }
@@ -69,9 +67,9 @@ function update(a: Animal, w: AnimalWorld, dt: number): void {
     if (h.speed > KNOCK_SPEED && oblivious(a, w.course)) {
       if (distToBody(a, h) > 0.9 || h.air > 1.2) continue;
       a.mode = 'dead';
-      a.timer = FALL_TIME;
+      a.timer = 0; // counts down from here: how long since
       a.heading = h.heading + Math.PI; // facing the horse, thrown backwards
-      a.speed = -h.speed * 0.4;
+      a.speed = -h.speed * 0.5;
       return;
     }
     const way = wayOut(a, h);

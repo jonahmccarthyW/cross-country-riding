@@ -1,6 +1,6 @@
 // The joust, with no graphics: two knights ride at each other down either side of a barrier and strike as
 // they meet. Three passes to a bout; a fall ends it at once. Runs in fixed steps.
-import { AIM_REACH, land, PLAYER_SEAT, settle, START_GAP, TARGET, TOP_SPEED, type Blow } from '../../shared/joust';
+import { AIM_REACH, exchange, PLAYER_SEAT, settle, START_GAP, TARGET, TOP_SPEED, type Blow } from '../../shared/joust';
 import { ease } from '../sim/math';
 import { createRng, range, type Rng } from '../sim/rng';
 
@@ -213,10 +213,8 @@ export function step(b: Bout, input: JoustInput, dt: number): void {
     b.phase = 'past';
     b.t = 0;
     if (b.skill === null) return; // the server judges it
-    for (const [by, on] of [[me, foe], [foe, me]]) {
-      by.blow = land(by, { seat: on.seat, bracing: on.brace > 0 }, b.rng());
-      by.points += by.blow.points;
-    }
+    const [mine, theirs] = [me, foe].map((s) => ({ knight: s, riding: s, seat: s.seat, bracing: s.brace > 0 }));
+    exchange(mine, theirs, b.rng);
     return;
   }
   // Pulling up, or done.

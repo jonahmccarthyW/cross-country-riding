@@ -113,7 +113,7 @@ function choose(a: Animal, look: AnimalLook): { clip: Clip; rate: number } {
   const walkAt = look.walkAt ?? 1;
   const runAt = look.runAt ?? 8;
   const own = look.clip?.(a);
-  if (own) return { clip: own, rate: a.mode === 'dead' ? 0 : own === 'run' ? Math.min(2.5, Math.max(0.25, a.speed / runAt)) : 1 };
+  if (own) return { clip: own, rate: own === 'run' ? Math.min(2.5, Math.max(0.25, a.speed / runAt)) : 1 };
   if (a.speed < 0.2) return { clip: a.mode === 'graze' ? 'eat' : 'idle', rate: 1 };
   if (a.speed < walkAt * 2.2) return { clip: 'walk', rate: Math.max(0.5, a.speed / walkAt) };
   return { clip: 'run', rate: Math.min(1.7, Math.max(0.6, a.speed / runAt)) };
@@ -179,6 +179,7 @@ function Kind({ type, race, raceRef, racers, quality }: { type: string; race: Ra
       const close = d < CLOSE;
       for (const m of actor.meshes) m.castShadow = quality.shadows && d < SHADOW_RANGE;
       place(actor, look, race.course, close, race.time, dt);
+      if (actor.animal.mode === 'dead') continue; // its look moves it now
       play(actor, look);
       actor.waiting += dt;
       if (close || actor.waiting > 0.066) {

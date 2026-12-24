@@ -944,7 +944,54 @@ kbd {
   display: none;
 }
 
+/* How to play: what to press, on this kind of device */
+.how {
+  text-align: left;
+}
+
+.how p,
+.how dl,
+.how dd {
+  margin: 0;
+}
+
+.how dl {
+  display: grid;
+  gap: 10px;
+}
+
+.how dt {
+  font-weight: 700;
+}
+
+.how b {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--brass);
+  color: var(--green);
+  font-size: 13px;
+}
+
+.how dd {
+  font-size: 14px;
+  line-height: 1.35;
+  opacity: 0.9;
+}
+
+.on-keys {
+  display: none;
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .on-touch {
+    display: none;
+  }
+
+  .on-keys {
+    display: inline;
+  }
+
   .controls kbd {
     display: block;
     width: fit-content;

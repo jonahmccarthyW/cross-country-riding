@@ -18,7 +18,7 @@ import { ease } from '../sim/math';
 import type { CharacterProps } from '../ui/CharacterPicker';
 import { Arena, Reflections } from './Arena';
 import { buildKnight, poseKnight, type KnightModel, type KnightPose } from './armour';
-import { bard, createWind, type SkirtWind } from './barding';
+import { bard } from './barding';
 import { Bits, type BitsHandle } from './Bits';
 import { createJoustHud, JoustControls, JoustHud, JoustOver, JoustPaused, JoustSetup, updateJoustHud, type JoustHudRefs } from './JoustUi';
 import { OPPONENTS, type Metal, type Opponent } from './knights';
@@ -36,7 +36,6 @@ interface Fighter {
   way: 1 | -1;
   rig: HorseRig;
   knight: KnightModel;
-  wind: SkirtWind;
   colours: string[];
   pose: KnightPose;
   horse: HorsePose;
@@ -49,16 +48,14 @@ interface Fighter {
 
 function useFighter(way: 1 | -1, horse: HorseChoice, rider: RiderChoice, metal: Metal, q: QualitySettings) {
   const rig = useMemo(createHorseRig, []);
-  const wind = useMemo(createWind, []);
   const knight = useMemo(() => buildKnight(rider, metal, q.shadows), [rider, metal, q]);
   useEffect(() => knight.dispose, [knight]);
-  const dress = useMemo(() => bard(rider, metal, wind, q.shadows), [rider, metal, wind, q]);
+  const dress = useMemo(() => bard(rider, metal, q.shadows), [rider, metal, q]);
   const fighter = useMemo<Fighter>(
     () => ({
       way,
       rig,
       knight,
-      wind,
       colours: [RIDER_COLOURS[rider.silks], RIDER_COLOURS[rider.accent]],
       pose: { lower: 0, speed: 0, cycle: 0, visor: 0, recoil: 0, brace: 0, cheer: 0, target: new THREE.Vector3() },
       horse: { x: -way * LANE, y: 0, z: 0, heading: way > 0 ? 0 : Math.PI, speed: 0, vy: 0, air: 0, slope: 0, sinceHit: Infinity, stumble: 0, sinceKick: Infinity, sinceKicked: Infinity },
@@ -66,11 +63,11 @@ function useFighter(way: 1 | -1, horse: HorseChoice, rider: RiderChoice, metal: 
       fall: null,
       cycle: 0,
     }),
-    [way, rig, knight, wind, rider],
+    [way, rig, knight, rider],
   );
   const view = (
     <>
-      <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.silks]} dress={dress} />
+      <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.silks]} fine={q.detail} dress={dress} />
       <primitive object={knight.rig.root} />
       <primitive object={knight.lance.root} />
     </>
@@ -91,8 +88,6 @@ function show(f: Fighter, side: Side, other: Fighter, bout: Bout, dt: number, ch
   h.z = f.way * (side.d - START_GAP / 2);
   h.speed = side.speed;
   animateHorse(f.rig, h, dt);
-  f.wind.cycle.value = f.rig.cycle;
-  f.wind.pace.value = side.speed;
   const seat = seatOf(f.rig);
   k.rig.root.visible = k.lance.root.visible = !!seat;
   if (!seat) return; // still loading
@@ -101,7 +96,7 @@ function show(f: Fighter, side: Side, other: Fighter, bout: Bout, dt: number, ch
     // Thrown back out of the saddle, slowing as the horse gallops on.
     const s = (f.fall.since += dt);
     const { from } = f.fall;
-    Object.assign(_fallen, { mode: 'fallen', since: s * 0.62, heading: h.heading, fromX: from.x, fromY: from.y, fromZ: from.z, x: from.x - f.way * 1.15, y: 0.09, z: from.z + f.way * 2.6 });
+    Object.assign(_fallen, { mode: 'fallen', since: s * 0.8, heading: h.heading, fromX: from.x, fromY: from.y, fromZ: from.z, x: from.x - f.way * 1.15, y: 0.09, z: from.z + f.way * 2.6 });
     poseRider(k.rig, _fallen, dt);
     k.lance.root.position.y = Math.max(0.06, k.lance.root.position.y - s * 9 * dt);
     k.lance.root.quaternion.slerp(f.fall.lance, ease(5, dt));
@@ -207,14 +202,15 @@ function Loop({ me, foe, boutRef, input, hud, duel, screen, paused, onOver }: Lo
       while (acc.current >= STEP) {
         step(b, input, STEP);
         acc.current -= STEP;
-        if (b.pass !== was.current.pass) break; // lined up again: show that first
+        // Lined up again, or my lance has just landed: show or send that first.
+        if (b.pass !== was.current.pass || (duel && b.phase === 'past' && !b.me.blow)) break;
       }
     }
 
     if (duel && screen === 'bout') report(duel, clock.elapsedTime);
 
     if (b.phase !== was.current.phase) {
-      if (b.phase === 'past') met.current = me.horse.z + (CONTACT_GAP / 2) * me.way;
+      if (b.phase === 'past' || was.current.phase !== 'past') met.current = me.horse.z + (CONTACT_GAP / 2) * me.way;
       was.current.phase = b.phase;
     }
     // The blow.

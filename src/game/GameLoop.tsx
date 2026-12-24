@@ -241,6 +241,7 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, hud, running,
       at.sinceThrown = race.time - race.lastThrownTime;
       at.thrownOnFoot = race.mode === 'foot';
       at.landY = race.ground;
+      at.won = race.finished;
       const carrier = race.mode === 'double' && session ? (session.rigs.get(race.carrier) ?? null) : null;
       placeRider(rider.rig, riderPose.current, at, rig, carrier, dt);
     }

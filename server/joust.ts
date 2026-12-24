@@ -1,20 +1,18 @@
 // A joust between two players. Each player's own game rides their knight, so the controls feel instant;
 // this passes on where each knight is, judges the blows, keeps the score and starts each pass. The room
 // (code, players, lobby) is server.ts's, the same as for a race.
-import { land, MAX_AIM, PLAYER_SEAT, settle, START_GAP, TOP_SPEED, type Blow, type Riding } from '../shared/joust.ts';
+import { exchange, MAX_AIM, PLAYER_SEAT, settle, START_GAP, TOP_SPEED, type Fighter, type Riding } from '../shared/joust.ts';
 import type { PlayerInfo, ServerMsg } from '../shared/protocol.ts';
 
 const PASS_MS = 45_000; // a pass takes under 20 s; by now someone's game has stopped
 const LATE_MS = 1500; // after one lance lands, how long to wait for the other player's
 const REST_MS = 6000; // from the blows to the next pass, or the result
 
-interface Knight {
+interface Knight extends Fighter {
   info: PlayerInfo;
-  points: number;
   /** Last heard of, this pass. */
   last: Riding | null;
   struck: boolean;
-  blow: Blow | null;
 }
 
 export interface Joust {
@@ -59,11 +57,9 @@ export function startJoust(players: PlayerInfo[], send: (msg: ServerMsg, except?
   };
   const judge = () => {
     riding = false;
-    for (const [by, on] of [[a, b], [b, a]]) {
-      // Never heard from: they miss, and sit there.
-      by.blow = land(by.last ?? { x: MAX_AIM, y: MAX_AIM, speed: 0 }, { seat: PLAYER_SEAT, bracing: !!on.last?.bracing }, Math.random());
-      by.points += by.blow.points;
-    }
+    // Never heard from: they miss, and sit there.
+    const [first, second] = knights.map((k) => ({ knight: k, riding: k.last ?? { x: MAX_AIM, y: MAX_AIM, speed: 0 }, seat: PLAYER_SEAT, bracing: !!k.last?.bracing }));
+    exchange(first, second, Math.random);
     send({ t: 'blows', pass, blows: knights.map((k) => ({ id: k.info.id, points: k.points, blow: k.blow! })) });
     const won = settle(pass, a, b);
     wait(REST_MS, won === null ? nextPass : () => over(won ? a : b, false));

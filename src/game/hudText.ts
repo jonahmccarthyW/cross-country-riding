@@ -1,6 +1,6 @@
 // Writes the race into the HUD every frame (straight to the page, no React state).
 import { liveGap, type OnlineSession } from '../net/session';
-import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, PENALTY_REFUSAL, type JumpTiming, type RaceState } from '../sim/race';
+import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, type JumpTiming, type RaceState } from '../sim/race';
 import { fenceCards } from './content/obstacles';
 import { formatTime, type HudRefs } from '../ui/Hud';
 
@@ -37,7 +37,7 @@ function statusText(race: RaceState, session: OnlineSession | null): string {
   if (race.time - race.alertTime < 2.5) return race.alert;
   if (race.time - race.lastKickedTime < 1.5) return session?.kickedBy ? `KICKED BY ${session.kickedBy.toUpperCase()}!` : 'KICKED!';
   if (race.time - race.lastMissTime < 1.5) return `MISSED FENCE! +${PENALTY_MISSED} s`;
-  if (race.circle) return race.time - race.lastRefusalTime < 6 ? `REFUSED! +${PENALTY_REFUSAL} s: CIRCLING BACK` : 'TOO SLOW: CIRCLING BACK';
+  if (race.circle) return race.time - race.lastRefusalTime < 6 ? 'REFUSED: CIRCLING BACK' : 'TOO SLOW: CIRCLING BACK';
   if (race.inDitch) return 'IN THE DITCH!';
   if (race.stumble > 0) return race.time - race.lastJumpTime < 1.5 && race.lastHitTime < race.lastJumpTime ? 'ROUGH LANDING' : 'HIT!';
   if (race.blown) return 'OUT OF STAMINA: RECOVERING';
