@@ -18,6 +18,8 @@ export interface AnimalLook {
   clip?(a: Animal): Clip | null;
   /** Extra pose each frame (floating low, rearing up...); the model is already in place. `t`: seconds since the race began. */
   pose?(model: THREE.Object3D, a: Animal, t: number): void;
+  /** Changes the model itself, once, while it's standing. */
+  rebuild?(model: THREE.Object3D): void;
   /** Colour of a part of its skin: change `c` for a vertex at (x, y, z), in metres. */
   recolour?(c: THREE.Color, x: number, y: number, z: number, variant: number): void;
   /** How many different colourings there are (`variant` 0, 1...). Default 1. */

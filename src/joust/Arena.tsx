@@ -1,6 +1,6 @@
 // The tournament ground: the lists with their barrier and rails, stands and a crowd, banners, striped
 // pavilions, and a castle beyond. The people, trees, stands and sky are the race's own.
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RIDER_COLOURS, type Pattern, type RiderColour } from '../../shared/riders';
@@ -15,7 +15,6 @@ import { Scatter, type Placed } from '../game/scenery/Scatter';
 import { GEOMETRY, Instances } from '../game/Scenery';
 import { GRASS_TILE, GroundMaterial, surface } from '../game/Track';
 import { createRng, pick, range } from '../sim/rng';
-import { reflect } from './armour';
 
 /** Half the length of the barrier and of the lists (m). */
 const BARRIER = 48;
@@ -167,43 +166,6 @@ function People({ look, quality }: { look: CourseLook; quality: QualitySettings 
     return out;
   }, [quality]);
   return <Scatter items={items} models={models} view={look.fog[1]} detail={quality.detail} shadows={quality.shadows} />;
-}
-
-/** What the armour reflects: this sky, the sun in it, and the ground. */
-export function Reflections({ look }: { look: CourseLook }) {
-  const gl = useThree((s) => s.gl);
-  useEffect(() => {
-    const world = new THREE.Scene();
-    const dome = new THREE.SphereGeometry(50, 32, 24);
-    const pos = dome.getAttribute('position');
-    const sun = new THREE.Vector3(...look.sunDir).normalize();
-    const [ground, haze, zenith] = ['#4d5a34', look.haze, look.zenith].map((c) => new THREE.Color(c));
-    const v = new THREE.Vector3();
-    const c = new THREE.Color();
-    const colours: number[] = [];
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).normalize();
-      if (v.y < -0.02) c.copy(ground).multiplyScalar(0.75 + v.y * 0.4);
-      else if (v.y < 0.07) c.copy(ground).multiplyScalar(0.35); // the crowd and trees: a dark line that makes metal look like metal
-      else c.copy(haze).lerp(zenith, Math.min(1, v.y * 1.4)).multiplyScalar(1.25);
-      c.addScalar(2.2 * Math.max(0, v.dot(sun)) ** 60);
-      colours.push(c.r, c.g, c.b);
-    }
-    dome.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-    const paint = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
-    world.add(new THREE.Mesh(dome, paint));
-    const pmrem = new THREE.PMREMGenerator(gl);
-    const made = pmrem.fromScene(world, 0.01);
-    reflect(made.texture);
-    dome.dispose();
-    paint.dispose();
-    pmrem.dispose();
-    return () => {
-      reflect(null);
-      made.dispose();
-    };
-  }, [gl, look]);
-  return null;
 }
 
 export function Arena({ look, quality }: { look: CourseLook; quality: QualitySettings }) {

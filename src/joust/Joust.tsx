@@ -12,12 +12,13 @@ import { animateHorse, createHorseRig, Horse, seatOf, type HorsePose, type Horse
 import { QUALITY, type Quality, type QualitySettings } from '../game/quality';
 import { between, pick } from '../game/random';
 import { createRiderPose, poseRider } from '../game/Rider';
+import { Reflections } from '../game/shine';
 import { loop, play } from '../game/sound/player';
 import { eachHoof, HOOVES } from '../game/sound/raceSounds';
 import { ease } from '../sim/math';
 import { useWarmUp, WarmUp } from '../game/WarmUp';
 import type { CharacterProps } from '../ui/CharacterPicker';
-import { Arena, Reflections } from './Arena';
+import { Arena } from './Arena';
 import { buildKnight, poseKnight, type KnightModel, type KnightPose } from './armour';
 import { bard } from './barding';
 import { Bits, type BitsHandle } from './Bits';

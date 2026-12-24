@@ -40,6 +40,7 @@ function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
   const box = new THREE.Box3().setFromObject(model, true);
   const size = box.getSize(new THREE.Vector3());
   const scale = look.size / (look.long ? size.z : size.y);
+  look.rebuild?.(model);
 
   const v = new THREE.Vector3();
   const c = new THREE.Color();

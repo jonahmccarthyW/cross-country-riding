@@ -7,7 +7,8 @@ import type { Dress, HorseModel } from '../game/Horse';
 import { blown, CLOTH_REPEAT, cut, fix, partOf, wear, type Piece, type Wind } from '../game/horseSkin';
 import { soft } from '../game/lowpoly';
 import { silksTexture } from '../game/Rider';
-import { copyMetal, FINISHES, release } from './armour';
+import { release } from '../game/shine';
+import { copyMetal, FINISHES } from './armour';
 import type { Metal } from './knights';
 import { clamp01 } from '../sim/math';
 

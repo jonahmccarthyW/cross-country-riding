@@ -2,40 +2,17 @@
 // turned and rounded shapes, each hung from the rider's joints so it moves with them.
 import * as THREE from 'three';
 import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
-import { egg, soft } from '../game/lowpoly';
+import { edge, egg, soft } from '../game/lowpoly';
 import { buildRider, placeOnSeat, SHIN, silksTexture, THIGH, TORSO, type RiderParts, type RiderRig } from '../game/Rider';
+import { shine } from '../game/shine';
 import type { Metal } from './knights';
 
 // ---------- Metals ----------
 
-/** Every metal in use: only these reflect the sky (on cloth and horses it would just be glare). */
-const metals = new Set<THREE.MeshStandardMaterial>();
-
-/** What the metal reflects. */
-export function reflect(sky: THREE.Texture | null): void {
-  for (const m of metals) {
-    m.envMap = sky;
-    m.needsUpdate = true;
-  }
-}
-
 /** A copy of a metal to change; `release` it when done. */
-export function copyMetal(from: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
-  const m = from.clone();
-  metals.add(m);
-  return m;
-}
+export const copyMetal = (from: THREE.MeshStandardMaterial) => shine(from.clone());
 
-export function release(m: THREE.Material): void {
-  metals.delete(m as THREE.MeshStandardMaterial);
-  m.dispose();
-}
-
-const steel = (color: string, roughness: number) => {
-  const m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness, side: THREE.DoubleSide });
-  metals.add(m);
-  return m;
-};
+const steel = (color: string, roughness: number) => shine(new THREE.MeshStandardMaterial({ color, metalness: 1, roughness, side: THREE.DoubleSide }));
 
 interface Finish {
   plate: THREE.MeshStandardMaterial;
@@ -71,9 +48,6 @@ function turned(profile: Profile, sx = 1, sz = 1, from = 0, to = Math.PI * 2, sh
   }
   return g;
 }
-
-/** A rolled edge round a turned piece. */
-const edge = (r: number, sx: number, sz: number, thick = 0.007) => new THREE.TorusGeometry(r, thick, 8, 36).rotateX(Math.PI / 2).scale(sx, 1, sz);
 
 const bell = (v: number, middle: number, width: number) => Math.exp(-(((v - middle) / width) ** 2));
 

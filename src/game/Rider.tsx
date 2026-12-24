@@ -6,7 +6,9 @@ import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { seatOf, type HorseRig } from './Horse';
 import { clamp01, ease } from '../sim/math';
-import { egg, joinMeshes, loft, type Ring } from './lowpoly';
+import { ARM, BELT, BREECHES, face, FOOT, FOREARM, HAIR, HAIR_BACK, SHIN_SHAPE, SHIRT, THIGH_SHAPE } from './body';
+import { edge, egg, joinMeshes, loft, paint, type Ring } from './lowpoly';
+import { shine } from './shine';
 import { flap, tumble } from './tumble';
 import { BUILD_SCALE, HAIR_COLOURS, HEIGHT_SCALE, RIDER_COLOURS, SKINS, type Pattern, type RiderChoice } from '../../shared/riders';
 
@@ -122,47 +124,45 @@ export interface RiderRig {
 
 /** What a rider's clothes are fixed to, for `dress` (armour) to add to. Each part hangs from its joint. */
 export interface RiderParts extends Pick<RiderRig, 'torso' | 'head' | 'shoulders' | 'elbows' | 'hips' | 'knees'> {
+  /** `m`: a colour, for cloth. */
   add: (on: THREE.Object3D, m: THREE.Material | string, geo: THREE.BufferGeometry, at?: [number, number, number]) => THREE.Mesh;
   pivot: (parent: THREE.Object3D, at: [number, number, number]) => THREE.Group;
 }
 
-type Hair = RiderChoice['hairStyle'];
+/** The body protector's outside, over the shirt: padded in bands, each drawn in where it meets the next. */
+const PROTECTOR: Ring[] = [];
+{
+  const across = [[-0.05, 0.17, 0.134], [0.03, 0.162, 0.13], [0.11, 0.161, 0.13], [0.19, 0.17, 0.134], [0.27, 0.179, 0.137], [0.35, 0.176, 0.132], [0.415, 0.15, 0.116]];
+  across.forEach(([y, x, z], i) => {
+    if (i) PROTECTOR.push([y - 0.009, x, z]);
+    PROTECTOR.push(i && i < across.length - 1 ? [y, x - 0.006, z - 0.006] : [y, x, z]);
+    if (i < across.length - 1) PROTECTOR.push([y + 0.009, x, z]);
+  });
+  PROTECTOR.push([-0.056, 0.15, 0.114], [0.436, 0.128, 0.104], [0.44, 0.1, 0.08]);
+}
 
-/** Below the hat: the hair that hangs, for each style (tied where there's a tie). */
-const HAIR: Record<Hair, { locks: Ring[][]; tie?: [y: number, z: number, size: number] }> = {
-  short: { locks: [] },
-  ponytail: { locks: [[[0.075, 0.012, 0.012, -0.1], [0.055, 0.026, 0.024, -0.128], [-0.02, 0.036, 0.032, -0.15], [-0.11, 0.03, 0.026, -0.155], [-0.19, 0.008, 0.008, -0.14]]], tie: [0.066, -0.112, 0.022] },
-  plait: { locks: [0, 1, 2, 3, 4, 5].map((i) => [[0.05 - i * 0.045, 0.006, 0.006, -0.112], [0.03 - i * 0.045, 0.029 - i * 0.0025, 0.024, -0.118, i % 2 ? 0.007 : -0.007], [-0.012 - i * 0.045, 0.006, 0.006, -0.112]]), tie: [-0.24, -0.112, 0.012] },
-  bun: { locks: [[[0.12, 0.012, 0.01, -0.125], [0.1, 0.045, 0.036, -0.135], [0.06, 0.055, 0.044, -0.138], [0.02, 0.042, 0.034, -0.13], [0.0, 0.012, 0.01, -0.12]]] },
-  long: { locks: [[[0.11, 0.08, 0.05, -0.055], [0.02, 0.09, 0.048, -0.075], [-0.08, 0.088, 0.036, -0.095], [-0.16, 0.07, 0.024, -0.105], [-0.2, 0.03, 0.01, -0.105]]] },
-};
+/** The binding round an edge of it. */
+const binding = ([y, x, z]: Ring) => loft([[y - 0.009, x - 0.006, z - 0.006], [y - 0.006, x + 0.005, z + 0.005], [y + 0.006, x + 0.005, z + 0.005], [y + 0.009, x - 0.006, z - 0.006]], 2.5, 24, 1);
 
-/** `dress`: puts something else on in place of the riding hat and hair. */
+const DARK = '#1b1c20';
+/** Every rider's clothes are made of these two, in colours painted on, so there's little to draw. */
+const CLOTH = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+const GLOSS = shine(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32 }));
+
+/** `dress`: puts something else on in place of the riding clothes and hair. */
 export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: RiderParts) => void): RiderRig {
-  const mats = new Map<string, THREE.Material>();
-  const mat = (colour: string, shiny = false) => {
-    const key = `${colour}${shiny}`;
-    let m = mats.get(key);
-    if (!m) {
-      m = shiny ? new THREE.MeshPhongMaterial({ color: colour, specular: '#8c8c8c', shininess: 45 }) : new THREE.MeshLambertMaterial({ color: colour });
-      mats.set(key, m);
-    }
-    return m;
-  };
   const main = RIDER_COLOURS[choice.silks];
   const accent = RIDER_COLOURS[choice.accent];
   const breeches = RIDER_COLOURS[choice.breeches];
-  const silks = silksTexture(main, accent, choice.pattern);
-  const silksMat = silks ? new THREE.MeshLambertMaterial({ map: silks }) : mat(main);
+  const silks = dress ? null : silksTexture(main, accent, choice.pattern);
+  const silksMat = silks && new THREE.MeshStandardMaterial({ map: silks, roughness: 0.7 });
   const skin = SKINS[choice.skin];
   const hair = HAIR_COLOURS[choice.hair];
-  const darker = (colour: string, by: number) => `#${new THREE.Color(colour).multiplyScalar(by).getHexString()}`;
-  const leather = mat('#1d1916', true);
-  const tops = mat('#7d4a2a', true);
+  const leather = '#1d1916';
 
   const O: [number, number, number] = [0, 0, 0];
   const add: RiderParts['add'] = (on, m, geo, at = O) => {
-    const mesh = new THREE.Mesh(geo, typeof m === 'string' ? mat(m) : m);
+    const mesh = typeof m === 'string' ? new THREE.Mesh(paint(geo, m), CLOTH) : new THREE.Mesh(geo, m);
     mesh.position.set(...at);
     mesh.castShadow = shadows;
     on.add(mesh);
@@ -182,68 +182,69 @@ export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: Rid
   const scaled = pivot(body, O);
   scaled.scale.set(h * w, h, h * (0.5 + w / 2));
 
+  const gloss = (on: THREE.Object3D, colour: string, geo: THREE.BufferGeometry, at = O) => add(on, GLOSS, paint(geo, colour), at);
+
   // Hips at the origin (the saddle's seat).
-  add(scaled, breeches, loft([[-0.065, 0.05, 0.06], [-0.04, 0.115, 0.1], [0.01, 0.152, 0.12], [0.05, 0.148, 0.114], [0.09, 0.11, 0.08]], 2.4));
+  add(scaled, breeches, loft(BREECHES, 2.4, 18, 1));
+  add(scaled, leather, loft(BELT, 2.4, 20, 1));
   const torso = pivot(scaled, [0, 0.12, 0]);
-  // The jacket: hem, waist, chest and shoulders, up to the neck.
-  add(torso, silksMat, loft([[-0.06, 0.156, 0.121], [0.02, 0.143, 0.108], [0.1, 0.136, 0.101], [0.22, 0.158, 0.111, 0.004], [0.33, 0.184, 0.12, 0.004], [0.4, 0.2, 0.106], [0.442, 0.178, 0.084], [0.468, 0.115, 0.07], [0.49, 0.062, 0.058]], 2.5, 20));
-  add(torso, accent, loft([[-0.07, 0.158, 0.123], [-0.062, 0.164, 0.129], [-0.036, 0.16, 0.125], [-0.03, 0.148, 0.113]], 2.5, 20)); // hem
-  add(torso, accent, loft([[0.455, 0.09, 0.074], [0.482, 0.078, 0.073], [0.515, 0.061, 0.063, 0.004], [0.522, 0.052, 0.054, 0.004]])); // collar
-  add(torso, skin, loft([[0.46, 0.052, 0.052], [0.53, 0.047, 0.05, 0.004], [0.6, 0.046, 0.054, 0.004]]));
+  add(torso, main, loft(SHIRT, 2.4, 20, 1));
+  add(torso, accent, loft([[0.455, 0.08, 0.062], [0.482, 0.072, 0.07], [0.517, 0.06, 0.064, 0.004], [0.523, 0.052, 0.055, 0.004]], 2.2, 20, 1)); // collar
+  if (!dress) {
+    // The body protector, in the silks' pattern: bound at the edges, straps over the shoulders, a zip, laced at the sides.
+    if (silksMat) add(torso, silksMat, loft(PROTECTOR, 2.5, 24, 1));
+    else add(torso, main, loft(PROTECTOR, 2.5, 24, 1));
+    add(torso, accent, binding([-0.05, 0.168, 0.132]));
+    add(torso, accent, binding([0.432, 0.131, 0.105]));
+    add(torso, DARK, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.045, 0.133], [0.1, 0.1305], [0.27, 0.1375], [0.36, 0.13], [0.425, 0.109]].map(([y, z]) => new THREE.Vector3(0, y, z))), 10, 0.0055, 4));
+    for (const s of [-1, 1]) {
+      add(torso, DARK, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.325, 0.112], [0.345, 0.124], [0.4, 0.113], [0.438, 0.068], [0.448, 0], [0.438, -0.068], [0.4, -0.113], [0.345, -0.124], [0.325, -0.112]].map(([y, z]) => new THREE.Vector3(0, y, z))), 14, 0.0075, 6).scale(4, 1, 1), [s * 0.112, 0, 0]);
+      add(torso, DARK, egg([0.07, 0.29, 0.125], 12), [s * 0.137, 0.1, 0]);
+      for (let i = 0; i < 4; i++) add(torso, accent, egg([0.024, 0.012, 0.075], 6), [s * 0.1615, 0.025 + i * 0.05, 0]);
+    }
+  }
+  add(torso, skin, loft([[0.46, 0.052, 0.052], [0.53, 0.047, 0.05, 0.004], [0.6, 0.046, 0.054, 0.004]], 2, 14, 1));
 
   const head = pivot(torso, [0, TORSO + 0.05, 0.01]);
-  add(head, skin, loft([[-0.014, 0.014, 0.014, 0.06], [-0.004, 0.032, 0.032, 0.052], [0.018, 0.05, 0.056, 0.034], [0.045, 0.063, 0.074, 0.018], [0.075, 0.071, 0.087, 0.007], [0.11, 0.077, 0.094, 0.002], [0.15, 0.08, 0.099, -0.004], [0.185, 0.071, 0.088, -0.008], [0.212, 0.048, 0.06, -0.008], [0.224, 0.014, 0.018, -0.008]], 2.1, 20));
-  add(head, skin, loft([[0.13, 0.008, 0.01, 0.092], [0.1, 0.0105, 0.013, 0.1], [0.08, 0.0155, 0.017, 0.105], [0.068, 0.012, 0.01, 0.1]], 2, 10)); // nose
-  const lips = `#${new THREE.Color(skin).lerp(new THREE.Color('#9c3f3a'), 0.45).getHexString()}`;
-  add(head, lips, egg([0.044, 0.009, 0.014], 8), [0, 0.0435, 0.0885]);
-  add(head, lips, egg([0.036, 0.011, 0.015], 8), [0, 0.035, 0.0865]);
-  for (const s of [-1, 1]) {
-    add(head, '#f4f1ea', egg([0.031, 0.02, 0.018], 8), [s * 0.034, 0.113, 0.0835]);
-    add(head, '#3a271a', egg([0.0145, 0.0165, 0.01], 8), [s * 0.033, 0.113, 0.0905]);
-    add(head, darker(skin, 0.62), egg([0.035, 0.006, 0.018], 8), [s * 0.034, 0.1235, 0.0845]); // eyelid
-    add(head, darker(hair, 0.75), egg([0.038, 0.0075, 0.014], 8), [s * 0.035, 0.137, 0.088]).rotation.z = s * -0.12; // eyebrow
-    add(head, skin, egg([0.02, 0.046, 0.032], 8), [s * 0.077, 0.1, -0.004]).rotation.y = s * 0.35; // ear
-  }
+  for (const { colour, geo } of face(skin, hair)) add(head, colour, geo);
   if (!dress) {
-    const hat = mat(RIDER_COLOURS[choice.helmet], true);
-    const strap = '#15130f';
-    // The hat: shell, peak, a band round it, a stripe over it and a button on top.
-    const shell = new THREE.Vector3(0.108, 0.112, 0.127);
-    const around = (parent: THREE.Object3D, m: THREE.Material | string, thick: number, arc: number) => add(parent, m, new THREE.TorusGeometry(1, thick, 4, 24, arc), [0, 0.142, -0.004]);
-    add(head, hat, new THREE.SphereGeometry(1, 22, 9, 0, Math.PI * 2, 0, Math.PI * 0.53).scale(shell.x, shell.y, shell.z), [0, 0.142, -0.004]);
-    const band = around(head, strap, 0.07, Math.PI * 2);
-    band.rotation.x = Math.PI / 2;
-    band.scale.set(shell.x * 1.0, shell.z * 1.0, 0.09);
-    const stripe = around(head, accent, 0.09, Math.PI);
-    stripe.rotation.y = Math.PI / 2;
-    stripe.scale.set(shell.z * 0.985, shell.y * 0.985, 0.16);
-    add(head, accent, egg([0.026, 0.014, 0.026], 8), [0, 0.256, -0.004]);
-    add(head, hat, loft([[0, 0.062, 0.03, 0.095], [0.006, 0.078, 0.06, 0.112], [0.012, 0.07, 0.052, 0.108]], 2.2), [0, 0.139, 0]).rotation.x = 0.06;
-    // Its chin strap.
-    const side = (s: number) => [[0.09, 0.135, 0.02], [0.077, 0.07, 0.03], [0.054, 0.012, 0.042]].map(([x, y, z]) => new THREE.Vector3(s * x, y, z));
-    add(head, strap, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...side(1), new THREE.Vector3(0, -0.018, 0.058), ...side(-1).reverse()]), 16, 0.0045, 4));
+    const hat = RIDER_COLOURS[choice.helmet];
+    // The hat: a deep shell, lower behind, with its silk in panels, a binding, a peak and a bobble on top.
+    const shell = new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(0.112, 0.122, 0.133).rotateX(-0.1);
+    gloss(head, hat, shell, [0, 0.143, -0.006]);
+    const over = (turn: number, colour: string, thick: number, wide: number) => gloss(head, colour, new THREE.TorusGeometry(1, thick, 4, 20, Math.PI).scale(0.132, 0.121, wide).rotateY(Math.PI / 2 + turn).scale(turn ? 0.95 : 1, 1, 1).rotateX(-0.1), [0, 0.143, -0.006]);
+    over(0, accent, 0.045, 0.32);
+    gloss(head, DARK, edge(0.111, 1, 1.19, 0.0065, 5, 24).rotateX(-0.1), [0, 0.127, -0.004]);
+    add(head, accent, egg([0.036, 0.026, 0.036], 10), [0, 0.268, -0.018]);
+    gloss(head, hat, loft([[-0.004, 0.07, 0.03, 0.095], [0.002, 0.086, 0.07, 0.106], [0.01, 0.084, 0.066, 0.104], [0.016, 0.07, 0.04, 0.095]], 2.2, 16, 1).rotateX(0.12), [0, 0.146, 0.004]);
+    // Its harness: down in front of the ears and behind them, to a cup under the chin.
+    const strap = (points: number[][], along: number) => add(head, DARK, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z))), along, 0.0045, 4));
+    const side = (s: number) => [[0.092, 0.135, 0.03], [0.079, 0.07, 0.034], [0.056, 0.012, 0.044]].map(([x, y, z]) => [s * x, y, z]);
+    strap([...side(1), [0, -0.017, 0.058], ...side(-1).reverse()], 16);
+    for (const s of [-1, 1]) strap([[s * 0.088, 0.125, -0.05], [s * 0.083, 0.075, -0.01], [s * 0.073, 0.05, 0.036]], 5);
+    add(head, DARK, egg([0.046, 0.018, 0.03], 8), [0, -0.014, 0.056]);
     // Hair: the back of the head, and what hangs from it.
-    add(head, hair, loft([[0.15, 0.084, 0.07, -0.038], [0.1, 0.086, 0.072, -0.04], [0.05, 0.072, 0.056, -0.044], [0.018, 0.045, 0.03, -0.05]]));
+    add(head, hair, loft(HAIR_BACK));
     const { locks, tie } = HAIR[choice.hairStyle];
-    for (const lock of locks) add(head, hair, loft(lock, 2, 12));
-    if (tie) add(head, accent, egg([tie[2] * 2.2, tie[2] * 1.2, tie[2] * 2.2]), [0, tie[0], tie[1]]);
+    for (const lock of locks) add(head, hair, loft(lock, 2, 10));
+    if (tie) add(head, accent, egg([tie[2] * 2.2, tie[2] * 1.2, tie[2] * 2.2], 10), [0, tie[0], tie[1]]);
   }
 
   const shoulders: THREE.Group[] = [];
   const elbows: THREE.Group[] = [];
   for (const s of [1, -1]) {
     const sh = pivot(torso, [s * 0.21, TORSO - 0.05, 0]);
-    add(sh, main, loft([[0.03, 0.02, 0.026, 0, -s * 0.045], [0.018, 0.052, 0.054, 0, -s * 0.026], [-0.015, 0.064, 0.064, 0, -s * 0.009], [-0.07, 0.057, 0.06], [-0.16, 0.046, 0.05], [-0.25, 0.043, 0.046], [-0.295, 0.036, 0.038], [-0.31, 0.012, 0.014]]));
+    add(sh, main, loft(ARM(s), 2, 16, 1));
     const el = pivot(sh, [0, -0.27, 0]);
-    add(el, main, loft([[0.035, 0.014, 0.016], [0.018, 0.038, 0.041], [-0.04, 0.044, 0.046], [-0.12, 0.039, 0.041], [-0.19, 0.034, 0.035], [-0.205, 0.028, 0.029]]));
-    add(el, accent, loft([[-0.182, 0.034, 0.035], [-0.188, 0.038, 0.039], [-0.21, 0.036, 0.037], [-0.214, 0.03, 0.031]])); // cuff
+    add(el, main, loft(FOREARM, 2, 14, 1));
+    add(el, accent, loft([[-0.178, 0.033, 0.034], [-0.184, 0.04, 0.041], [-0.208, 0.038, 0.039], [-0.214, 0.03, 0.031]], 2, 14, 1)); // cuff
     // Gloves, closed on the reins: palm, four fingers curled in, and a thumb. (Armour has its own.)
     if (!dress) {
-      add(el, leather, loft([[-0.2, 0.024, 0.026], [-0.23, 0.025, 0.034], [-0.262, 0.025, 0.04, 0.003], [-0.285, 0.018, 0.036, 0.003]], 2.3, 12));
+      add(el, leather, loft([[-0.2, 0.024, 0.026], [-0.23, 0.025, 0.034], [-0.262, 0.025, 0.04, 0.003], [-0.285, 0.018, 0.036, 0.003]], 2.3, 12, 1));
       for (let f = 0; f < 4; f++) {
         const z = 0.031 - f * 0.0185;
-        add(el, leather, egg([0.028, 0.044, 0.0195], 8), [-s * 0.008, -0.287, z]);
-        add(el, leather, egg([0.036, 0.022, 0.0185], 8), [-s * 0.026, -0.297 + f * 0.001, z]);
+        add(el, leather, egg([0.028, 0.044, 0.0195], 7), [-s * 0.008, -0.287, z]);
+        add(el, leather, egg([0.036, 0.022, 0.0185], 6), [-s * 0.026, -0.297 + f * 0.001, z]);
       }
       add(el, leather, egg([0.021, 0.052, 0.022], 8), [-s * 0.024, -0.258, 0.036]).rotation.z = -s * 0.35;
     }
@@ -255,15 +256,16 @@ export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: Rid
   const knees: THREE.Group[] = [];
   for (const s of [1, -1]) {
     const hip = pivot(scaled, [s * 0.09, 0.04, 0]);
-    add(hip, breeches, loft([[0.07, 0.025, 0.035], [0.045, 0.066, 0.076], [-0.03, 0.083, 0.092], [-0.13, 0.078, 0.086], [-0.25, 0.066, 0.072], [-0.35, 0.056, 0.063], [-0.42, 0.055, 0.062, 0.003], [-0.46, 0.042, 0.048], [-0.475, 0.014, 0.018]]));
+    add(hip, breeches, loft(THIGH_SHAPE, 2, 18, 1));
     const knee = pivot(hip, [0, -THIGH, 0]);
-    // Long boots with brown tops, a heel and a sole.
-    add(knee, leather, loft([[0.02, 0.05, 0.056], [-0.05, 0.057, 0.063, -0.003], [-0.13, 0.058, 0.066, -0.009], [-0.22, 0.049, 0.056, -0.007], [-0.31, 0.039, 0.044], [-0.365, 0.037, 0.044, 0.002], [-0.41, 0.036, 0.048, 0.004], [-0.43, 0.034, 0.046, 0.004]]));
-    add(knee, tops, loft([[0.032, 0.05, 0.056], [0.028, 0.059, 0.066], [-0.045, 0.061, 0.067, -0.003], [-0.05, 0.055, 0.061, -0.003]]));
-    add(knee, leather, loft([[-0.058, 0.014, 0.016], [-0.045, 0.034, 0.032], [0.01, 0.037, 0.04], [0.07, 0.043, 0.034, 0.006], [0.12, 0.043, 0.027, 0.013], [0.155, 0.034, 0.021, 0.018], [0.172, 0.012, 0.01, 0.02]]).rotateX(Math.PI / 2), [0, -SHIN + 0.002, 0]);
-    const flat = (rings: Ring[]) => loft(rings, 2.4, 12).rotateX(Math.PI / 2);
-    add(knee, '#3b2a20', flat([[-0.06, 0.028, 0.006], [0, 0.034, 0.006], [0.08, 0.045, 0.006], [0.14, 0.041, 0.006], [0.172, 0.018, 0.006]]), [0, -SHIN - 0.037, 0]);
-    add(knee, '#3b2a20', flat([[-0.056, 0.026, 0.012], [-0.045, 0.033, 0.012], [0.0, 0.034, 0.012]]), [0, -SHIN - 0.046, 0]);
+    // Long boots with brown tops, creased at the ankle, with a spur strap, a heel and a sole.
+    gloss(knee, leather, loft(SHIN_SHAPE, 2, 16, 1));
+    gloss(knee, '#7d4a2a', loft([[0.034, 0.05, 0.056], [0.03, 0.06, 0.067], [-0.022, 0.062, 0.068, -0.002], [-0.027, 0.056, 0.062, -0.002]], 2, 14, 1));
+    gloss(knee, leather, loft(FOOT, 2, 12).rotateX(Math.PI / 2), [0, -SHIN + 0.002, 0]);
+    gloss(knee, '#3b2a20', edge(0.041, 1, 1.25, 0.005, 4, 14).rotateX(0.35), [0, -SHIN + 0.045, 0.004]);
+    const flat = (rings: Ring[]) => loft(rings, 2.4, 12, 1).rotateX(Math.PI / 2);
+    gloss(knee, '#3b2a20', flat([[-0.06, 0.028, 0.006], [0, 0.034, 0.006], [0.08, 0.045, 0.006], [0.14, 0.041, 0.006], [0.172, 0.018, 0.006]]), [0, -SHIN - 0.037, 0]);
+    gloss(knee, '#3b2a20', flat([[-0.056, 0.026, 0.012], [-0.045, 0.033, 0.012], [0.0, 0.034, 0.012]]), [0, -SHIN - 0.046, 0]);
     hips.push(hip);
     knees.push(knee);
   }
@@ -283,8 +285,7 @@ export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: Rid
     stride: 0,
     dispose: () => {
       root.traverse((o) => void (o instanceof THREE.Mesh && o.geometry.dispose()));
-      mats.forEach((m) => m.dispose());
-      if (silks) silksMat.dispose();
+      silksMat?.dispose();
     },
   };
 }
@@ -359,7 +360,7 @@ export function poseRider(r: RiderRig, p: RiderPose, dt: number): void {
         // Rising trot, a forward seat at the gallop (standing in the stirrups), two-point over a fence.
         const rise = trot * Math.max(0, Math.sin(p.cycle * Math.PI * 2)) * 0.07;
         r.body.position.y = rise + gallop * 0.06 + air * 0.1;
-        const lean = 0.12 + gallop * 0.45 + air * 0.4;
+        const lean = 0.12 + gallop * 0.45 + air * 0.4 + 0.035 * Math.sin(p.cycle * Math.PI * 2 + 0.6) * clamp01((p.speed - 5) / 4) * (1 - air);
         r.torso.rotation.x = lean;
         r.head.rotation.x = -lean * 0.8;
         // Hands go with the horse's head at a canter and gallop.

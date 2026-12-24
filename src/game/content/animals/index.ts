@@ -1,6 +1,7 @@
 // How each animal looks. To add one: put its model in public/models/animals and add it to a list here.
 import * as THREE from 'three';
 import type { Animal } from '../../../sim/content/animals';
+import { dressBones, SHIRT_MARK, SKIN_MARK } from '../../crowd';
 import { flap, tumble } from '../../tumble';
 import { SHIRT_COLOURS, SKIN_COLOURS } from '../props';
 import { addSign, moveSign } from './signs';
@@ -92,13 +93,17 @@ function limbsOf(model: THREE.Object3D): { bone: THREE.Object3D; rest: THREE.Qua
   return model.userData.limbs;
 }
 
-/** Someone in the crowd. The model's shirt is pure magenta and its skin pure cyan, for us to colour. */
+/** What to colour their shirt and skin instead of. */
+const [SHIRT, SKIN] = [SHIRT_MARK, SKIN_MARK].map((c) => new THREE.Color(c));
+
+/** Someone in the crowd: the model's bones and how they move, in our own clothes. */
 const person = (model: string, size: number): AnimalLook => ({
   model,
   size,
   walkAt: 1.4,
   runAt: 4.5,
   variants: SHIRT_COLOURS.length,
+  rebuild: (m) => dressBones(m, model),
   clip: (a) => ((a.mode === 'cheer' || a.sign !== undefined) && a.speed < 0.2 ? 'cheer' : null),
   dress: (m, a, racers) => void (a.sign !== undefined && addSign(m, a.sign, racers)),
   pose(model, a) {
@@ -118,8 +123,8 @@ const person = (model: string, size: number): AnimalLook => ({
     moveSign(model);
   },
   recolour(c, _x, _y, _z, variant) {
-    if (c.r > 0.98 && c.g < 0.02 && c.b > 0.98) c.copy(SHIRT_COLOURS[variant]);
-    else if (c.r < 0.02 && c.g > 0.98 && c.b > 0.98) c.copy(SKIN_COLOURS[(variant * 3) % SKIN_COLOURS.length]);
+    if (c.equals(SHIRT)) c.copy(SHIRT_COLOURS[variant]);
+    else if (c.equals(SKIN)) c.copy(SKIN_COLOURS[(variant * 3) % SKIN_COLOURS.length]);
   },
 });
 

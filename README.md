@@ -196,4 +196,4 @@ running at that moment.
 - Sounds: recordings from [Freesound](https://freesound.org) and
   [OpenGameArt](https://opengameart.org), all CC0.  The lance, armour and trumpet sounds are made in code.
 
-Everything else (water, fences, riders, the grandstand) is made in code.
+Everything else (water, fences, riders, the crowd's clothes, the grandstand) is made in code.

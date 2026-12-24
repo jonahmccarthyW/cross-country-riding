@@ -63,16 +63,19 @@ export function soft([x, y, z]: [number, number, number], top = 1, bottom = 1): 
 /** An egg shape filling `size`. Little ones need fewer sides. */
 export const egg = ([x, y, z]: [number, number, number], around = 16) => new THREE.SphereGeometry(0.5, around, around * 0.75).scale(x, y, z);
 
+/** A rolled edge round a turned piece. */
+export const edge = (r: number, sx: number, sz: number, thick = 0.007, sides = 8, around = 36) => new THREE.TorusGeometry(r, thick, sides, around).rotateX(Math.PI / 2).scale(sx, 1, sz);
+
 /** A slice across a shape: at height y, how far it reaches each side and front to back, and where its middle is. */
 export type Ring = [y: number, x: number, z: number, atZ?: number, atX?: number];
 
-/** A smooth shape through these slices, for bodies and limbs. `square`: 2 is round, more is boxier. Its picture goes on the front, and again on the back. */
-export function loft(rings: Ring[], square = 2, around = 14): THREE.BufferGeometry {
+/** A smooth shape through these slices, for bodies and limbs. `square`: 2 is round, more is boxier. Its picture goes on the front, and again on the back. `steps`: how many slices for each given. */
+export function loft(rings: Ring[], square = 2, around = 14, steps = 2): THREE.BufferGeometry {
   const r = [...rings].sort((a, b) => a[0] - b[0]).map((v) => [v[0], v[1], v[2], v[3] ?? 0, v[4] ?? 0]);
   const pick = (i: number) => r[THREE.MathUtils.clamp(i, 0, r.length - 1)];
   const slices: number[][] = [];
   for (let i = 0; i < r.length - 1; i++)
-    for (let k = 0; k < 2; k++) slices.push(r[i].map((_, c) => catmull(pick(i - 1)[c], pick(i)[c], pick(i + 1)[c], pick(i + 2)[c], k / 2)));
+    for (let k = 0; k < steps; k++) slices.push(r[i].map((_, c) => catmull(pick(i - 1)[c], pick(i)[c], pick(i + 1)[c], pick(i + 2)[c], k / steps)));
   slices.push(r[r.length - 1]);
   const low = r[0][0];
   const tall = r[r.length - 1][0] - low;
@@ -121,6 +124,16 @@ export function loft(rings: Ring[], square = 2, around = 14): THREE.BufferGeomet
 }
 
 const catmull = (a: number, b: number, c: number, d: number, t: number) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+
+/** Gives a shape its own colour, for a material with `vertexColors`: things painted differently can then share one. */
+export function paint(geo: THREE.BufferGeometry, colour: THREE.ColorRepresentation): THREE.BufferGeometry {
+  const c = new THREE.Color(colour);
+  const n = geo.getAttribute('position').count;
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(out, i * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(out, 3));
+  return geo;
+}
 
 /** Joins the meshes under each group that share a material, so there's less to draw. Not for ones that move by themselves. */
 export function joinMeshes(root: THREE.Object3D): void {

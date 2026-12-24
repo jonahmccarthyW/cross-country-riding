@@ -1,8 +1,9 @@
-// The scenery's models (public/models/scenery.glb: trees, plants, rocks, buildings, people) made ready
-// to draw: each one as a few parts, up close and (lighter) from far away. Reeds and grass are made here.
+// The scenery's models (public/models/scenery.glb: trees, plants, rocks, buildings) made ready to draw:
+// each one as a few parts, up close and (lighter) from far away. Reeds and grass are made here, people in crowd.ts.
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { bystander, isPerson, PERSON_HEIGHT } from '../crowd';
 import { build, cone } from '../lowpoly';
 
 const URL = '/models/scenery.glb';
@@ -154,6 +155,8 @@ function createModels(gltf: GLTF, snow: boolean): Models {
   root.updateMatrixWorld(true);
   const materials = new Map<string, THREE.Material>();
   const models = new Map<string, SceneryModel>();
+  /** What everyone in the crowd wears. */
+  const cloth = { near: sceneryMaterial({ fade: { near: true, swap: swapAt(PERSON_HEIGHT) } }), far: sceneryMaterial({ fade: { near: false, swap: swapAt(PERSON_HEIGHT) } }) };
   const nodeOf = (name: string) => root.children.find((c) => c.name === name);
   const parts = (name: string, fade?: MaterialOptions['fade']): ModelPart[] => {
     const node = nodeOf(name);
@@ -165,8 +168,7 @@ function createModels(gltf: GLTF, snow: boolean): Models {
       const key = `${from.name}|${fade ? `${fade.near}:${fade.swap}` : ''}`;
       let material = materials.get(key);
       if (!material) {
-        const people = role === 'shirt' || role === 'skin';
-        material = sceneryMaterial({ map: from.map, leaf: from.name.startsWith('leaf'), snow: snow && !people, fade });
+        material = sceneryMaterial({ map: from.map, leaf: from.name.startsWith('leaf'), snow, fade });
         materials.set(key, material);
       }
       out.push({ geometry: unpack(o, node), material, role: ROLES.has(role) ? (role as Role) : '' });
@@ -180,6 +182,10 @@ function createModels(gltf: GLTF, snow: boolean): Models {
     else if (name.startsWith('tuft:')) {
       const [, base, tip] = name.split(':');
       m = codeModel(tuft(base, tip), sceneryMaterial({ leaf: true, sway: 0.12 }));
+    } else if (isPerson(name)) {
+      const swap = swapAt(PERSON_HEIGHT);
+      const people = (near: boolean): ModelPart[] => bystander(name, !near).map((p) => ({ ...p, material: near ? cloth.near : cloth.far }));
+      m = { near: people(true), far: people(false), height: PERSON_HEIGHT, swap };
     } else {
       const node = nodeOf(name);
       if (!node) throw new Error(`No scenery model "${name}"`);

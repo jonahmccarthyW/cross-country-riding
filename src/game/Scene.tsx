@@ -19,6 +19,7 @@ import { QUALITY, type Quality } from './quality';
 import { Rain } from './Rain';
 import { Scenery } from './Scenery';
 import { Rider, type RiderHolder } from './Rider';
+import { Reflections } from './shine';
 import { Track } from './Track';
 import { useWarmUp, WarmUp } from './WarmUp';
 
@@ -53,6 +54,7 @@ function World({ course, raceRef, inputRef, session, rig, horse, rider, racers, 
       <color attach="background" args={[look.haze]} />
       <fog attach="fog" args={[look.haze, ...look.fog]} />
       <Backdrop look={look} />
+      {q.detail && <Reflections look={look} />}
       <Sun raceRef={raceRef} quality={q} look={look} />
       <Track course={course} quality={q} />
       <Scenery course={course} quality={q} />
