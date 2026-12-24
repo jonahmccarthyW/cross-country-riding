@@ -10,13 +10,14 @@ import type { Animal } from '../sim/content/animals';
 import { groundY, type Course } from '../sim/course';
 import { ANIMAL_RANGE, type RaceState } from '../sim/race';
 import { ANIMAL_LOOKS, type AnimalLook, type Clip, type Racer } from './content/animals';
+import { stride } from './clips';
 import type { QualitySettings } from './quality';
 
 /** Beyond this from the camera (m), animals stand level and are animated less often. */
 const CLOSE = 60;
 /** Beyond this they're outside the sun's shadow box: no point drawing their shadows. */
 const SHADOW_RANGE = 45;
-const FADE = 0.2; // s to change from one clip to another
+const FADE = 0.3; // s to change from one clip to another
 
 /** One kind's model, sized and coloured, to copy for each animal. */
 interface Template {
@@ -27,7 +28,7 @@ interface Template {
 
 function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
   const model = cloneSkinned(gltf.scene);
-  const clips = new Map(gltf.animations.map((c) => [c.name as Clip, c]));
+  const clips = new Map(gltf.animations.map((c) => [c.name as Clip, c.name === 'walk' || c.name === 'run' ? stride(c) : c]));
   // Measure it standing.
   const standing = clips.get('idle') ?? gltf.animations[0];
   const mixer = new THREE.AnimationMixer(model);

@@ -8,6 +8,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { breedOf, coatOf, DEFAULT_HORSE, type Breed, type BreedBuild, type BreedHair, type Coat, type HorseChoice } from '../../shared/horses';
 import { clamp01, ease, wrapAngle } from '../sim/math';
+import { horseClips } from './clips';
 import { hairFor } from './horseHair';
 import { blown, coatMaterial, createWind, fix, refine, setMarks, wear, type Refined, type Wind } from './horseSkin';
 import { tackUp, type Tack } from './horseTack';
@@ -104,10 +105,10 @@ export interface HorseModel {
 
 /** Clips by speed. ref = the speed (m/s) the clip looks right at; falls = when each hoof comes down (0..1 through the clip). */
 const GAITS = [
-  { clip: 'Walk', ref: 1.7, falls: [0.96, 0.52, 0.73, 0.15] },
-  { clip: 'Trot', ref: 4, falls: [0.58, 0, 0.48, 0.08] },
-  { clip: 'Canter', ref: 9, falls: [0.15, 0.27, 0.98, 0.1] },
-  { clip: 'Run', ref: 15, falls: [0.92, 0.75, 0.54, 0.38] },
+  { clip: 'Walk', start: 0, ref: 1.7, falls: [0.96, 0.52, 0.73, 0.15] },
+  { clip: 'Trot', start: 0.33, ref: 4, falls: [0.25, 0.67, 0.15, 0.75] },
+  { clip: 'Canter', start: 0.92, ref: 8, falls: [0.23, 0.35, 0.06, 0.18] },
+  { clip: 'Run', start: 0.12, ref: 14, falls: [0.8, 0.63, 0.42, 0.26] },
 ];
 /** Speeds where idle → walk → trot → canter → gallop hand over, and how wide each blend is. */
 const GAIT_EDGES = [0.4, 3, 5.5, 12.5];
@@ -261,9 +262,10 @@ function makeModel(gltf: GLTF, fine: boolean): HorseModel {
   const axisOf = (b: THREE.Bone, x: number, y: number) => new THREE.Vector3(x, y, 0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert());
   const bends = Object.entries(BENDS).map(([name, much]) => ({ bone: bone(name), left: axisOf(bone(name), 0, 1), lower: axisOf(bone(name), 1, 0), much, plain: bone(name).quaternion.clone() }));
 
+  const clips = horseClips(gltf.animations, gltf.scene);
   const mixer = new THREE.AnimationMixer(scene);
   const action = (name: string) => {
-    const clip = THREE.AnimationClip.findByName(gltf.animations, name);
+    const clip = THREE.AnimationClip.findByName(clips, name);
     if (!clip) throw new Error(`Horse model has no "${name}" animation`);
     const a = mixer.clipAction(clip);
     a.play();
@@ -315,6 +317,8 @@ export interface HorseRig {
   air: number;
   /** Gait cycle 0..1, shared by walk / trot / canter / gallop so they blend in step. */
   cycle: number;
+  /** How much of standing and of each pace is in it now. */
+  paces: number[];
   idleTime: number;
   /** Seconds stood still; and the fidget it's at: which, how far into it (s), and how strongly (0..1). */
   still: number;
@@ -340,6 +344,7 @@ export function createHorseRig(): HorseRig {
     dims: horseDims(breedOf(DEFAULT_HORSE.breed).build),
     air: 0,
     cycle: 0,
+    paces: [1, 0, 0, 0, 0],
     idleTime: 0,
     still: Math.random() * FIDGET_EVERY, // so a row of horses doesn't fidget as one
     fidget: { which: 0, at: 0, weight: 0 },
@@ -486,10 +491,14 @@ function applyBuild(m: HorseModel, b: BreedBuild): void {
 /** Play the clips for this pose: gaits blended by speed and kept in step with it, and the jump while airborne. */
 function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, grounded: boolean): void {
   const b = rig.dims.build;
+  // From one pace to the next over a stride or so, however quickly the speed changes.
   gaitWeights(p.speed, _weights);
+  const { paces } = rig;
+  const change = ease(9, dt);
+  _weights.forEach((w, k) => (paces[k] += (w - paces[k]) * change));
   let rate = 0;
   for (let k = 0; k < GAITS.length; k++) {
-    const w = _weights[k + 1];
+    const w = paces[k + 1];
     if (w > 0) rate += (w * Math.min(1.6, Math.max(0.6, p.speed / GAITS[k].ref))) / m.gaits[k].getClip().duration;
   }
   // Bigger horses take longer, slower strides.
@@ -531,7 +540,7 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   m.hurt.time = hw > 0 ? p.sinceKicked : 0;
   m.hurt.setEffectiveWeight(hw * over);
   // Standing: steps round when it turns on the spot; now and then tosses its head, paws or grazes.
-  const stand = _weights[0] * rest;
+  const stand = paces[0] * rest;
   const step = stand * THREE.MathUtils.smoothstep(Math.abs(rig.turn), 0.15, 0.6);
   m.turns.forEach((a, i) => {
     a.time = (rig.idleTime * 1.2) % a.getClip().duration;
@@ -554,8 +563,8 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   m.idle.time = rig.idleTime % m.idle.getClip().duration;
   m.idle.setEffectiveWeight(Math.max(0, stand - step - fidget));
   m.gaits.forEach((a, k) => {
-    a.time = rig.cycle * a.getClip().duration;
-    a.setEffectiveWeight(_weights[k + 1] * rest);
+    a.time = ((rig.cycle + GAITS[k].start) % 1) * a.getClip().duration;
+    a.setEffectiveWeight(paces[k + 1] * rest);
   });
   m.jump.time = rig.jumpT;
   m.jump.setEffectiveWeight(jw * over);
