@@ -11,6 +11,7 @@ import type { RiderHolder } from './game/Rider';
 import { qualitySetting, type Quality } from './game/quality';
 import { setSound, soundSetting, type SoundSetting } from './game/sound/player';
 import { connect, type Connection } from './net/connection';
+import { isRoomCode } from '../shared/roomCode';
 import { codeFromUrl } from './net/roomCode';
 import { dailyBest, dailyBoard, keepBest } from './net/daily';
 import { addSnapshot, clock, createSession, lineUp, type OnlineSession } from './net/session';
@@ -201,10 +202,10 @@ export function App() {
       case 'welcome':
         myIdRef.current = msg.id;
         setLobby((l) => ({ ...l, code: msg.code, players: [], hostId: null }));
-        // The address bar shows this room's join link, so it can be copied from there too.
-        history.replaceState(null, '', `/j/${msg.code}`);
         break;
       case 'lobby':
+        // The address bar shows this room's join link, so it can be copied from there too.
+        history.replaceState(null, '', `/j/${msg.code}`);
         setLobby({ game: msg.game, code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote });
         break;
       case 'countdown': {
@@ -310,8 +311,8 @@ export function App() {
   /** Online: make a new room (code === null) for this game and host it, or join the room with this code. */
   const playOnline = async (code: string | null, game: RoomGame = 'race') => {
     setError('');
-    if (code !== null && !/^[A-Za-z]{5}$/.test(code.trim())) {
-      setError('A room code is 5 letters.');
+    if (code !== null && !isRoomCode(code)) {
+      setError('A room code is 4 digits.');
       return;
     }
     setConnecting(true);
@@ -319,7 +320,7 @@ export function App() {
       const conn = await connect(onMessage, onDisconnect);
       connRef.current = conn;
       if (code === null) conn.send({ t: 'create', game, name, horse: horseRef.current, rider: riderRef.current });
-      else conn.send({ t: 'join', code: code.trim().toUpperCase(), name, horse: horseRef.current, rider: riderRef.current });
+      else conn.send({ t: 'join', code, name, horse: horseRef.current, rider: riderRef.current });
       setPhase('lobby');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not connect.');
@@ -521,6 +522,10 @@ export function App() {
         <Lobby
           game={lobby.game}
           code={lobby.code}
+          onCode={(code) => {
+            setNotice('');
+            connRef.current?.send({ t: 'code', code });
+          }}
           players={lobby.players}
           hostId={lobby.hostId}
           myId={myIdRef.current}

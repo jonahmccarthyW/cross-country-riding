@@ -1,4 +1,4 @@
-// Graphics quality: High (shadows, dense grass, crowds) or Low (for older phones). Saved on the device.
+// Graphics quality: High (shadows, dense grass, crowds) or Low (phones start on it). Saved on the device.
 
 import { stored } from '../stored';
 
@@ -24,4 +24,4 @@ export const QUALITY: Record<Quality, QualitySettings> = {
   low: { shadows: false, detail: false, shadowMapSize: 1024, dpr: 1.25, grassPerMetre: 2, scenery: 0.5, spectators: 90, particles: 120 },
 };
 
-export const qualitySetting = stored<Quality>('steeplechase.quality', ['high', 'low']);
+export const qualitySetting = stored<Quality>('steeplechase.quality', ['high', 'low'], matchMedia('(pointer: coarse)').matches ? 'low' : 'high');

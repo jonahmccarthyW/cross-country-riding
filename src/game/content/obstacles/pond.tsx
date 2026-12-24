@@ -4,6 +4,7 @@ import { range } from '../../../sim/rng';
 import { tex } from '../../textures';
 import { barStyles } from './bars';
 import { Box, reeds } from './parts';
+import { BED } from '../../Track';
 import { Water } from '../../Water';
 import type { ObstacleLook } from './types';
 
@@ -20,7 +21,7 @@ export const pond: ObstacleLook = {
       <group>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0.06, POND_ENTRY / 2]} receiveShadow={look.shadows}>
           <planeGeometry args={[w + 2, waterDepth + 1.5]} />
-          <meshLambertMaterial map={tex('earth', Math.round(w / 2), 4)} color="#8a7a5e" />
+          <meshLambertMaterial map={tex('earth', Math.round(w / 2), 4)} color="#8a7a5e" {...BED} />
         </mesh>
         <Water simple={look.simple} w={w} d={waterDepth} y={POND_SURFACE} z={POND_ENTRY / 2} />
         <mesh geometry={reedMesh} position-z={POND_ENTRY / 2}>

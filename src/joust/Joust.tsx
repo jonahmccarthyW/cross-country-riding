@@ -9,6 +9,7 @@ import { lookOf, RIDER_COLOURS, type RiderChoice, type RiderId } from '../../sha
 import { Backdrop, Sun, VIEW } from '../game/Atmosphere';
 import { courseLook } from '../game/content/skies';
 import { animateHorse, createHorseRig, Horse, seatOf, type HorsePose, type HorseRig } from '../game/Horse';
+import { KeepUp, useSharpness } from '../game/KeepUp';
 import { QUALITY, type Quality, type QualitySettings } from '../game/quality';
 import { between, pick } from '../game/random';
 import { createRiderPose, poseRider } from '../game/Rider';
@@ -326,7 +327,7 @@ function Stage({ horse, rider, them, quality: q, ...loopProps }: StageProps) {
       <color attach="background" args={[LOOK.haze]} />
       <fog attach="fog" args={[LOOK.haze, 90, 330]} />
       <Backdrop look={LOOK} />
-      <Reflections look={LOOK} />
+      {q.detail && <Reflections look={LOOK} />}
       <Sun raceRef={at} quality={q} look={LOOK} />
       <Arena look={LOOK} quality={q} />
       {me.view}
@@ -340,9 +341,11 @@ function Stage({ horse, rider, them, quality: q, ...loopProps }: StageProps) {
 function Lists(props: StageProps) {
   const { quality: q } = props;
   const { frameloop, onReady } = useWarmUp();
+  const sharpness = useSharpness(q.dpr);
   return (
-    <Canvas className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} frameloop={frameloop} camera={{ fov: 50, near: 0.2, far: VIEW, position: [3, 2.2, -START_GAP / 2 + 5] }}>
+    <Canvas className="scene" shadows={q.shadows ? 'percentage' : false} dpr={sharpness.dpr} frameloop={frameloop} camera={{ fov: 50, near: 0.2, far: VIEW, position: [3, 2.2, -START_GAP / 2 + 5] }}>
       <Stage {...props} />
+      <KeepUp {...sharpness} />
       <WarmUp onReady={onReady} />
     </Canvas>
   );

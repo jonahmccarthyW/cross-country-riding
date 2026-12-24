@@ -82,6 +82,8 @@ export type ClientMsg =
   | { t: 'dismount' }
   | { t: 'start' }
   | { t: 'settings'; settings: CourseSettings }
+  /** Host only: change the room's code. */
+  | { t: 'code'; code: string }
   /** Leave the current race (counts as not finished). */
   | { t: 'withdraw' }
   /** Host only: stop the race for everyone. */

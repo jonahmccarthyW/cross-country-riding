@@ -130,7 +130,7 @@ export function bard(choice: RiderChoice, metal: Metal, shadows: boolean): Dress
     };
     // A spike on the forehead in a gold rosette, and a plume between the ears.
     const OUT = 1.003; // the way the forehead faces: tilted forward from straight up (radians)
-    piece('head', f.trim, new THREE.CylinderGeometry(0.02, 0.042, 0.03, 16), [0, 1.875, 1.345], OUT);
+    piece('head', f.trim, new THREE.CylinderGeometry(0.02, 0.042, 0.055, 16), [0, 1.875, 1.345], OUT);
     piece('head', f.plate, new THREE.ConeGeometry(0.019, 0.24, 14), [0, 1.95, 1.462], OUT);
     const plume = own(new THREE.MeshStandardMaterial({ color: main, roughness: 0.9 }));
     const plume2 = own(new THREE.MeshStandardMaterial({ color: accent, roughness: 0.9 }));

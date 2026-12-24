@@ -23,9 +23,9 @@ function saved<T>(key: string, read: (text: string | null) => T, write: (value: 
   };
 }
 
-/** A choice between a few options. The first option is the default. */
-export function stored<T extends string>(key: string, options: readonly [T, ...T[]]): Stored<T> {
-  return saved(key, (text) => options.find((o) => o === text) ?? options[0], (value) => value);
+/** A choice between a few options. The first option is the default, unless it says. */
+export function stored<T extends string>(key: string, options: readonly [T, ...T[]], usual: T = options[0]): Stored<T> {
+  return saved(key, (text) => options.find((o) => o === text) ?? usual, (value) => value);
 }
 
 /** Anything else, as JSON. `clamp` makes a valid value from whatever was saved (null if nothing was). */

@@ -31,7 +31,7 @@ const FACES = { star: 1, stripe: 2, blaze: 3 };
 
 /** The coat's material: painted by vertex colour (attribute `coat`: 0 on hooves, muzzle and eyes) over the model's own shading, with the markings drawn over it. */
 export function coatMaterial({ map, normalMap, normalScale }: THREE.MeshStandardMaterial, fine: boolean, gleam = false): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: gleam ? 0.36 : 0.6, metalness: gleam ? 0.3 : 0, map, ...(fine && { normalMap, normalScale }) });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: gleam ? 0.36 : 0.6, metalness: gleam ? 0.3 : 0, map, ...(fine && { normalMap, normalScale: normalScale.clone().multiplyScalar(0.35) }) });
   m.userData.marks = { socks: { value: new THREE.Vector4() }, blaze: { value: 0 }, pattern: { value: 0 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData.marks);
@@ -60,6 +60,11 @@ export function coatMaterial({ map, normalMap, normalScale }: THREE.MeshStandard
           }
           return on;
         }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * 0.72, 0.55 * vCoat); // its veins and hollows, but fainter`,
       )
       .replace(
         '#include <color_fragment>',

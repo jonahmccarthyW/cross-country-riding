@@ -4,12 +4,13 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { NOISE } from './noise';
+import { SURFACE } from './Track';
 
 /** Seconds, for all the water there is. */
 const time = { value: 0 };
 
 function waterMaterial(w: number, d: number, simple: boolean): THREE.MeshPhongMaterial {
-  const m = new THREE.MeshPhongMaterial({ color: '#2a7f98', specular: '#ffffff', shininess: 260, transparent: true });
+  const m = new THREE.MeshPhongMaterial({ color: '#2a7f98', specular: '#ffffff', shininess: 260, transparent: true, ...SURFACE });
   if (simple) m.defines = { SIMPLE: '' };
   m.onBeforeCompile = (s) => {
     s.uniforms.time = time;
@@ -45,7 +46,7 @@ function waterMaterial(w: number, d: number, simple: boolean): THREE.MeshPhongMa
       .replace(
         '#include <opaque_fragment>',
         `vec3 look = normalize(cameraPosition - vAt);
-        float mirror = 0.03 + 0.97 * pow(1.0 - max(dot(look, wave), 0.0), 5.0);
+        float mirror = 0.03 + 0.6 * pow(1.0 - max(dot(look, wave), 0.0), 5.0);
         vec3 sky = vec3(0.7);
         #ifdef USE_FOG
           sky = sRGBTransferEOTF(vec4(fogColor, 1.0)).rgb; // it comes ready for the screen

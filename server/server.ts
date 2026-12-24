@@ -3,7 +3,7 @@
 //
 //   npm start
 //
-// Each race is a room with a 5-letter code. Whoever makes a room hosts it and plays in it; the
+// Each race is a room with a 4-digit code. Whoever makes a room hosts it and plays in it; the
 // others join with the code, its /j/CODE link or the QR code in the lobby, and can vote to pass the
 // host role on. It runs online (see README), or on this computer for trying things out.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -18,6 +18,7 @@ import { DAILY_RACES, dayOf, type DailyRace, type DailyRide } from '../shared/da
 import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
 import { clampRider, type RiderId } from '../shared/riders.ts';
+import { CODE_LENGTH, isRoomCode } from '../shared/roomCode.ts';
 import { clampSettings, DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings.ts';
 import { DailyBoards } from './daily.ts';
 import { readRiding, startJoust, type Joust } from './joust.ts';
@@ -75,10 +76,6 @@ const MOUNT_GRACE_MS = 2000;
 const MODE_RIDE = 0;
 const MODE_FOOT = 1;
 const MODE_DOUBLE = 2;
-// Room codes: 5 letters, no I or O. 24^5 is about 8 million, so a code can't be guessed in the time
-// a race is open (and a wrong guess closes the connection, which the connect rate limits).
-const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const CODE_LENGTH = 5;
 
 // Sanity bounds for what a client reports. Racing is client-authoritative, so these only stop
 // impossible values, not a carefully faked time.
@@ -356,11 +353,13 @@ interface Room {
 const rooms = new Map<string, Room>();
 let nextId = 1;
 
-/** A new room code: letters only, no I or O (they look like 1 and 0). */
+/**
+ * A new room code. There are only 10,000, so one can be guessed: what stops people trying them all is the
+ * limit on wrong codes (see findRoom), and the host can put a stranger out.
+ */
 function newCode(taken: ReadonlyMap<string, unknown>): string {
   for (;;) {
-    let code = '';
-    for (let i = 0; i < CODE_LENGTH; i++) code += CODE_LETTERS[randomInt(CODE_LETTERS.length)];
+    const code = String(randomInt(10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
     if (!taken.has(code)) return code;
   }
 }
@@ -772,7 +771,7 @@ function whyNoNewRoom(open: ReadonlyMap<string, { net: string }>, net: string): 
 function findRoom<T>(open: ReadonlyMap<string, T>, code: unknown, net: string, missing: string): T | string {
   // Checked before the code, so trying codes fast gets nothing, right or wrong.
   if (!withinJoinRate() || !wrongCodes.left(net)) return 'Too many tries. Wait a minute and try again.';
-  const room = typeof code === 'string' ? open.get(code.trim().toUpperCase()) : undefined;
+  const room = typeof code === 'string' ? open.get(code.trim()) : undefined;
   if (room) return room;
   wrongCodes.spend(net);
   return missing;
@@ -959,6 +958,21 @@ function playRace(ws: WebSocket, link: Link): void {
         const next = clampSettings(msg.settings);
         if (JSON.stringify(next) === JSON.stringify(room.settings)) break;
         room.settings = next;
+        broadcastLobby(room);
+        break;
+      }
+      case 'code': {
+        if (room.phase !== 'lobby' || !isHost || !withinLobbyRate() || !isRoomCode(msg.code) || msg.code === room.code) break;
+        // Asking which codes are taken is as good as guessing them.
+        if (!wrongCodes.left(net)) break;
+        if (rooms.has(msg.code)) {
+          wrongCodes.spend(net);
+          send(ws, { t: 'notice', message: 'That code is taken. Try another.' });
+          break;
+        }
+        rooms.delete(room.code);
+        room.code = msg.code;
+        rooms.set(room.code, room);
         broadcastLobby(room);
         break;
       }

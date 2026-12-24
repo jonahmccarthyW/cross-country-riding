@@ -22,9 +22,10 @@ import { CharacterPicker, type CharacterProps } from './CharacterPicker';
 import { Choice } from './Choice';
 import { formatTime } from './Hud';
 import { Icon } from './Icon';
+import { isRoomCode } from '../../shared/roomCode';
 import { JoinQr } from './JoinQr';
 import { HowToPlay } from './HowToPlay';
-import { JoinRow } from './JoinRow';
+import { JoinRow, RoomCode } from './JoinRow';
 import { Silk } from './Silk';
 
 const SETTING_ROWS: {
@@ -121,7 +122,7 @@ export function Menu(props: {
   error: string;
 }) {
   // Came from a join link: joining is the main thing.
-  const invited = props.joinCode.length === 5;
+  const invited = isRoomCode(props.joinCode);
   const [help, setHelp] = useState(false);
   if (help) return <HowToPlay onBack={() => setHelp(false)} />;
   const join = (
@@ -291,6 +292,8 @@ export function Lobby(props: CharacterProps & {
   game: RoomGame;
   /** Room code ('' until the server has answered). */
   code: string;
+  /** Host only. */
+  onCode: (code: string) => void;
   players: PlayerInfo[];
   hostId: number | null;
   myId: number | null;
@@ -311,11 +314,7 @@ export function Lobby(props: CharacterProps & {
   return (
     <div className="overlay">
       <h1>{joust ? 'Joust a friend' : 'Lobby'}</h1>
-      {props.code && (
-        <p className="room-code">
-          Room code <strong>{props.code}</strong>
-        </p>
-      )}
+      {props.code && <RoomCode code={props.code} onChange={isHost && props.phase === 'lobby' ? props.onCode : undefined} />}
       {props.notice && <p className="notice">{props.notice}</p>}
       <div className="lobby-body">
         <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={isHost ? props.onRemove : undefined} />

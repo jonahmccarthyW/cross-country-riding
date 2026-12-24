@@ -44,7 +44,7 @@ forwards the game connection to the server.
 - **On a computer** each button shows the key that does the same.
 - **Sky:** day, sunset, night, rain or fog. It only changes how a ride looks and sounds.
 - **Online:** enter your name and press **Host a race**. You're straight in your own lobby, as the
-  host and a rider. It shows a 5-letter **room code** and a QR code. Friends scan the QR code (or
+  host and a rider. It shows a 4-digit **room code** and a QR code. Friends scan the QR code (or
   open its link), or type the code on the menu and press **Join**. The host picks the course
   settings and presses Play, and everyone in the room races at the same time on the same course.
   The host can remove a rider from the lobby list or the race menu (they can rejoin with the code).
@@ -144,7 +144,7 @@ forwards the game connection to the server.
 
 The same server has a separate two-player game of mancala, at any address that starts with `mancala.`
 (on your own computer, http://mancala.localhost:8080). Play on one phone, or make an online game and send the other
-player its 5-letter code or link.
+player its 4-digit code or link.
 
 Touch a pit to see where its last stone lands, slide to compare others, and let go to play (with a mouse:
 point, then click). A last stone in your own store gives you another turn. One in an empty pit on your side takes

@@ -42,13 +42,96 @@ const between = (from: number, to: number, v: number) => smoothstep((v - from) /
 /** The middle of the neck is this far under its crest line (m). */
 const NECK_DEEP = 0.17;
 const EAR = new THREE.Vector3(0.08, 1.94, 1.26);
+
 const _p = new THREE.Vector3();
+
+interface Weld {
+  at: Uint32Array;
+  count: number;
+}
+const welds = new WeakMap<THREE.BufferGeometry, Weld>();
+
+/** Points of the skin at the same place (it's cut along the seams of its picture): each one's number, and how many there are. */
+function welded(geometry: THREE.BufferGeometry): Weld {
+  let weld = welds.get(geometry);
+  if (weld) return weld;
+  const pos = geometry.getAttribute('position');
+  const seen = new Map<string, number>();
+  const at = Uint32Array.from({ length: pos.count }, (_, i) => {
+    const key = `${pos.getX(i).toFixed(5)} ${pos.getY(i).toFixed(5)} ${pos.getZ(i).toFixed(5)}`;
+    if (!seen.has(key)) seen.set(key, seen.size);
+    return seen.get(key)!;
+  });
+  welds.set(geometry, (weld = { at, count: seen.size }));
+  return weld;
+}
+
+/** `sum` holds a direction for each welded place: gives every point its own, made one long. */
+function facings(sum: Float32Array, at: Uint32Array): THREE.BufferAttribute {
+  const out = new THREE.BufferAttribute(new Float32Array(at.length * 3), 3);
+  at.forEach((k, i) => {
+    _p.fromArray(sum, k * 3).normalize();
+    out.setXYZ(i, _p.x, _p.y, _p.z);
+  });
+  return out;
+}
+
+const eased = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute>();
+const EASE = 24;
+
+/** Which way the skin faces, leaving out its creases: pushed out along this, it swells without folding over itself. */
+function easedNormals(geometry: THREE.BufferGeometry): THREE.BufferAttribute {
+  let out = eased.get(geometry);
+  if (out) return out;
+  const { at, count } = welded(geometry);
+  const normal = geometry.getAttribute('normal');
+  const index = geometry.index!;
+  let now = new Float32Array(count * 3);
+  at.forEach((k, i) => [normal.getX(i), normal.getY(i), normal.getZ(i)].forEach((v, c) => (now[k * 3 + c] += v)));
+  for (let n = 0; n < EASE; n++) {
+    const next = now.slice();
+    for (let i = 0; i < index.count; i += 3)
+      for (let e = 0; e < 3; e++) {
+        const [a, b] = [at[index.getX(i + e)] * 3, at[index.getX(i + ((e + 1) % 3))] * 3];
+        for (let c = 0; c < 3; c++) {
+          next[a + c] += now[b + c];
+          next[b + c] += now[a + c];
+        }
+      }
+    for (let k = 0; k < count; k++) _p.fromArray(next, k * 3).normalize().toArray(next, k * 3);
+    now = next;
+  }
+  eased.set(geometry, (out = facings(now, at)));
+  return out;
+}
+
+/** Which way each point of the skin faces once it's at `pos`. */
+export function normalsAt(geometry: THREE.BufferGeometry, pos: THREE.BufferAttribute): THREE.BufferAttribute {
+  const { at, count } = welded(geometry);
+  const index = geometry.index!;
+  const sum = new Float32Array(count * 3);
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < index.count; i += 3) {
+    const f = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    a.fromBufferAttribute(pos, f[0]);
+    b.fromBufferAttribute(pos, f[1]).sub(a);
+    c.fromBufferAttribute(pos, f[2]).sub(a);
+    b.cross(c);
+    for (const v of f) {
+      sum[at[v] * 3] += b.x;
+      sum[at[v] * 3 + 1] += b.y;
+      sum[at[v] * 3 + 2] += b.z;
+    }
+  }
+  return facings(sum, at);
+}
+
 const _off = new THREE.Vector3();
 
 /** A copy of these points in this breed's shape. `hair`: goes with the skin under it. */
 export function shaped(geometry: THREE.BufferGeometry, { muscle, build }: Breed, hair = false): THREE.BufferAttribute {
   const from = geometry.getAttribute('position');
-  const facing = geometry.getAttribute('normal');
+  const facing = hair ? geometry.getAttribute('normal') : easedNormals(geometry);
   const out = new THREE.BufferAttribute(new Float32Array(from.count * 3), 3);
   const spots = Object.entries(muscle).map(([id, much]) => ({ much, at: SPOTS[id as MuscleId][0], spread: SPOTS[id as MuscleId][1] }));
   for (let i = 0; i < from.count; i++) {

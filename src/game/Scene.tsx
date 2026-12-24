@@ -14,6 +14,7 @@ import { Effects } from './Effects';
 import { GameLoop } from './GameLoop';
 import { Ghosts } from './Ghosts';
 import { Horse, type HorseRig } from './Horse';
+import { KeepUp, useSharpness } from './KeepUp';
 import { Obstacles } from './Obstacles';
 import { QUALITY, type Quality } from './quality';
 import { Rain } from './Rain';
@@ -49,8 +50,9 @@ function World({ course, raceRef, inputRef, session, rig, horse, rider, racers, 
   const q = QUALITY[quality];
   const look = courseLook(course);
   const { frameloop, onReady } = useWarmUp(still);
+  const sharpness = useSharpness(q.dpr);
   return (
-    <Canvas className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} frameloop={frameloop} camera={{ fov: 60, near: 0.3, far: VIEW, position: [0, 3.2, -7] }}>
+    <Canvas className="scene" shadows={q.shadows ? 'percentage' : false} dpr={sharpness.dpr} frameloop={frameloop} camera={{ fov: 60, near: 0.3, far: VIEW, position: [0, 3.2, -7] }}>
       <color attach="background" args={[look.haze]} />
       <fog attach="fog" args={[look.haze, ...look.fog]} />
       <Backdrop look={look} />
@@ -66,6 +68,7 @@ function World({ course, raceRef, inputRef, session, rig, horse, rider, racers, 
       <Effects raceRef={raceRef} course={course} quality={q} />
       {look.rain && <Rain drops={q.particles * 4} />}
       <GameLoop raceRef={raceRef} inputRef={inputRef} session={session} rig={rig} rider={riderHolder} hud={hud} running={running} onFinish={onFinish} />
+      <KeepUp {...sharpness} />
       <WarmUp onReady={onReady} />
     </Canvas>
   );

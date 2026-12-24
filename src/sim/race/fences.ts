@@ -7,12 +7,14 @@ import { type Circle, GAITS, GRAVITY, HIT_SPEED_FACTOR, HORSE_HALF_WIDTH, type R
 export const PENALTY_MISSED = 10; // seconds for running past a fence outside its flags
 /** Slower than this at a fence and the horse refuses it (m/s; trot is 4.5, canter 11). */
 export const REFUSE_SPEED = 7;
-const REFUSE_TIME = 0.6; // s the horse stands after a refusal, before circling back
+const REFUSE_TIME = 0.45; // s the horse stands after a refusal, before circling back
 // After a refusal the horse circles back by itself: turns away, goes back CIRCLE_BACK metres from the
-// fence, turns again and comes back at it straight, at a canter. Then the rider has it again.
+// fence, turns again and comes back at it straight, at a canter. Then the rider has it again,
+// or as soon as they steer once it's within CIRCLE_YOURS of facing the fence.
 const CIRCLE_TURN = 3; // rad/s
 export const CIRCLE_SPEED = 8; // m/s: a steady canter, so the loop fits between steeplechase rails
 const CIRCLE_BACK = 14;
+const CIRCLE_YOURS = 1.6; // radians: about a quarter turn
 export const CANTER = GAITS.indexOf('canter');
 /** Chest distance in front of the horse's middle (m): where it meets a fence it doesn't jump. */
 export const CHEST = 1;
@@ -180,7 +182,7 @@ function turnTo(s: RaceState, target: number, dir: number, dt: number): boolean 
 }
 
 /** Circling back after a refusal: steer the horse round; hand it back at a canter, straight at the fence. */
-export function steerCircle(s: RaceState, c: Circle, dt: number): void {
+export function steerCircle(s: RaceState, c: Circle, steering: boolean, dt: number): void {
   if (s.refusal > 0) return; // still standing
   const o = c.fence;
   const away = wrapAngle(o.turn + Math.PI);
@@ -191,7 +193,7 @@ export function steerCircle(s: RaceState, c: Circle, dt: number): void {
     const target = c.line + (c.dir * 2 * s.speed) / CIRCLE_TURN;
     s.heading = wrapAngle(away - Math.max(-0.5, Math.min(0.5, 0.5 * (target - acrossFence(o, s.x, s.z)))));
     if (alongFence(o, s.x, s.z) <= c.turnAt) c.phase = 2;
-  } else if (turnTo(s, o.turn, c.dir, dt)) {
+  } else if (turnTo(s, o.turn, c.dir, dt) || (steering && Math.abs(wrapAngle(o.turn - s.heading)) < CIRCLE_YOURS)) {
     s.circle = null;
     s.pace = Math.max(s.pace, CANTER);
   }

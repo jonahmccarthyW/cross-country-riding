@@ -8,9 +8,9 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { breedOf, coatOf, DEFAULT_HORSE, type Breed, type BreedBuild, type Coat, type HorseChoice } from '../../shared/horses';
 import { clamp01, ease, wrapAngle } from '../sim/math';
-import { horseClips } from './clips';
+import { horseClips, PACES } from './clips';
 import { hairFor } from './horseHair';
-import { shaped } from './horseShape';
+import { normalsAt, shaped } from './horseShape';
 import { blown, coatMaterial, createWind, fix, setMarks, wear, type Wind } from './horseSkin';
 import { tackUp, type Tack } from './horseTack';
 import { Ready } from './WarmUp';
@@ -100,13 +100,15 @@ export interface HorseModel {
   backSeat: THREE.Object3D;
 }
 
-/** Clips by speed. ref = the speed (m/s) the clip looks right at; falls = when each hoof comes down (0..1 through the clip). */
+/** Clips by speed. ref = the speed (m/s) the clip looks right at; start = where in it the stride (rig.cycle) begins. */
 const GAITS = [
-  { clip: 'Walk', start: 0.98, ref: 1.7, falls: [0.96, 0.52, 0.73, 0.15] },
-  { clip: 'Trot', start: 0.31, ref: 4, falls: [0.25, 0.67, 0.15, 0.75] },
-  { clip: 'Canter', start: 0.92, ref: 8, falls: [0.23, 0.35, 0.06, 0.18] },
-  { clip: 'Run', start: 0.08, ref: 14, falls: [0.8, 0.63, 0.42, 0.26] },
+  { clip: 'Walk', start: 0.98, ref: 1.45 },
+  { clip: 'Trot', start: 0.31, ref: 3.1 },
+  { clip: 'Canter', start: 0.92, ref: 6.4 },
+  { clip: 'Run', start: 0.08, ref: 12.5 },
 ];
+/** When each hoof comes down in the stride, at each pace. */
+const FALLS = GAITS.map(({ clip, start }) => PACES[clip].under.map((u) => (u - PACES[clip].down / 2 - start + 2) % 1));
 /** Speeds where idle → walk → trot → canter → gallop hand over, and how wide each blend is. */
 const GAIT_EDGES = [0.4, 3, 5.5, 12.5];
 const GAIT_BLEND = [0.3, 0.7, 0.7, 1];
@@ -115,7 +117,7 @@ const GAIT_BLEND = [0.3, 0.7, 0.7, 1];
 export function hoofFalls(speed: number): readonly number[] {
   let k = 0;
   while (k < GAITS.length - 1 && speed > GAIT_EDGES[k + 1]) k++;
-  return GAITS[k].falls;
+  return FALLS[k];
 }
 
 // Fence_Jump clip: the sim's flight maps onto take-off → front feet down, then the landing stride plays on.
@@ -175,7 +177,9 @@ function makeModel(gltf: GLTF, fine: boolean, breed: Breed): HorseModel {
 
   const skin = mesh.geometry;
   const geometry = skin.clone();
-  geometry.setAttribute('position', shaped(skin, breed));
+  const shape = shaped(skin, breed);
+  geometry.setAttribute('position', shape);
+  geometry.setAttribute('normal', normalsAt(skin, shape));
   const region = skin.getAttribute('_region');
   geometry.deleteAttribute('_region');
   const n = region.count;
@@ -485,7 +489,7 @@ function poseModel(rig: HorseRig, m: HorseModel, p: HorsePose, dt: number, groun
   const step = stand * STEP_ROUND * THREE.MathUtils.smoothstep(Math.abs(rig.turn), 0.1, 0.9);
   rate += (step * 0.9) / m.gaits[0].getClip().duration / STEP_ROUND;
   // Bigger horses take longer, slower strides.
-  rig.cycle = (rig.cycle + (rate * dt) / b.scale) % 1;
+  rig.cycle = (rig.cycle + (rate * dt) / (b.scale * Math.sqrt(b.legLength))) % 1;
   const f = rig.fidget;
   rig.still = p.speed < 0.2 && Math.abs(rig.turn) < 0.15 && rest > 0.99 ? rig.still + dt : 0;
   const turnOf = Math.floor(rig.still / FIDGET_EVERY);

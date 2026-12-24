@@ -54,6 +54,12 @@ function groundShader(this: THREE.Material, s: Parameters<THREE.Material['onBefo
 /** A ground's picture and, on High graphics, its bumps, to spread on a GroundMaterial. */
 export const surface = (name: GroundName, quality: QualitySettings, rx = 1, ry = 1) => ({ map: tex(name, rx, ry), normalMap: quality.detail ? tex(`${name}Bumps`, rx, ry) : null, simple: !quality.detail });
 
+/** For a surface lying on `layer` others: drawn as if a touch nearer than them, or from further off they'd show through it. */
+export const over = (layer: number) => ({ polygonOffset: layer > 0, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer * 4 });
+/** Water lies over every kind of ground (whose layers go up to 3), and its bed under it. */
+export const BED = over(4);
+export const SURFACE = over(5);
+
 /**
  * The material of every ground surface. `layer`: how many surfaces lie under it. Each layer is drawn as
  * if a touch nearer, so they never flicker through each other. `worn`: soil shows through here and there.
@@ -62,7 +68,7 @@ export const surface = (name: GroundName, quality: QualitySettings, rx = 1, ry =
 export function GroundMaterial({ layer = 0, worn = false, simple = false, ...props }: { layer?: number; worn?: boolean; simple?: boolean } & ThreeElements['meshLambertMaterial']) {
   const defines = simple ? { SIMPLE: '' } : worn ? { WORN: '' } : {};
   // A new material when they change: its shader is only made once.
-  return <meshLambertMaterial key={Object.keys(defines).join()} onBeforeCompile={groundShader} defines={defines} polygonOffset={layer > 0} polygonOffsetFactor={-layer} polygonOffsetUnits={-layer * 4} {...props} />;
+  return <meshLambertMaterial key={Object.keys(defines).join()} onBeforeCompile={groundShader} defines={defines} {...over(layer)} {...props} />;
 }
 
 type Place = { x: number; z: number };

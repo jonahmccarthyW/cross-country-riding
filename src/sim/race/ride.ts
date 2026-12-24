@@ -121,7 +121,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   const turn = TURN_RATE * (1 + SLOW_TURN_BONUS * Math.max(0, 1 - s.speed / SPEED.canter)) * (ice ? ICE_TURN : 1);
   const steer = Math.max(-1, Math.min(1, input.steer + (input.right ? 1 : 0) - (input.left ? 1 : 0)));
   if (s.circle) {
-    steerCircle(s, s.circle, dt);
+    steerCircle(s, s.circle, Math.abs(steer) > 0.2, dt);
     s.turning = 0;
   } else {
     // Standing, it steps round: slower, and the turn builds up. The faster it goes, the quicker it answers.

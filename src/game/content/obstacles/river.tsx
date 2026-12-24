@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { RIVER_SURFACE } from '../../../sim/content/obstacles/river';
 import { range } from '../../../sim/rng';
 import { tex } from '../../textures';
+import { BED } from '../../Track';
 import { Water } from '../../Water';
 import { reeds } from './parts';
 import type { FenceStyle, ObstacleLook } from './types';
@@ -24,7 +25,7 @@ const crossing: FenceStyle = {
       <group>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0.07, 0]}>
           <planeGeometry args={[w, d + 1.8]} />
-          <meshLambertMaterial map={tex('earth', Math.round(w / 3), 3)} color="#6b5a40" />
+          <meshLambertMaterial map={tex('earth', Math.round(w / 3), 3)} color="#6b5a40" {...BED} />
         </mesh>
         <Water simple={look.simple} w={w} d={d + 0.6} y={RIVER_SURFACE} />
         <mesh geometry={reedMesh}>

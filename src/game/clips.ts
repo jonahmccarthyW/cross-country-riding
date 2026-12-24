@@ -1,6 +1,6 @@
 // Mends the models' animations as they load. As they come, many loops lack their last frame, so the legs
-// snap once a stride; they have few frames for how fast the legs go; the horse's strides are too short for
-// its speed, so its hooves slide; and its hind legs thrash about in the jump and the kick.
+// snap once a stride; they have few frames for how fast the legs go; the horse's legs swing out of joint and
+// its hooves slide; and its hind legs thrash about in the jump and the kick.
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { smoothstep } from '../sim/math';
@@ -87,11 +87,6 @@ export function stride(clip: Clip): Clip {
 
 // ---------- The horse ----------
 
-/** Each leg's joints: the top one swings it, the middle one bends it, and the end one is above the hoof. */
-const LEGS = ['l', 'r'].flatMap((s) => [
-  { top: `front_humerus_${s}`, middle: `front_leg_lower_${s}`, end: `front_leg_foot_${s}` },
-  { top: `back_leg_upper_${s}`, middle: `back_leg_ankle_${s}`, end: `back_leg_foot_${s}` },
-]);
 const ACROSS = new THREE.Vector3(1, 0, 0);
 
 type Poser = { at: (time: number) => void; bone: (name: string) => THREE.Object3D; scene: THREE.Object3D };
@@ -118,50 +113,139 @@ function swing(bone: THREE.Object3D, angle: number): void {
   bone.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent));
 }
 
-/** Longer strides: each hoof goes `by` times as far forwards and back, at the same height as before. */
-function lengthen(clip: Clip, model: THREE.Object3D, by: number): Clip {
-  const { scene, bone, at } = poser(model, clip);
-  const names = LEGS.flatMap((l) => [l.top, l.middle, l.end]);
-  const times = Array.from(clip.tracks.find((t) => t.name === `${names[0]}.quaternion`)!.times);
+/** How a horse's legs go at one pace. */
+interface Pace {
+  /** When each hoof is under the horse (0..1 through the clip): left and right front, left and right hind. */
+  under: [number, number, number, number];
+  /** How much of the stride each hoof is on the ground. */
+  down: number;
+  /** How far the hooves travel along the ground (m), front and hind; and how high they're picked up. */
+  travel: [number, number];
+  lift: [number, number];
+  /** The hind hooves come down this much further under it than standing. */
+  reach: number;
+  /** The body this much lower than the clip has it (m), and how much of the clip's bobbing is kept. */
+  sink: number;
+  bob: number;
+}
+
+export const PACES: Record<string, Pace> = {
+  Walk: { under: [0.21, 0.71, 0.96, 0.46], down: 0.6, travel: [0.78, 0.8], lift: [0.1, 0.08], reach: 0.08, sink: 0.01, bob: 0.7 },
+  Trot: { under: [0.68, 0.18, 0.18, 0.68], down: 0.42, travel: [0.84, 0.86], lift: [0.2, 0.15], reach: 0.1, sink: 0.015, bob: 0.7 },
+  Canter: { under: [0.47, 0.3, 0.27, 0.12], down: 0.28, travel: [0.92, 0.96], lift: [0.26, 0.2], reach: 0.14, sink: 0.03, bob: 0.8 },
+  Run: { under: [0.04, 0.85, 0.66, 0.53], down: 0.24, travel: [0.98, 1.04], lift: [0.3, 0.25], reach: 0.18, sink: 0.05, bob: 0.9 },
+};
+
+/** Each leg's bones from the top down, and one past the end. The first two are held in the horse's body. */
+const CHAINS = [
+  ['front_scapula', 'front_humerus', 'front_leg_upper', 'front_leg_lower', 'front_leg_ankle', 'front_leg_foot', 'front_leg_leaf'],
+  ['back_leg_pelvis', 'back_leg_upper', 'back_leg_lower', 'back_leg_ankle', 'back_leg_foot', 'back_leg_toe', 'back_leg_leaf'],
+];
+const DEG = Math.PI / 180;
+const clamp1 = (v: number) => Math.min(1, Math.max(-1, v));
+
+/** Where a hoof is, `t` (0..1) of a stride after it came down: along (-1 behind .. 1 in front), up (0..1), rolled onto its toe (m), and tipped (radians, + toe up). */
+function hoofAt(t: number, down: number): { along: number; up: number; roll: number; tip: number } {
+  const off = 38 * DEG;
+  if (t < down) {
+    const s = t / down;
+    const leave = Math.max(0, (s - 0.72) / 0.28) ** 2;
+    return { along: 1 - 2 * s, up: 0, roll: leave, tip: -off * leave };
+  }
+  const u = (t - down) / (1 - down);
+  // Leaves and meets the ground going back with it.
+  const pull = -Math.min(1.3, (2 * (1 - down)) / down);
+  const along = -(2 * u ** 3 - 3 * u ** 2 + 1) + pull * (u ** 3 - 2 * u ** 2 + u) + (-2 * u ** 3 + 3 * u ** 2) + pull * (u ** 3 - u ** 2);
+  const left = (1 - u) ** 2;
+  return { along, up: Math.sin(Math.PI * u ** 0.85) ** 1.2, roll: left, tip: -off * left - 62 * DEG * Math.sin(Math.PI * Math.min(1, u * 1.08)) ** 1.5 };
+}
+
+/**
+ * A pace with its legs stepping as a horse's do: hips and shoulder blades stay with the body, knees and
+ * hocks only bend their own way, and a hoof that's down stays put on the ground. As they come, the clips
+ * swing the legs from right up inside the body. The rest of the horse moves as in the clip.
+ */
+function stepped(clip: Clip, pace: Pace, model: THREE.Object3D, standing: Clip): Clip {
+  const COUNT = 48;
+  const rest = poser(model, standing);
+  rest.at(0);
+  const body = sunk(stride(clip), pace, rest.bone('hips').position.y);
+  const { scene, bone, at } = poser(model, body);
+  const times = Array.from({ length: COUNT + 1 }, (_, i) => (i / COUNT) * body.duration);
   const place = (o: THREE.Object3D) => {
     const p = o.getWorldPosition(new THREE.Vector3());
-    return new THREE.Vector2(p.y, p.z);
+    return new THREE.Vector2(p.z, -p.y); // so an angle from +y is how far forward it slants
   };
-  const middles = LEGS.map(() => 0);
+  const slant = (from: THREE.Object3D, to: THREE.Object3D) => {
+    const v = place(to).sub(place(from));
+    return Math.atan2(v.x, v.y);
+  };
+  const made = new Map<string, number[]>();
+  const legs = ['l', 'r'].flatMap((s, right) =>
+    CHAINS.map((chain, hind) => {
+      const names = chain.map((n) => `${n}_${s}`);
+      const still = names.map((n) => rest.bone(n));
+      names.slice(0, -1).forEach((n) => made.set(n, []));
+      return {
+        hind,
+        under: pace.under[hind * 2 + right],
+        bones: names.map(bone),
+        still: still.map((b) => b.quaternion.clone()),
+        slants: still.slice(0, -1).map((b, i) => slant(b, still[i + 1])),
+        stands: place(still[4]),
+      };
+    }),
+  );
   for (const time of times) {
     at(time);
-    LEGS.forEach((l, i) => (middles[i] += place(bone(l.end)).y / times.length));
-  }
-  const made = new Map(names.map((n) => [n, [] as number[]]));
-  for (const time of times) {
-    at(time);
-    LEGS.forEach((l, i) => {
-      const [top, middle, end] = [bone(l.top), bone(l.middle), bone(l.end)];
-      const asWere = [top, middle, end].map((o) => o.quaternion.clone());
-      const hoof = end.getWorldQuaternion(new THREE.Quaternion());
-      const [a, b, c] = [place(top), place(middle), place(end)];
+    for (const { hind, under, bones, still, slants, stands } of legs) {
+      bones.forEach((b, i) => b.quaternion.copy(still[i]));
+      scene.updateMatrixWorld(true);
+      const turn = (i: number, by: number) => {
+        swing(bones[i], -by);
+        bones[i].updateMatrixWorld(true);
+      };
+      const slantTo = (i: number, to: number) => turn(i, to - slant(bones[i], bones[i + 1]));
+      const t = (((time / body.duration - under + pace.down / 2) % 1) + 1) % 1;
+      const hoof = hoofAt(t, pace.down);
+      // Shoulder and stifle go a little with the leg, and fold as it's picked up.
+      if (hind) turn(1, (17 * clamp1(hoof.along) + 13 * hoof.up) * DEG);
+      else {
+        turn(0, 7 * clamp1(hoof.along) * DEG);
+        turn(1, (15 * clamp1(hoof.along) - 9 * hoof.up) * DEG);
+      }
+      const [a, b, c] = [place(bones[2]), place(bones[3]), place(bones[4])];
       const [upper, lower] = [a.distanceTo(b), b.distanceTo(c)];
-      const to = new THREE.Vector2(c.x, middles[i] + (c.y - middles[i]) * by).sub(a);
-      to.setLength(Math.min(to.length(), (upper + lower) * 0.995));
-      // Two sides of a triangle, bent the way it was.
-      const [u, w] = [b.clone().sub(a), c.clone().sub(a)];
-      const side = Math.sign(u.cross(w)) || 1;
-      const corner = Math.acos(THREE.MathUtils.clamp((upper ** 2 + to.lengthSq() - lower ** 2) / (2 * upper * to.length()), -1, 1));
-      const first = to.angle() - side * corner - u.angle();
-      const knee = new THREE.Vector2(upper, 0).rotateAround(new THREE.Vector2(), to.angle() - side * corner);
-      const second = to.clone().sub(knee).angle() - c.clone().sub(b).angle() - first;
-      swing(top, first);
-      scene.updateMatrixWorld(true);
-      swing(middle, second);
-      scene.updateMatrixWorld(true);
-      // The hoof stays as flat as it was.
-      end.quaternion.copy(end.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(hoof));
-      for (const o of [top, middle, end]) made.get(o.name)!.push(...o.quaternion.toArray());
-      // Put back: the mixer doesn't touch a bone that its clip holds still.
-      [top, middle, end].forEach((o, k) => o.quaternion.copy(asWere[k]));
-    });
+      const to = new THREE.Vector2(stands.x + (hind ? pace.reach : 0.04) + (hoof.along * pace.travel[hind]) / 2, stands.y - 0.06 * hoof.roll - pace.lift[hind] * hoof.up).sub(a);
+      // As far as the leg reaches at that height.
+      const most = (upper + lower) * 0.997;
+      const across = Math.sqrt(Math.max(0, most ** 2 - to.y ** 2));
+      to.x = THREE.MathUtils.clamp(to.x, -across, across);
+      if (to.length() > most) to.setLength(most);
+      const corner = Math.acos(clamp1((upper ** 2 + to.lengthSq() - lower ** 2) / (2 * upper * to.length())));
+      // A knee points forwards, a hock back.
+      const first = Math.atan2(to.x, to.y) + (hind ? -corner : corner);
+      const knee = new THREE.Vector2(Math.sin(first), Math.cos(first)).multiplyScalar(upper);
+      slantTo(2, first);
+      slantTo(3, Math.atan2(to.x - knee.x, to.y - knee.y));
+      slantTo(4, slants[4] + hoof.tip * 0.75);
+      slantTo(5, slants[5] + hoof.tip);
+    }
+    for (const [name, values] of made) values.push(...bone(name).quaternion.toArray());
   }
-  return swapped(clip, made, times);
+  return swapped(body, made, times);
+}
+
+/** The clip with its body lower and bobbing less, `stands` being the height of its hips at rest. */
+function sunk(clip: Clip, { sink, bob }: Pace, stands: number): Clip {
+  const tracks = clip.tracks.map((t) => {
+    if (t.name !== 'hips.position') return t;
+    const values = Array.from(t.values);
+    const heights = values.filter((_, i) => i % 3 === 1);
+    const middle = heights.reduce((a, b) => a + b, 0) / heights.length;
+    return remake(t, Array.from(t.times), values.map((v, i) => (i % 3 === 1 ? stands - sink + (v - middle) * bob : v)));
+  });
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
 /** The clip with these bones' turns in place of its own. */
@@ -251,9 +335,6 @@ function legged(clip: Clip, legs: LegKeys, model: THREE.Object3D, standing: Clip
   return swapped(even(clip, frame, count), turns, Array.from({ length: count + 1 }, (_, i) => i * frame));
 }
 
-/** How much longer the horse's strides are made: up to what its legs can reach. */
-const LONGER: Record<string, number> = { Trot: 1.25, Canter: 1.5, Run: 1.4 };
-
 const mended = new WeakMap<Clip[], Clip[]>();
 
 /** The horse's clips, mended once for all horses. */
@@ -261,7 +342,7 @@ export function horseClips(clips: Clip[], model: THREE.Object3D): Clip[] {
   let out = mended.get(clips);
   if (!out) {
     const idle = THREE.AnimationClip.findByName(clips, 'Idle')!;
-    out = clips.map((c) => (c.name === 'Fence_Jump' ? legged(c, JUMP, model, idle) : c.name === 'Kick' ? legged(c, KICK, model, c) : c.name === 'Walk' ? stride(c) : LONGER[c.name] ? smooth(lengthen(closed(c), model, LONGER[c.name])) : c));
+    out = clips.map((c) => (c.name === 'Fence_Jump' ? legged(c, JUMP, model, idle) : c.name === 'Kick' ? legged(c, KICK, model, c) : PACES[c.name] ? stepped(c, PACES[c.name], model, idle) : c));
     mended.set(clips, out);
   }
   return out;
