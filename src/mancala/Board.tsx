@@ -260,7 +260,7 @@ export function Board(props: {
                 Keep playing
               </button>
             )}
-            <button className="secondary" onClick={props.onLeave}>
+            <button className="secondary" onClick={() => props.onLeave()}>
               Leave game
             </button>
           </div>
