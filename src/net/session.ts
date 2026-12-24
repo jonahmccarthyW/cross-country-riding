@@ -2,7 +2,7 @@
 // distance history (for the live time gap) and the state send timer.
 // Plain mutable objects, never React state.
 import type { HorseChoice } from '../../shared/horses';
-import { riderOf, type RiderChoice } from '../../shared/riders';
+import { lookOf, type RiderChoice } from '../../shared/riders';
 import type { HorseRig } from '../game/Horse';
 import type { ClientMsg, PlayerInfo, Snapshot } from '../../shared/protocol';
 import { groundY, type Course } from '../sim/course';
@@ -77,7 +77,7 @@ export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSe
         name: r.name,
         color: silksFor(r.id),
         horse: r.horse,
-        rider: riderOf(r.rider).rider,
+        rider: lookOf(r.rider),
         snaps: [],
         offset: NaN,
         progress: [],

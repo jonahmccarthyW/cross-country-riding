@@ -2,9 +2,8 @@
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 
-/** `path` is the start of the join link: /j for a race. */
-export function JoinQr({ code, path = '/j' }: { code: string; path?: string }) {
-  const url = `${location.origin}${path}/${code}`;
+export function JoinQr({ code }: { code: string }) {
+  const url = `${location.origin}/j/${code}`;
   const [img, setImg] = useState('');
 
   useEffect(() => void QRCode.toDataURL(url, { margin: 1, width: 320 }).then(setImg), [url]);

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { dailyCourse, dayOf, total, type DailyBoard, type DailyRace } from '../shared/daily';
 import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase } from '../shared/protocol';
 import { clampHorse, type HorseChoice } from '../shared/horses';
-import { clampRider, RIDER_COLOURS, riderOf, type RiderId } from '../shared/riders';
+import { clampRider, lookOf, RIDER_COLOURS, type RiderId } from '../shared/riders';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import type { Racer } from './game/content/animals';
 import { Scene } from './game/Scene';
@@ -115,7 +115,7 @@ export function App() {
   const [count, setCount] = useState(3);
   const [name, setName] = useState('');
   /** Room code typed on the menu (filled in from a join link). */
-  const [joinCode, setJoinCode] = useState(() => codeFromUrl('/j'));
+  const [joinCode, setJoinCode] = useState(codeFromUrl);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState('');
   /** Race menu (✕): pauses solo races; online races keep going. */
@@ -434,7 +434,7 @@ export function App() {
 
   const lastRacers = useRef<Racer[]>([]);
   const racers = useMemo(() => {
-    if (riding) lastRacers.current = (session?.racers ?? [{ name, rider }]).map((r) => ({ name: r.name, colour: RIDER_COLOURS[riderOf(r.rider).rider.silks] }));
+    if (riding) lastRacers.current = (session?.racers ?? [{ name, rider }]).map((r) => ({ name: r.name, colour: RIDER_COLOURS[lookOf(r.rider).silks] }));
     return lastRacers.current; // kept afterwards, so the crowd isn't made again as you leave
   }, [riding, session]);
 
@@ -450,7 +450,7 @@ export function App() {
         session={session}
         rig={rig}
         horse={horse}
-        rider={riderOf(rider).rider}
+        rider={lookOf(rider)}
         racers={racers}
         riderHolder={riderHolder}
         hud={hud}

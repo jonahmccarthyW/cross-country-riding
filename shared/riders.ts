@@ -108,6 +108,7 @@ export const RIDERS: { id: RiderId; name: string; rider: RiderChoice }[] = [
 ];
 
 export const riderOf = (id: RiderId) => RIDERS.find((r) => r.id === id) ?? RIDERS[0];
+export const lookOf = (id: RiderId): RiderChoice => riderOf(id).rider;
 
 /** A rider there is, from anything. */
 export const clampRider = (raw: unknown): RiderId => riderOf(raw as RiderId).id;

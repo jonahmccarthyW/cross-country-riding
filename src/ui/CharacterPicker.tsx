@@ -2,7 +2,7 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { breedOf, coatOf, type HorseChoice } from '../../shared/horses';
-import { RIDER_COLOURS, riderOf, type RiderChoice, type RiderId } from '../../shared/riders';
+import { lookOf, RIDER_COLOURS, riderOf, type RiderChoice, type RiderId } from '../../shared/riders';
 import { animateHorse, createHorseRig, Horse, STANDING, type HorsePose } from '../game/Horse';
 import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from '../game/Rider';
 import { useWarmUp, WarmUp } from '../game/WarmUp';
@@ -43,7 +43,7 @@ export function HorsePreview({ horse, rider, children }: { horse: HorseChoice; r
         <circleGeometry args={[2.2, 32]} />
         <meshLambertMaterial color="#5f9e45" />
       </mesh>
-      <Turntable horse={horse} rider={riderOf(rider).rider} />
+      <Turntable horse={horse} rider={lookOf(rider)} />
       {children}
       <WarmUp onReady={onReady} />
     </Canvas>

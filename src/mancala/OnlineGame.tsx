@@ -48,7 +48,7 @@ export function OnlineGame({ code, onExit }: { code: string | null; onExit: (why
       if (msg.t === 'seat') {
         mine = { code: msg.code, token: msg.token };
         savedSeat.save(mine);
-        history.replaceState(null, '', `/mancala/${msg.code}`);
+        history.replaceState(null, '', `/j/${msg.code}`);
         setSeat(msg);
         setLost(false);
       } else if (msg.t === 'game') {
@@ -106,7 +106,7 @@ export function OnlineGame({ code, onExit }: { code: string | null; onExit: (why
                 Send link
               </button>
             )}
-            <JoinQr code={seat.code} path="/mancala" />
+            <JoinQr code={seat.code} />
           </>
         ) : (
           <p>Connecting…</p>

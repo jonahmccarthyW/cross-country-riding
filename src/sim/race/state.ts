@@ -95,7 +95,6 @@ export interface RaceState {
   mountAction: '' | 'off' | 'on' | 'with';
   /** Name of the rider you'd ride with ('with'). */
   mountName: string;
-  /** The chosen breed's effect on speed, stamina, jump and agility. */
   time: number;
   x: number;
   /** Absolute height of the hooves. */

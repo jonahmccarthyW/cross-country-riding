@@ -1,7 +1,7 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
 import { breedOf, coatOf } from '../../shared/horses';
-import { RIDER_COLOURS, riderOf } from '../../shared/riders';
+import { lookOf, RIDER_COLOURS } from '../../shared/riders';
 import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerPhase } from '../../shared/protocol';
 import {
   BIOME_IDS,
@@ -272,7 +272,7 @@ function PlayerList({ players, hostId, myId, onRemove }: { players: PlayerInfo[]
           {p.id === hostId && <span className="tag">host</span>}
           {p.id === myId && <span className="tag">you</span>}
           <span className="player-horse">
-            <span className="coat-dot" style={{ background: RIDER_COLOURS[riderOf(p.rider).rider.silks], borderColor: RIDER_COLOURS[riderOf(p.rider).rider.accent] }} title="Silks" />
+            <span className="coat-dot" style={{ background: RIDER_COLOURS[lookOf(p.rider).silks], borderColor: RIDER_COLOURS[lookOf(p.rider).accent] }} title="Silks" />
             <span className="coat-dot" style={{ background: coatOf(p.horse.coat).body }} />
             {breedOf(p.horse.breed).name} · {coatOf(p.horse.coat).name}
           </span>

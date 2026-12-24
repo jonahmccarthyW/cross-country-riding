@@ -1,4 +1,4 @@
-// Mancala, at /mancala: a menu, then a game on this phone or online.
+// Mancala: a menu, then a game on this phone or online.
 import { useState } from 'react';
 import { newGame, other, type Player } from '../../shared/mancala';
 import { codeFromUrl } from '../net/roomCode';
@@ -14,14 +14,14 @@ type Screen = { t: 'menu' } | { t: 'local' } | { t: 'levels' } | { t: 'computer'
 export function App() {
   // A join link goes straight into that game.
   const [screen, setScreen] = useState<Screen>(() => {
-    const code = codeFromUrl('/mancala');
+    const code = codeFromUrl();
     return code ? { t: 'online', code } : { t: 'menu' };
   });
   const [joinCode, setJoinCode] = useState('');
   const [message, setMessage] = useState('');
 
   const toMenu = (why = '') => {
-    history.replaceState(null, '', '/mancala');
+    history.replaceState(null, '', '/');
     setMessage(why);
     setScreen({ t: 'menu' });
   };

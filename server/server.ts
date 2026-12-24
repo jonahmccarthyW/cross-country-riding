@@ -5,7 +5,7 @@
 //
 // Each race is a room with a 5-letter code. Whoever makes a room hosts it and plays in it; the
 // others join with the code, its /j/CODE link or the QR code in the lobby, and can vote to pass the
-// host role on. It runs on Render (see README), or on this computer for trying things out.
+// host role on. It runs online (see README), or on this computer for trying things out.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -25,7 +25,7 @@ import { createMancala, type Link } from './mancala.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)));
-const DAILY_FILE = resolve(fileURLToPath(new URL('./data/daily.json', import.meta.url)));
+const DAILY_FILE = join(process.env.DATA_DIR ?? fileURLToPath(new URL('./data', import.meta.url)), 'daily.json');
 const NAME_MAX = 16; // characters as people see them (an emoji counts as one)
 const NAME_MAX_CODE_POINTS = 48; // and never longer than this underneath
 const RACE_TIMEOUT_MS = 6 * 60 * 1000;
@@ -97,8 +97,9 @@ const MIME: Record<string, string> = {
 
 // ---------- Who's connecting ----------
 
-/** The game's address on Render (e.g. https://cross-country-riding.onrender.com), or undefined on this computer. */
-const RENDER_URL = process.env.RENDER_EXTERNAL_URL;
+const ON_RENDER = !!process.env.RENDER_EXTERNAL_URL;
+/** Online, behind Cloudflare, not on this computer. */
+const HOSTED = ON_RENDER || process.env.NODE_ENV === 'production';
 
 /**
  * One key per network, for the per-address limits and votes. IPv4 as is; IPv6 cut to its /56,
@@ -120,11 +121,11 @@ let warnedNoCfHeader = false;
 let nextConnection = 1;
 
 /**
- * The player's network. On Render every connection comes from its proxy, so it's read from
- * Cf-Connecting-Ip, which Cloudflare sets there and can't be faked.
+ * The player's network. Online every connection comes from a proxy that only Cloudflare can reach, so
+ * it's read from Cf-Connecting-Ip, which Cloudflare sets and players can't fake.
  */
 function clientKey(req: IncomingMessage): string {
-  if (!RENDER_URL) return networkKey(req.socket.remoteAddress ?? '');
+  if (!HOSTED) return networkKey(req.socket.remoteAddress ?? '');
   const cf = req.headers['cf-connecting-ip'];
   if (typeof cf === 'string' && cf.trim()) return networkKey(cf);
   // Rather than lump everyone together (one vote, 8 riders), each connection counts as its own
@@ -139,7 +140,9 @@ function clientKey(req: IncomingMessage): string {
 /** Only pages from this game may open the game connection. Clients that aren't browsers send no Origin; the other limits deal with them. */
 function originAllowed(req: IncomingMessage): boolean {
   const { origin, host } = req.headers;
-  if (!origin || origin === RENDER_URL) return true;
+  if (!origin) return true;
+  // Another site's name can be pointed at this computer: only its own names will do.
+  if (!HOSTED && !/^(([\w-]+\.)?localhost|127\.0\.0\.1)(:\d+)?$/i.test(host ?? '')) return false;
   try {
     return new URL(origin).host === host?.toLowerCase();
   } catch {
@@ -1070,12 +1073,12 @@ function playRace(ws: WebSocket, link: Link): void {
   });
 }
 
-// On this computer it's only for this computer.
-http.listen(PORT, RENDER_URL ? undefined : 'localhost', () => {
+// Only this computer can connect; online, that's the web server in front. Render's is on another computer.
+http.listen(PORT, ON_RENDER ? undefined : '127.0.0.1', () => {
   try {
     warmCache();
   } catch (e) {
     console.error('Could not prepare the game files:', e instanceof Error ? e.message : e);
   }
-  console.log(`Cross Country Riding is running at ${RENDER_URL ?? `http://localhost:${PORT}`}`);
+  console.log(`Cross Country Riding is running at http://localhost:${PORT}`);
 });

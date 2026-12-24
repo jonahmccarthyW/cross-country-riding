@@ -1120,20 +1120,6 @@ input:focus-visible {
   }
 }
 
-/* The tiny link to the other game, in the bottom corner */
-.switch-game {
-  position: fixed;
-  z-index: 1000;
-  left: max(4px, env(safe-area-inset-left));
-  bottom: max(4px, env(safe-area-inset-bottom));
-  padding: 3px 8px;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.45);
-  color: rgba(255, 255, 255, 0.8);
-  font: 600 11px system-ui, sans-serif;
-  text-decoration: none;
-}
-
 /* The key for a button: only where there's a mouse and so a keyboard */
 kbd {
   display: none;

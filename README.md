@@ -1,6 +1,6 @@
 # Cross Country Riding
 
-A horse racing game for phones, played in the browser. Pick a breed and a coat, dress your rider, then race over a
+A horse racing game for phones, played in the browser. Pick a breed, a coat and a rider, then race over a
 steeplechase track or a hilly cross-country course. Race solo, or against friends where everyone
 rides on their own phone and sees the others racing alongside.
 
@@ -16,7 +16,7 @@ npm start
 ```
 
 `npm start` builds the game and serves it at http://localhost:8080, on this computer only. To play with
-friends, use the Render address (see below).
+friends, use the online address (see below).
 
 **Develop:** run `npm run server` in one window and `npm run dev` in another. Vite (port 5173)
 forwards the game connection to the server.
@@ -30,9 +30,9 @@ forwards the game connection to the server.
 - **Daily course:** two races a day, **Short** (600 m) and **Medium** (1200 m), the same for everyone
   (they change at midnight UTC). Your best ride in each goes on its own leaderboard under your name.
   The server keeps the boards in
-  `server/data/daily.json`; on Render's free plan that file is lost when the server sleeps or
-  redeploys, and each player's best is sent again the next time they open the daily course. Times come
-  from the players' own games, so only impossible ones are refused.
+  `server/data/daily.json` (or in the folder `DATA_DIR` names). Each player's
+  best is sent again the next time they open the daily course. Times come from the players' own games, so
+  only impossible ones are refused.
 - **Joust:** a tournament against four computer knights, each better than the last, in full plate armour.
   A bout is three passes. Hit the helm for 3, the shield for 2 or the body for 1, but only if your lance
   breaks, so ride fast. Knocking the other knight off wins the bout at once.
@@ -142,8 +142,8 @@ forwards the game connection to the server.
 
 ## Mancala
 
-The same site has a separate two-player game of mancala: put `/mancala` after the address (for
-example http://localhost:8080/mancala). Play on one phone, or make an online game and send the other
+The same server has a separate two-player game of mancala, at any address that starts with `mancala.`
+(on your own computer, http://mancala.localhost:8080). Play on one phone, or make an online game and send the other
 player its 5-letter code or link.
 
 Touch a pit to see where its last stone lands, slide to compare others, and let go to play (with a mouse:
@@ -152,20 +152,17 @@ that stone and the ones opposite. Anywhere else the turn ends. When one side is 
 player keeps the stones left on theirs, and most stones wins. If you drop out of an online game you
 have two minutes to come back to it in the same browser tab.
 
-## Host it on Render
+## Put it online
 
-Render runs the game on its own server, so people can play while your computer is off. The free
-plan sleeps after about 15 minutes with nobody on it; the next visit wakes it in under a minute.
+One Node process serves both games. It listens on `127.0.0.1` only, so it needs a web server in front
+(such as Caddy) that sends both addresses, the horse game's and `mancala.`'s, to it.
 
-**Set up (once):**
-
-1. Sign up at render.com with your GitHub account.
-2. New > Web Service, pick the cross-country-riding repo.
-3. Settings: Language **Node**, Branch **main**, Build command `npm ci --include=dev && npm run build`,
-   Start command `npm run server`, Instance type **Free**. No environment variables are needed.
-   Create it.
-4. When the log says "Cross Country Riding is running at", the address at the top of the page
-   (like `https://cross-country-riding.onrender.com`) is live.
+- Build on your own computer (`npm run build`), then copy `dist/`, `server/`, `shared/` and
+  `package*.json` up and run `npm ci --omit=dev` there.
+- Start it with `node server/server.ts` and `NODE_ENV=production`, `PORT`, and `DATA_DIR` (a folder it
+  may write to, for the daily leaderboard).
+- Put it behind Cloudflare, and let only Cloudflare connect to the web server: the game tells players'
+  networks apart by the `Cf-Connecting-Ip` header.
 
 **Play:** open the address on any phone or computer, enter your name and press **Host a race**,
 then share the room code or QR code. Anyone can make a room. If the
@@ -175,14 +172,12 @@ on one Wi-Fi have one vote, and people on the host's own Wi-Fi can't vote (they 
 When more than half of the other networks vote, the next player in the room becomes host. At
 most 8 riders can join a room from one network, and one network can have 3 rooms open.
 
-If the log says "No Cf-Connecting-Ip header" when the first player connects, Render isn't telling
-the game which network each player is on. Everything still works, but each connection then counts
-as its own network: one person with several tabs gets several votes (including the host's own
-other tabs), and the per-network limits don't apply. Only the overall limits (16 riders a room,
-100 rooms, 200 connections) do, so someone determined could fill the server and keep others out.
+If the log says "No Cf-Connecting-Ip header", players aren't coming through Cloudflare. Everything still
+works, but each connection then counts as its own network, so only the overall limits (16 riders a room,
+100 rooms, 200 connections) apply.
 
-A room holds up to 16 riders and closes when the last one leaves. Every push to `main` redeploys it (a race running at that moment is lost, as with a restart), and the free plan
-going to sleep also ends it.
+A room holds up to 16 riders and closes when the last one leaves. Restarting the server ends any race
+running at that moment.
 
 ## Credits
 
