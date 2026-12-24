@@ -6,6 +6,7 @@ import type { QualitySettings } from './quality';
 import type { BiomeLook } from './content/biomes';
 import { courseLook } from './content/skies';
 import { PATCH_LOOKS } from './content/patches';
+import { FinishArch } from './Finish';
 import { landY } from './land';
 import { NOISE } from './noise';
 import { tex, type GroundName } from './textures';
@@ -242,35 +243,20 @@ function Posts({ course, off, height, color, map, shadows }: { course: Course; o
   );
 }
 
-function StartFinish({ course, halfSpan, shadows }: { course: Course; halfSpan: number; shadows: boolean }) {
-  const fz = course.length;
-  const fx = centerX(course, fz);
-  const lines = useMemo(() => {
+/** The start line, and the finish. */
+function StartFinish({ course, shadows }: { course: Course; shadows: boolean }) {
+  const start = useMemo(() => {
     const positions: number[] = [];
     const indices: number[] = [];
-    bandAcross(course, { x: -halfSpan, z: 0 }, { x: halfSpan, z: 0 }, 0.4, positions, indices);
-    bandAcross(course, { x: fx - halfSpan, z: fz }, { x: fx + halfSpan, z: fz }, 0.6, positions, indices);
+    bandAcross(course, { x: -FINISH_HALF_WIDTH, z: 0 }, { x: FINISH_HALF_WIDTH, z: 0 }, 0.4, positions, indices);
     return bandGeometry(positions, indices);
-  }, [course, halfSpan, fx, fz]);
-  const fy = terrainY(course, fx, fz);
+  }, [course]);
   return (
     <group>
-      <mesh geometry={lines}>
+      <mesh geometry={start}>
         <GroundMaterial layer={3} color="#ffffff" />
       </mesh>
-      <group position={[fx, fy, fz]}>
-        {[-1, 1].map((side) => (
-          <mesh key={side} position={[side * (halfSpan + 0.45), 0.75, 0]} castShadow={shadows}>
-            {/* Down into the ground, wherever it slopes to. */}
-            <boxGeometry args={[0.25, 5.5, 0.25]} />
-            <meshLambertMaterial color="#222222" />
-          </mesh>
-        ))}
-        <mesh position={[0, 3.5, 0]} castShadow={shadows}>
-          <boxGeometry args={[halfSpan * 2 + 1.15, 0.7, 0.15]} />
-          <meshLambertMaterial color="#d62f2f" />
-        </mesh>
-      </group>
+      <FinishArch course={course} shadows={shadows} />
     </group>
   );
 }
@@ -421,7 +407,7 @@ function SteeplechaseTrack({ course, quality }: { course: Course; quality: Quali
         </mesh>
       ))}
       <Posts course={course} off={railX} height={1.1} color="#e8e8e8" shadows={sh} />
-      <StartFinish course={course} halfSpan={FINISH_HALF_WIDTH} shadows={sh} />
+      <StartFinish course={course} shadows={sh} />
     </group>
   );
 }
@@ -485,7 +471,7 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
         </mesh>
       ))}
       {course.cliffSide === 0 && <Posts course={course} off={edge} height={1.2} color="#8a6a4a" map={tex('bark')} shadows={sh} />}
-      <StartFinish course={course} halfSpan={FINISH_HALF_WIDTH} shadows={sh} />
+      <StartFinish course={course} shadows={sh} />
       <Checkpoints course={course} shadows={sh} />
       <Patches course={course} />
     </group>

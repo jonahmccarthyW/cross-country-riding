@@ -12,7 +12,7 @@ const CREST = new THREE.CatmullRomCurve3(
   [[1.6, 0.44], [1.643, 0.506], [1.68, 0.559], [1.777, 0.687], [1.835, 0.812], [1.897, 0.943], [1.945, 1.046], [1.962, 1.15]].map(([y, z]) => new THREE.Vector3(0, y, z)),
 );
 /** The left fetlocks (x mirrored for the right). */
-const FETLOCKS = [[0.148, 0.575], [0.19, -0.765]];
+const FETLOCKS = [[0.148, 0.575], [0.19, -0.785]];
 
 class Locks {
   private readonly pos: number[] = [];
@@ -40,15 +40,14 @@ class Locks {
     return best;
   }
 
-  /** A lock along `path`, `width` across at its thickest. `each`: every point follows what's nearest to it, not just the root. */
-  add(path: THREE.Vector3[], width: number, across: THREE.Vector3, out: THREE.Vector3, loose: number, each = false): void {
+  /** A lock along `path`, `width` across at its thickest. */
+  add(path: THREE.Vector3[], width: number, across: THREE.Vector3, out: THREE.Vector3, loose: number): void {
     const { rng } = this;
     const tint = range(rng, 0.72, 1.12);
     const first = this.pos.length / 3;
-    let v = this.nearest(path[0]);
+    const v = this.nearest(path[0]);
     path.forEach((p, i) => {
       const t = i / (path.length - 1);
-      if (each) v = this.nearest(p);
       const w = (width / 2) * (0.55 + 0.45 * Math.sin(Math.min(1, t * 2.2) * (Math.PI / 2))) * (1 - 0.88 * t ** 2.2);
       for (const side of [-1, 0, 1]) {
         const lift = side === 0 ? w * 0.5 : 0; // rounded, not flat

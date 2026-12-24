@@ -11,9 +11,9 @@ export const CLOTH_REPEAT = 1.5;
 const WITHERS = new THREE.Vector3(0, 1.55, 0.45);
 const UP_NECK = new THREE.Vector3(0, 0.524, 0.852);
 export const OFF_CREST = new THREE.Vector3(0, 0.852, -0.524);
-export const POLL = new THREE.Vector3(0, 1.97, 1.17);
-export const DOWN_FACE = new THREE.Vector3(0, -0.843, 0.538);
-export const OFF_FACE = new THREE.Vector3(0, 0.538, 0.843);
+const POLL = new THREE.Vector3(0, 1.97, 1.17);
+const DOWN_FACE = new THREE.Vector3(0, -0.843, 0.538);
+const OFF_FACE = new THREE.Vector3(0, 0.538, 0.843);
 
 const vec3 = (v: THREE.Vector3) => `vec3(${v.toArray().map((n) => n.toFixed(3)).join(', ')})`;
 /** Distance along the neck from the withers, and along the face from the poll; and how far in front of the skull. */

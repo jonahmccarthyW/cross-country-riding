@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Course } from '../sim/course';
 import type { RaceState } from '../sim/race';
 import { courseLook } from './content/skies';
+import { Confetti } from './Finish';
 import type { QualitySettings } from './quality';
 import { between } from './random';
 import { tex } from './textures';
@@ -166,6 +167,7 @@ export function Effects({ raceRef, course, quality }: { raceRef: RefObject<RaceS
   return (
     <>
       <HoofSpray raceRef={raceRef} course={course} quality={quality} />
+      <Confetti raceRef={raceRef} course={course} quality={quality} />
       {courseLook(course).birds && <Birds raceRef={raceRef} />}
     </>
   );

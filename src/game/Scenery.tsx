@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Course } from '../sim/course';
 import type { BiomeLook } from './content/biomes';
 import { courseLook } from './content/skies';
-import { box, build, cyl, type Part } from './lowpoly';
+import { box, build, cyl, PAINT, type Part } from './lowpoly';
 import type { QualitySettings } from './quality';
 import { Ready } from './WarmUp';
 import { layout, STAND, standTier, type Landmark, type Layout, type Spot } from './scenery/layout';
@@ -20,9 +20,7 @@ import { Scatter } from './scenery/Scatter';
  * red-and-white striped canopy with a scalloped edge and flags. People stand on the tiers (layout.ts).
  */
 function grandstand(): THREE.BufferGeometry {
-  const WHITE = '#f4f2ea';
-  const GREEN = '#2f6b4a';
-  const RED = '#cf3b35';
+  const { white: WHITE, green: GREEN, red: RED } = PAINT;
   const WOOD = '#b98d5c';
   const L = STAND.long;
   const DOWN = 12; // how far the boarding goes below its floor, for ground that falls away

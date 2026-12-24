@@ -13,6 +13,9 @@ export interface Part {
   rotZ?: number;
 }
 
+/** The paint on the grandstand and the finish. */
+export const PAINT = { white: '#f4f2ea', green: '#2f6b4a', red: '#cf3b35', gold: '#e8b53a' };
+
 /** Merge shapes into one flat-shaded mesh with a slightly different shade on every face. */
 export function build(parts: Part[], jitter = 0.07): THREE.BufferGeometry {
   let s = 11;
