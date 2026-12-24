@@ -6,7 +6,8 @@ import { Suspense, useMemo, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { Animal } from '../sim/content/animals';
+import { ANIMALS, type Animal } from '../sim/content/animals';
+import { OUT_FOR } from '../sim/content/animals/behaviour';
 import { groundY, type Course } from '../sim/course';
 import { ANIMAL_RANGE, type RaceState } from '../sim/race';
 import { ANIMAL_LOOKS, type AnimalLook, type Clip, type Racer } from './content/animals';
@@ -26,6 +27,8 @@ interface Template {
   /** Holds the model, scaled so its feet are at y = 0 and it's centred. */
   scene: THREE.Object3D;
   clips: Map<Clip, THREE.AnimationClip>;
+  /** Half how wide it is (m): how high its middle is, lying on its side. */
+  side: number;
 }
 
 function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
@@ -72,7 +75,7 @@ function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
   const scene = new THREE.Group();
   scene.add(sized);
   if (look.extras) scene.add(...look.extras());
-  return { scene, clips };
+  return { scene, clips, side: (size.x * scale) / 2 };
 }
 
 /** Kept between races, so each kind is only made once. */
@@ -98,6 +101,7 @@ interface Actor {
   /** Time not yet shown (animals further off are animated every few frames). */
   waiting: number;
   pitch: number;
+  side: number;
 }
 
 function makeActor(animal: Animal, t: Template, look: AnimalLook, racers: Racer[]): Actor {
@@ -109,7 +113,7 @@ function makeActor(animal: Animal, t: Template, look: AnimalLook, racers: Racer[
   model.rotation.order = 'YXZ'; // pitch (rearing) about its own sideways axis
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map([...t.clips].map(([name, clip]) => [name, mixer.clipAction(clip)]));
-  return { animal, model, meshes, mixer, actions, playing: null, waiting: 0, pitch: 0 };
+  return { animal, model, meshes, mixer, actions, playing: null, waiting: 0, pitch: 0, side: t.side };
 }
 
 /** The clip for what it's doing, and how fast to play it. */
@@ -156,6 +160,13 @@ function place(actor: Actor, look: AnimalLook, course: Course, close: boolean, t
   model.position.set(a.x, ground + a.alt, a.z);
   model.rotation.set(actor.pitch, a.heading, 0);
   look.pose?.(model, a, time);
+  if (a.mode === 'dead' && !ANIMALS[a.type].staysDown) {
+    // Bowled over onto its side (belly up in the water), and back up as it comes round.
+    const since = -a.timer;
+    const over = Math.min(1, since / 0.45, Math.max(0, OUT_FOR - since) / 0.6);
+    model.rotation.z = (a.id % 2 ? 1 : -1) * over * (a.water ? Math.PI : Math.PI / 2);
+    model.position.y += actor.side * over + 0.5 * Math.sin(Math.PI * Math.min(1, since / 0.45));
+  }
 }
 
 /** All the animals of one kind (suspends while their model loads). */

@@ -379,9 +379,10 @@ export interface OtherHorse {
   speed: number;
   /** What that player is doing (see MODE_RIDE...): only a ridden horse bumps and kicks. */
   mode: number;
-  /** Where their horse is: under them, or waiting. */
+  /** Where their horse is, and whether it's waiting with nobody on it. */
   horseX: number;
   horseZ: number;
+  waits: boolean;
 }
 
 /** A player's state on the wire: riding, on foot, riding double, thrown off. */

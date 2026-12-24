@@ -18,7 +18,7 @@ import { dailyBest, dailyBoard, keepBest } from './net/daily';
 import { addSnapshot, aimAt, clock, createSession, lineUp, type OnlineSession } from './net/session';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
 import { createInput, createRace, joinDouble, kicked, leaveDouble, loseHorse, sendBlow, takeHorse } from './sim/race';
-import { use } from './game/Weapon';
+import { aimAtAnimal, use } from './game/Weapon';
 import { storedJson } from './stored';
 import { createDuel, hear, type Duel } from './joust/duel';
 import { Joust, JoustDuel } from './joust/Joust';
@@ -199,11 +199,14 @@ export function App() {
     return () => clearTimeout(t);
   }, [phase, count]);
 
+  /** As the server knows it, in a race with others. */
+  const weapon = session?.racers.find((r) => r.id === session.myId)?.kit.weapon ?? kit.weapon;
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const clearSession = () => {
     sessionRef.current = null;
     setSession(null);
+    setSwapped(null);
     duelRef.current = null;
     setDuel(null);
   };
@@ -285,9 +288,12 @@ export function App() {
         const by = s?.opponents.get(msg.by);
         if (!s || !by) break;
         const at = by.snaps[by.snaps.length - 1];
-        use(by, by.weapon, msg.x, at?.y ?? 0, msg.z, at?.h ?? 0, msg.target === null ? null : aimAt(s, msg.target));
+        const race = raceRef.current;
+        const animal = race.animals.find((a) => a.id === msg.animal) ?? null;
+        use(by, by.weapon, msg.x, at?.y ?? 0, msg.z, at?.h ?? 0, msg.target !== null ? aimAt(s, msg.target) : animal ? aimAtAnimal(race.course, animal) : null);
+        if (animal) sendBlow(race, by.weapon, msg.x, msg.z, animal);
         if (msg.target === s.myId) {
-          sendBlow(raceRef.current, by.weapon, msg.x, msg.z, null);
+          sendBlow(race, by.weapon, msg.x, msg.z, null);
           s.kickedBy = by.name;
         } else {
           const target = msg.target === null ? undefined : s.opponents.get(msg.target);
@@ -506,7 +512,7 @@ export function App() {
         rig={rig}
         horse={swapped ?? horse}
         rider={lookOf(rider)}
-        weapon={kit.weapon}
+        weapon={weapon}
         racers={racers}
         riderHolder={riderHolder}
         hud={hud}
@@ -516,7 +522,7 @@ export function App() {
         onFinish={onFinish}
       />}
       {inRace && <Hud refs={hud} />}
-      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={kit.weapon} online={!!session} />}
+      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={weapon} online={!!session} />}
       {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}
       {inRace && !menuOpen && <RaceMenuButton onOpen={openRaceMenu} />}
       {inRace && menuOpen && (

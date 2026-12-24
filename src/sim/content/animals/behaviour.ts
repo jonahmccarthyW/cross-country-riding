@@ -76,6 +76,38 @@ export function move(a: Animal, w: AnimalWorld, dt: number): void {
   }
 }
 
+/** Seconds an animal lies knocked out, and how long it then leaves you alone. */
+export const OUT_FOR = 8;
+const SORE = 15;
+
+/** Knocked off its feet, facing `heading`, sliding backwards at this speed. */
+export function knockDown(a: Animal, heading: number, speed: number): void {
+  a.mode = 'dead';
+  a.timer = 0; // counts down from here: how long since
+  a.heading = heading;
+  a.speed = -speed;
+}
+
+/** Lying there. Animals come round, and make off if they're the sort to. */
+export function lie(a: Animal, def: AnimalDef, w: AnimalWorld, dt: number): void {
+  a.timer -= dt;
+  a.alt = Math.max(0, a.alt - 9 * dt); // shot out of the air
+  speedToward(a, 0, 5, dt); // through the air, then sliding to a stop
+  if (a.speed !== 0) {
+    if (a.water) {
+      a.x += Math.sin(a.heading) * a.speed * dt;
+      a.z += Math.cos(a.heading) * a.speed * dt;
+      keepInWater(a);
+    } else move(a, w, dt);
+  }
+  if (def.staysDown || a.timer > -OUT_FOR) return;
+  a.speed = 0;
+  a.mode = 'idle';
+  a.timer = 1;
+  a.cooldown = SORE;
+  def.kicked?.(a, w);
+}
+
 export interface Travel {
   speed: number;
   /** Turning, rad/s. */

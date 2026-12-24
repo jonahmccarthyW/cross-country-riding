@@ -68,7 +68,7 @@ export function updateJoustHud(r: JoustHudRefs, b: Bout, lesson: Lesson | null):
   }
   if (r.brace) {
     r.brace.classList.toggle('used', b.me.braced);
-    r.brace.classList.toggle('now', riding && !b.me.braced && gapOf(b) < (b.me.speed + b.foe.speed) * 0.85);
+    r.brace.classList.toggle('now', taught ? taught.control === 'brace' : riding && !b.me.braced && gapOf(b) < (b.me.speed + b.foe.speed) * 0.85);
   }
 }
 

@@ -197,7 +197,8 @@ export interface GhostPose {
   m: number;
   /** Riding double: on whose horse (−1 = unknown). */
   c: number;
-  /** On foot / riding double: where their horse waits. */
+  /** Their horse is waiting somewhere without them, and where. */
+  waits: boolean;
   hx: number;
   hy: number;
   hz: number;
@@ -225,6 +226,7 @@ export function ghostPose(o: Opponent, now: number, out: GhostPose): boolean {
 
   out.m = b.m ?? 0;
   out.c = b.c ?? -1;
+  out.waits = b.hx !== undefined;
   out.hx = b.hx ?? b.x;
   out.hy = b.hy ?? b.y;
   out.hz = b.hz ?? b.z;
@@ -255,7 +257,7 @@ export function ghostPose(o: Opponent, now: number, out: GhostPose): boolean {
 }
 
 export function createGhostPose(): GhostPose {
-  return { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0, m: 0, c: -1, hx: 0, hy: 0, hz: 0, hh: 0 };
+  return { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0, m: 0, c: -1, waits: false, hx: 0, hy: 0, hz: 0, hh: 0 };
 }
 
 /** This player's horse, as somewhere to aim: the rider on it. */

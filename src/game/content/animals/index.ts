@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Animal } from '../../../sim/content/animals';
 import { dressBones, SHIRT_MARK, SKIN_MARK } from '../../crowd';
-import { flap, tumble } from '../../tumble';
+import { flap, topple } from '../../tumble';
 import { SHIRT_COLOURS, SKIN_COLOURS } from '../props';
 import { addSign, moveSign } from './signs';
 import type { AnimalLook } from './types';
@@ -77,8 +77,6 @@ const ducks: AnimalLook = {
   },
 };
 
-/** Height of someone's middle, which they turn over about (m). */
-const MIDDLE = 0.95;
 const LIMBS = /^(Upper|Lower)(Arm|Leg)/;
 const _turn = new THREE.Quaternion();
 const _angles = new THREE.Euler();
@@ -110,11 +108,7 @@ const person = (model: string, size: number): AnimalLook => ({
     if (a.mode === 'dead') {
       // Over backwards about their middle, limbs flying, to end up flat on their back.
       const since = -a.timer;
-      const t = tumble(since);
-      model.rotation.x -= t.over;
-      model.position.y += t.lift + MIDDLE * (1 - t.down) + 0.14 * t.down - MIDDLE * Math.cos(t.over);
-      model.position.x += Math.sin(a.heading) * MIDDLE * Math.sin(t.over);
-      model.position.z += Math.cos(a.heading) * MIDDLE * Math.sin(t.over);
+      const t = topple(model, a.heading, since);
       limbsOf(model).forEach(({ bone, rest }, i) => {
         const loose = 0.25 * Math.sin(a.id + i * 2.4) * t.down;
         bone.quaternion.copy(rest).multiply(_turn.setFromEuler(_angles.set(flap(since, i, t.flail) + loose, 0, flap(since, i + 3, t.flail) * 0.7 + loose)));

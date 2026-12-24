@@ -112,7 +112,7 @@ export function Controls({ input, raceRef, weapon, online }: { input: RaceInput;
           <TapButton input={input} k="jump" keyName="Space" className="ctl-jump">
             JUMP
           </TapButton>
-          {kick && !foot && (
+          {!foot && (
             <TapButton input={input} k="attack" keyName="R" className={ready ? 'ctl-small ctl-weapon' : 'ctl-small ctl-weapon used'}>
               {WEAPONS[weapon].verb}
             </TapButton>

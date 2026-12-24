@@ -1,5 +1,6 @@
 // How animals and the horse affect each other: bites, spooks, rearing, and being thrown off.
 import { ANIMALS, type AnimalWorld } from '../content/animals';
+import { lie } from '../content/animals/behaviour';
 import { centerX, groundHit, groundY, routeHeading } from '../course';
 import { range } from '../rng';
 import { MODE_DOUBLE, MODE_THROWN, type RaceState, STUMBLE_TIME } from './state';
@@ -153,6 +154,9 @@ export function stepAnimals(s: RaceState, dt: number): void {
   for (const o of s.others) if (o.mode !== MODE_DOUBLE) horses.push({ id: o.id + 1, x: o.x, z: o.z, heading: o.heading, speed: o.speed, air: 0, down: o.mode === MODE_THROWN });
   for (const a of s.animals) {
     // Far from every horse nothing happens: skip it.
-    if (horses.some((h) => Math.abs(h.z - a.z) < ANIMAL_RANGE)) ANIMALS[a.type].update(a, w, dt);
+    if (!horses.some((h) => Math.abs(h.z - a.z) < ANIMAL_RANGE)) continue;
+    const def = ANIMALS[a.type];
+    if (a.mode === 'dead') lie(a, def, w, dt);
+    else def.update(a, w, dt);
   }
 }

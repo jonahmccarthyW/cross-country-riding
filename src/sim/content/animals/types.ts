@@ -111,6 +111,8 @@ export interface AnimalDef {
   update(a: Animal, w: AnimalWorld, dt: number): void;
   /** You're back on after being thrown: settle down (default: back to its spot, idle). */
   calm?(a: Animal): void;
+  /** Once knocked down it doesn't get up again. */
+  staysDown?: boolean;
   /** My horse kicked it (if it can be kicked away). */
   kicked?(a: Animal, w: AnimalWorld): void;
   /** My horse bumped into it (solid animals). */

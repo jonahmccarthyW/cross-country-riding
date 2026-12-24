@@ -327,6 +327,8 @@ interface Racer {
   lastMountAt: number;
   /** Where their horse is, ridden or waiting (null until they've said), and when it last changed hands. */
   horseAt: Spot | null;
+  /** Nobody's on it, and it can be taken. */
+  horseWaits: boolean;
   swappedAt: number;
   time: number | null;
   penalty: number;
@@ -528,6 +530,7 @@ function startRace(room: Room): void {
     carrier: null,
     lastMountAt: -Infinity,
     horseAt: null,
+    horseWaits: false,
     swappedAt: -Infinity,
     time: null,
     penalty: 0,
@@ -588,6 +591,9 @@ function endDouble(room: Room, r: Racer): void {
 function dropPassengers(room: Room, r: Racer): void {
   for (const p of room.racers) if (p.carrier === r.id) endDouble(room, p);
 }
+
+/** Another racer still in the race, by id. */
+const rival = (room: Room, racer: Racer, id: unknown) => room.racers.find((r) => r.id === id && r !== racer && r.time === null && !r.left);
 
 /** Racer r is out of the race (finished or left). */
 function outOfRace(room: Room, r: Racer): void {
@@ -1047,14 +1053,13 @@ function playRace(ws: WebSocket, link: Link): void {
         )
           break;
         {
-          // On foot or riding double: where their horse waits.
-          const parked = msg.m === MODE_FOOT || msg.m === MODE_DOUBLE;
+          // On foot, riding double or knocked off: where their horse waits.
+          const parked = msg.m === MODE_FOOT || msg.m === MODE_DOUBLE || (msg.m === MODE_THROWN && msg.hx !== undefined);
           if (parked && ![msg.hx, msg.hy, msg.hz, msg.hh].every((v) => inRange(v, -MAX_COORD, MAX_COORD))) break;
           // Just after horses are swapped, both players' states still tell of the old ones for a moment.
           const swapped = now - racer.swappedAt < SWAP_GRACE_MS;
           if (swapped && parked && racer.mode === MODE_RIDE) break;
-          // Thrown off, their horse stays where it was.
-          if (!swapped && msg.m !== MODE_THROWN) racer.horseAt = parked ? { x: msg.hx!, y: msg.hy!, z: msg.hz!, h: msg.hh! } : { x: msg.x, y: msg.y, z: msg.z, h: msg.h };
+          if (!swapped && (parked || msg.m !== MODE_THROWN)) racer.horseAt = parked ? { x: msg.hx!, y: msg.hy!, z: msg.hz!, h: msg.hh! } : { x: msg.x, y: msg.y, z: msg.z, h: msg.h };
           lastStateAt = now;
           racer.x = msg.x;
           racer.z = msg.z;
@@ -1064,6 +1069,7 @@ function playRace(ws: WebSocket, link: Link): void {
           if (racer.mode !== MODE_DOUBLE) endDouble(room, racer);
           if (racer.mode !== MODE_RIDE) dropPassengers(room, racer);
           const out: ServerMsg = { t: 'state', id: me.id, rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p, m: racer.mode };
+          racer.horseWaits = parked;
           const at = racer.horseAt;
           if (parked && at) Object.assign(out, { hx: at.x, hy: at.y, hz: at.z, hh: at.h });
           if (racer.carrier !== null) out.c = racer.carrier;
@@ -1074,8 +1080,8 @@ function playRace(ws: WebSocket, link: Link): void {
         if (!racer) break;
         if (racer.mode !== MODE_FOOT || racer.carrier !== null || now - racer.lastMountAt < MOUNT_COOLDOWN_MS) break;
         racer.lastMountAt = now;
-        const target = room.racers.find((r) => r.id === msg.target);
-        if (!target || target === racer || target.time !== null || target.left || target.mode !== MODE_RIDE) break;
+        const target = rival(room, racer, msg.target);
+        if (!target || target.mode !== MODE_RIDE) break;
         if (room.racers.some((r) => r.carrier === target.id)) {
           send(ws, { t: 'notice', message: `${target.name} already has someone riding with them.` });
           break;
@@ -1089,8 +1095,8 @@ function playRace(ws: WebSocket, link: Link): void {
       case 'steal': {
         if (!racer) break;
         if (racer.mode !== MODE_FOOT || racer.carrier !== null || now - racer.lastMountAt < MOUNT_COOLDOWN_MS) break;
-        const from = room.racers.find((r) => r.id === msg.target);
-        if (!from || from === racer || from.time !== null || from.left || from.mode === MODE_RIDE) break;
+        const from = rival(room, racer, msg.target);
+        if (!from?.horseWaits) break;
         const taken = from.horseAt;
         const left = racer.horseAt;
         if (!taken || !left || !(Math.hypot(taken.x - racer.x, taken.z - racer.z) <= MOUNT_MAX_DIST)) break;
@@ -1098,6 +1104,7 @@ function playRace(ws: WebSocket, link: Link): void {
         racer.horseAt = taken;
         from.horseAt = left;
         racer.mode = MODE_RIDE;
+        racer.horseWaits = false;
         racer.lastMountAt = racer.swappedAt = from.swappedAt = now;
         broadcast(room, { t: 'steal', id: racer.id, from: from.id, taken, left });
         break;
@@ -1109,8 +1116,8 @@ function playRace(ws: WebSocket, link: Link): void {
       case 'kick': {
         if (!racer) break;
         if (now - racer.lastKickAt < KICK_COOLDOWN_MS) break;
-        const target = room.racers.find((r) => r.id === msg.target);
-        if (!target || target === racer || target.time !== null || target.left) break;
+        const target = rival(room, racer, msg.target);
+        if (!target) break;
         // NaN (no position yet) fails this too.
         if (!(Math.hypot(target.x - racer.x, target.z - racer.z) <= KICK_MAX_DIST)) break;
         racer.lastKickAt = now;
@@ -1121,10 +1128,10 @@ function playRace(ws: WebSocket, link: Link): void {
         if (!racer || racer.time !== null || racer.mode === MODE_FOOT) break;
         const { reach, cooldown } = WEAPONS[racer.kit.weapon];
         if (now - racer.lastAttackAt < cooldown * 1000 - KICK_LAG_MS) break;
-        const target = room.racers.find((r) => r.id === msg.target);
-        const hits = target && target !== racer && target.time === null && !target.left && Math.hypot(target.x - racer.x, target.z - racer.z) <= reach + ATTACK_LAG_DIST;
+        const target = rival(room, racer, msg.target);
+        const hits = target && Math.hypot(target.x - racer.x, target.z - racer.z) <= reach + ATTACK_LAG_DIST;
         racer.lastAttackAt = now;
-        broadcast(room, { t: 'attack', by: racer.id, target: hits ? target.id : null, x: racer.x, z: racer.z }, me.id);
+        broadcast(room, { t: 'attack', by: racer.id, target: hits ? target.id : null, animal: !target && Number.isSafeInteger(msg.animal) ? msg.animal : null, x: racer.x, z: racer.z }, me.id);
         break;
       }
       case 'finish':

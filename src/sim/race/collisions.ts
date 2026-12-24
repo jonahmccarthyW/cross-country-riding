@@ -1,5 +1,6 @@
 // Bumping into things: trees and rocks, solid animals, other horses. Also kicking.
-import { type Animal, ANIMALS } from '../content/animals';
+import { type Animal, type AnimalDef, ANIMALS } from '../content/animals';
+import { knockDown } from '../content/animals/behaviour';
 import { PROPS } from '../content/props';
 import { centerX } from '../course';
 import { propsAt } from '../props';
@@ -76,7 +77,7 @@ export function collideAnimals(s: RaceState): void {
   const fz = Math.cos(s.heading);
   for (const a of s.animals) {
     const def = ANIMALS[a.type];
-    if (!def.solid || Math.abs(a.z - s.z) > 4 || Math.abs(a.x - s.x) > 4) continue;
+    if (!def.solid || a.mode === 'dead' || Math.abs(a.z - s.z) > 4 || Math.abs(a.x - s.x) > 4) continue;
     for (const b of BODY_POINTS) {
       let dx = s.x + fx * b - a.x;
       let dz = s.z + fz * b - a.z;
@@ -100,20 +101,20 @@ export function collideAnimals(s: RaceState): void {
 }
 
 /** How far away (x, z) is, or Infinity if it's further than `reach` or not straight enough ahead (`ahead`: the cosine of the widest angle). */
-function inReach(s: RaceState, x: number, z: number, reach: number, ahead: number): number {
+export function inReach(s: RaceState, x: number, z: number, reach: number, ahead: number): number {
   const dx = x - s.x;
   const dz = z - s.z;
   const d = Math.hypot(dx, dz);
   return d <= reach && dx * Math.sin(s.heading) + dz * Math.cos(s.heading) >= ahead * d ? d : Infinity;
 }
 
-/** The nearest animal that can be driven off, if one is in reach. */
-function animalTarget(s: RaceState, reach: number, ahead: number): Animal | null {
+/** The nearest animal or person in reach that's on its feet, of those that `will` do. */
+function animalTarget(s: RaceState, reach: number, ahead: number, will: (def: AnimalDef) => boolean): Animal | null {
   let best: Animal | null = null;
   let bestD = Infinity;
   for (const a of s.animals) {
     const def = ANIMALS[a.type];
-    if (!def.kicked) continue;
+    if (a.mode === 'dead' || !will(def)) continue;
     const d = inReach(s, a.x, a.z, reach + def.radius, ahead) - def.radius;
     if (d < bestD) {
       best = a;
@@ -125,7 +126,7 @@ function animalTarget(s: RaceState, reach: number, ahead: number): Animal | null
 
 /** Kick out at the nearest animal in reach. True if there was one. */
 export function kickAnimal(s: RaceState): boolean {
-  const a = animalTarget(s, KICK_REACH, -1);
+  const a = animalTarget(s, KICK_REACH, -1, (def) => !!def.kicked);
   if (a) ANIMALS[a.type].kicked!(a, animalWorld(s));
   return !!a;
 }
@@ -190,7 +191,7 @@ export function kickTarget(s: RaceState, others: readonly OtherHorse[], reach = 
   let best: OtherHorse | null = null;
   let bestD = Infinity;
   for (const o of others) {
-    if (o.mode !== MODE_RIDE || o.id === s.carrier) continue;
+    if (o.mode !== MODE_RIDE || o.id === s.carrier || o.z > s.course.length) continue; // past the finish they're done
     const d = inReach(s, o.x, o.z, reach, ahead);
     // Further off, up or down a hill is no trouble.
     if (d < bestD && Math.abs(o.y - s.y) <= Math.max(BUMP_HEIGHT, d * 0.3)) {
@@ -205,7 +206,7 @@ export function kickTarget(s: RaceState, others: readonly OtherHorse[], reach = 
 export function attackTarget(s: RaceState, weapon: WeaponId): { horse: OtherHorse | null; animal: Animal | null } {
   const { reach, ahead } = WEAPONS[weapon];
   const horse = kickTarget(s, s.others, reach, ahead);
-  return { horse, animal: horse ? null : animalTarget(s, reach, ahead) };
+  return { horse, animal: horse ? null : animalTarget(s, reach, ahead, () => true) };
 }
 
 /** A weapon used from (x, z), on an animal or (null) on this horse: it lands when it gets here. */
@@ -213,6 +214,9 @@ export function sendBlow(s: RaceState, weapon: WeaponId, x: number, z: number, a
   const to = animal ?? s;
   s.blows.push({ at: s.time + timeToHit(weapon, Math.hypot(to.x - x, to.z - z)), weapon, x, z, animal });
 }
+
+/** How fast a weapon sends an animal or a person flying (m/s). */
+const KNOCK_BACK = 6;
 
 /** After a fall, other riders' weapons leave you alone for this long (s). */
 const SAFE_TIME = 9;
@@ -224,7 +228,9 @@ export function takeBlows(s: RaceState): void {
   if (due.length === 0) return;
   s.blows = s.blows.filter((b) => !due.includes(b));
   for (const { weapon, x, z, animal } of due) {
-    if (animal) ANIMALS[animal.type].kicked!(animal, animalWorld(s));
+    if (animal) {
+      if (animal.mode !== 'dead') knockDown(animal, Math.atan2(x - animal.x, z - animal.z), KNOCK_BACK);
+    }
     else if (s.mode === 'ride' && s.thrown <= 0 && s.time - s.lastThrownTime > SAFE_TIME) {
       const { unseats, done } = WEAPONS[weapon];
       kicked(s, x, z, done);

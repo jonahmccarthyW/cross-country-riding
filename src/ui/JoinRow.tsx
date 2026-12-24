@@ -47,7 +47,14 @@ export function RoomCode({ code, onChange }: { code: string; onChange?: (code: s
       if (next !== code) onChange(next);
       setNext(null);
     };
-    return <JoinRow joinCode={next} onJoinCode={setNext} onJoin={done} connecting={false} go="Save" />;
+    return (
+      <div className="room-code">
+        <JoinRow joinCode={next} onJoinCode={setNext} onJoin={done} connecting={false} go="Save" />
+        <button className="quiet" onClick={() => setNext(null)}>
+          Cancel
+        </button>
+      </div>
+    );
   }
   return (
     <p className="room-code">

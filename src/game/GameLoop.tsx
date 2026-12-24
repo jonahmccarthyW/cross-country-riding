@@ -20,6 +20,7 @@ import {
   mountOwn,
   nearOwnHorse,
   sendBlow,
+  inReach,
   kickAnimal,
   kickTarget,
   step,
@@ -28,7 +29,7 @@ import {
   type RaceInput,
   type RaceState,
 } from '../sim/race';
-import type { WeaponId } from '../../shared/kit';
+import { WEAPONS, type WeaponId } from '../../shared/kit';
 import type { ClientMsg } from '../../shared/protocol';
 import type { HudRefs } from '../ui/Hud';
 import { ChaseCamera } from './chaseCamera';
@@ -36,7 +37,8 @@ import { animateHorse, type HorsePose, type HorseRig } from './Horse';
 import { updateHud } from './hudText';
 import { RaceSounds } from './sound/raceSounds';
 import { createPlacement, createRiderPose, placeRider, type RiderHolder } from './Rider';
-import { sinceStrike, use, type Striker } from './Weapon';
+import { fell, nearestBystander } from './scenery/Scatter';
+import { aimAtAnimal, sinceStrike, use, type Striker } from './Weapon';
 
 interface Props {
   raceRef: RefObject<RaceState>;
@@ -61,7 +63,7 @@ function otherHorses(session: OnlineSession, out: OtherHorse[]): OtherHorse[] {
   const now = clock();
   for (const o of session.opponents.values()) {
     if (!ghostPose(o, now, _pose)) continue;
-    out.push({ id: o.id, x: _pose.x, y: _pose.y, z: _pose.z, heading: _pose.heading, speed: _pose.speed, mode: _pose.m, horseX: _pose.m === MODE_RIDE ? _pose.x : _pose.hx, horseZ: _pose.m === MODE_RIDE ? _pose.z : _pose.hz });
+    out.push({ id: o.id, x: _pose.x, y: _pose.y, z: _pose.z, heading: _pose.heading, speed: _pose.speed, mode: _pose.m, horseX: _pose.waits ? _pose.hx : _pose.x, horseZ: _pose.waits ? _pose.hz : _pose.z, waits: _pose.waits });
   }
   return out;
 }
@@ -70,7 +72,8 @@ function sendState(session: OnlineSession, race: RaceState): void {
   session.lastSent = race.time;
   const m = modeCode(race);
   const msg: ClientMsg = { t: 'state', rt: race.time, x: race.x, y: race.y, z: race.z, h: race.heading, s: race.speed, p: race.penalty, m };
-  if (race.mode !== 'ride') Object.assign(msg, { hx: race.horseX, hy: race.horseY, hz: race.horseZ, hh: race.horseHeading });
+  if (race.mode !== 'ride' && race.thrown <= 0) Object.assign(msg, { hx: race.horseX, hy: race.horseY, hz: race.horseZ, hh: race.horseHeading });
+  else if (race.pulledOff) Object.assign(msg, race.mode === 'ride' ? { hx: race.x, hy: race.ground, hz: race.z, hh: race.heading } : { hx: race.horseX, hy: race.horseY, hz: race.horseZ, hh: race.horseHeading });
   session.send(msg);
 }
 
@@ -83,7 +86,7 @@ function rideTarget(race: RaceState, session: OnlineSession): OtherHorse | null 
 const ownHorseAway = (race: RaceState) => Math.hypot(race.horseX - race.x, race.horseZ - race.z);
 
 /** A horse whose rider is off it, there to be taken (nearer than your own). */
-const horseToTake = (race: RaceState): OtherHorse | null => (race.mode === 'foot' && race.grounded ? nearestHorse(race, (o) => o.mode !== MODE_RIDE, ownHorseAway(race)) : null);
+const horseToTake = (race: RaceState): OtherHorse | null => (race.mode === 'foot' && race.grounded ? nearestHorse(race, (o) => o.waits, ownHorseAway(race)) : null);
 
 /** The nearest horse to get onto of those that will do. */
 function nearestHorse(race: RaceState, will: (o: OtherHorse) => boolean, within = Infinity): OtherHorse | null {
@@ -215,9 +218,12 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, weapon, me, h
           race.lastAttackTime = race.time;
           const { horse, animal } = attackTarget(race, weapon);
           if (animal) sendBlow(race, weapon, race.x, race.z, animal);
-          session?.send({ t: 'attack', target: horse?.id ?? null });
-          const aim = horse && session ? aimAt(session, horse.id) : animal ? (out: THREE.Vector3) => void out.set(animal.x, groundY(race.course, animal.x, animal.z) + animal.alt + 0.6, animal.z) : null;
+          session?.send({ t: 'attack', target: horse?.id ?? null, animal: animal?.id ?? null });
+          const { reach, ahead } = WEAPONS[weapon];
+          const watcher = horse || animal ? null : nearestBystander((x, z) => inReach(race, x, z, reach, ahead));
+          const aim = horse && session ? aimAt(session, horse.id) : animal ? aimAtAnimal(race.course, animal) : watcher ? (out: THREE.Vector3) => void out.set(watcher.x, watcher.y + 1.1, watcher.z) : null;
           use(me, weapon, race.x, race.y, race.z, race.heading, aim);
+          if (watcher) fell(watcher, race.x, race.z, me.strike!.at + me.strike!.lands);
         }
       }
       if (session && race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);

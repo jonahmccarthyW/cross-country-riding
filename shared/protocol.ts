@@ -37,7 +37,7 @@ export interface Snapshot {
   p: number;
   /** 0 riding, 1 on foot, 2 riding double, 3 thrown off (absent = riding). x... are the rider's when on foot. */
   m?: number;
-  /** On foot or riding double: where their own horse is waiting (ground height, heading). */
+  /** On foot, riding double or knocked off: where their own horse is waiting (ground height, heading). */
   hx?: number;
   hy?: number;
   hz?: number;
@@ -109,8 +109,8 @@ export type ClientMsg =
   | ({ t: 'state' } & Snapshot)
   /** I kicked this racer (my game found them in reach; the server checks it too). */
   | { t: 'kick'; target: number }
-  /** I used my weapon, on this racer if there's one (checked the same way). */
-  | { t: 'attack'; target: number | null }
+  /** I used my weapon, on this racer if there's one (checked the same way), or this animal or person (by its number on the course). */
+  | { t: 'attack'; target: number | null; animal: number | null }
   | { t: 'finish'; time: number; penalty: number }
   /** Jousting: where my knight is this pass... */
   | ({ t: 'ride'; pass: number } & Riding)
@@ -125,7 +125,7 @@ export type ServerMsg =
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
   | { t: 'kick'; by: number; target: number; x: number; z: number }
   /** Racer `by`, at (x, z), used their weapon. It takes timeToHit to land; the target's game does the rest. */
-  | { t: 'attack'; by: number; target: number | null; x: number; z: number }
+  | { t: 'attack'; by: number; target: number | null; animal: number | null; x: number; z: number }
   /** Racer `id` took `from`'s horse, and theirs is `from`'s now: the two are swapped. Where each horse is standing. */
   | { t: 'steal'; id: number; from: number; taken: Spot; left: Spot }
   /** Racer `id` is now riding double on `carrier`'s horse. */

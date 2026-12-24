@@ -50,7 +50,7 @@ function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course
     if (tag.current) tag.current.visible = visible;
     if (!visible) return;
     noteMode(opponent, g.m, now);
-    const off = g.m === MODE_FOOT || g.m === MODE_DOUBLE;
+    const off = g.waits;
 
     // Their horse: ridden, or waiting where they got off.
     const p = pose.current;

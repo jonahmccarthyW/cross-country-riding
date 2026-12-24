@@ -4,7 +4,7 @@
 import { centerX, type Course } from '../../course';
 import { inFinishArea, nearFence, RUN_IN } from '../../props';
 import { range, type Rng } from '../../rng';
-import { distTo, distToBody, headingTo, move, nearestHorse, separate, speedToward, travel, turnToward } from './behaviour';
+import { distTo, distToBody, headingTo, knockDown, move, nearestHorse, separate, speedToward, travel, turnToward } from './behaviour';
 import type { Animal, AnimalDef, AnimalWorld, SeenHorse, SpawnSpot } from './types';
 
 const SPECTATORS = 80;
@@ -56,20 +56,12 @@ function squeezeOut(a: Animal, h: SeenHorse): void {
 
 function update(a: Animal, w: AnimalWorld, dt: number): void {
   a.timer -= dt;
-  if (a.mode === 'dead') {
-    speedToward(a, 0, 5, dt); // through the air, then sliding to a stop
-    if (a.speed !== 0) move(a, w, dt);
-    return;
-  }
   // Steeplechase: they're safe behind the rails.
   if (w.course.kind === 'xc') for (const h of w.horses) {
     if (h.down) continue;
     if (h.speed > KNOCK_SPEED && oblivious(a, w.course)) {
       if (distToBody(a, h) > 0.9 || h.air > 1.2) continue;
-      a.mode = 'dead';
-      a.timer = 0; // counts down from here: how long since
-      a.heading = h.heading + Math.PI; // facing the horse, thrown backwards
-      a.speed = -h.speed * 0.5;
+      knockDown(a, h.heading + Math.PI, h.speed * 0.5);
       return;
     }
     const way = wayOut(a, h);
@@ -130,6 +122,6 @@ export function signHolders(course: Course, rng: Rng): (SpawnSpot & { type: stri
   return out;
 }
 
-const spectator = (id: string): AnimalDef => ({ id, radius: 0.3, solid: false, spawn, update });
+const spectator = (id: string): AnimalDef => ({ id, radius: 0.3, solid: false, spawn, update, staysDown: true });
 export const man = spectator('man');
 export const woman = spectator('woman');

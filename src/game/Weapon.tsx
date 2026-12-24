@@ -6,6 +6,8 @@ import { timeToHit, WEAPONS, type WeaponId } from '../../shared/kit';
 import type { RiderChoice } from '../../shared/riders';
 import { buildLance, FINISHES } from '../joust/armour';
 import { clock } from '../net/session';
+import type { Animal } from '../sim/content/animals';
+import { groundY, type Course } from '../sim/course';
 import { box, cyl, ico } from './lowpoly';
 import type { RiderHolder } from './Rider';
 import { play } from './sound/player';
@@ -18,7 +20,7 @@ export interface Strike {
   /** There's something there for it to hit. */
   hits: boolean;
   /** Where it's going now (what it hits may move). */
-  aim: (out: THREE.Vector3) => void;
+  aim: (out: THREE.Vector3) => unknown;
 }
 
 /** Whoever holds a weapon, and the last time they used it. */
@@ -38,6 +40,12 @@ export function use(s: Striker, weapon: WeaponId, x: number, y: number, z: numbe
   (aim ?? miss)(_to);
   s.strike = { at: clock(), lands: timeToHit(weapon, Math.hypot(_to.x - x, _to.z - z)), hits: !!aim, aim: aim ?? miss };
 }
+
+/** An animal or person on the course, as somewhere to aim. */
+export const aimAtAnimal =
+  (course: Course, a: Animal): Strike['aim'] =>
+  (out) =>
+    out.set(a.x, groundY(course, a.x, a.z) + a.alt + 0.6, a.z);
 
 // ---------- In the hand ----------
 
