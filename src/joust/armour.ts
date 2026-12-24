@@ -236,7 +236,7 @@ function putOn({ part, pivot, torso, head, shoulders, elbows, hips, knees }: Rid
   const shield = pivot(torso, [0.2, TORSO * 0.62, 0.3]);
   shield.rotation.set(-0.06, 0.38, 0);
   add(shield, f.trim, shieldGeometry(0.012, 0.012), [0, 0, -0.008]);
-  const paint = silksTexture(main, accent, choice.pattern, true);
+  const paint = silksTexture(main, accent, choice.pattern);
   const face = new THREE.MeshStandardMaterial({ map: paint, color: paint ? '#ffffff' : main, roughness: 0.45, metalness: 0.1 });
   add(shield, face, shieldGeometry(0, 0.018));
   add(shield, f.trim, new THREE.SphereGeometry(0.03, 16, 10).scale(1, 1, 0.6), [0, 0.01, 0.03]);

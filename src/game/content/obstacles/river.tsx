@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { RIVER_DEPTH, RIVER_SURFACE } from '../../../sim/content/obstacles/river';
+import { RIVER_SURFACE } from '../../../sim/content/obstacles/river';
 import { range } from '../../../sim/rng';
 import { tex } from '../../textures';
 import { Water } from '../../Water';
@@ -22,8 +22,8 @@ const crossing: FenceStyle = {
     );
     return (
       <group>
-        <mesh rotation-x={-Math.PI / 2} position={[0, -RIVER_DEPTH + 0.02, 0]}>
-          <planeGeometry args={[w, d + 1]} />
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.07, 0]}>
+          <planeGeometry args={[w, d + 1.8]} />
           <meshLambertMaterial map={tex('earth', Math.round(w / 3), 3)} color="#6b5a40" />
         </mesh>
         <Water simple={look.simple} w={w} d={d + 0.6} y={RIVER_SURFACE} />

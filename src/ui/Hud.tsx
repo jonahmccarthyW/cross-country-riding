@@ -7,6 +7,9 @@ export interface HudRefs {
   gait: HTMLElement | null;
   stamina: HTMLElement | null;
   staminaPct: HTMLElement | null;
+  /** Shown while you're hurt. */
+  health: HTMLElement | null;
+  healthNote: HTMLElement | null;
   status: HTMLElement | null;
   penalty: HTMLElement | null;
   gap: HTMLElement | null;
@@ -25,6 +28,8 @@ export function createHudRefs(): HudRefs {
     gait: null,
     stamina: null,
     staminaPct: null,
+    health: null,
+    healthNote: null,
     status: null,
     penalty: null,
     gap: null,
@@ -57,17 +62,24 @@ export function Hud({ refs }: { refs: HudRefs }) {
         <span className="hud-gait" ref={(e) => { refs.gait = e; }} />
         <span className="hud-penalty" ref={(e) => { refs.penalty = e; }} />
       </div>
-      <div className="stamina-row">
-        <span className="stamina-label">⚡ STAMINA</span>
-        <div className="stamina">
-          <div className="stamina-fill" ref={(e) => { refs.stamina = e; }} />
-        </div>
-        <span className="stamina-pct" ref={(e) => { refs.staminaPct = e; }}>100%</span>
-      </div>
+      <Meter label="⚡ STAMINA" fill={(e) => { refs.stamina = e; }} note={(e) => { refs.staminaPct = e; }} />
+      <Meter label="❤ HEALTH" fill={(e) => { refs.health = e; }} note={(e) => { refs.healthNote = e; }} />
       <div className="hud-gap" ref={(e) => { refs.gap = e; }} />
       <div className="hud-status" ref={(e) => { refs.status = e; }} />
       <div className="hud-fence" ref={(e) => { refs.fence = e; }} />
     </div>
     </>
+  );
+}
+
+function Meter({ label, fill, note }: { label: string; fill: (e: HTMLElement | null) => void; note: (e: HTMLElement | null) => void }) {
+  return (
+    <div className="meter-row">
+      <span className="meter-label">{label}</span>
+      <div className="meter">
+        <div className="meter-fill" ref={fill} />
+      </div>
+      <span className="meter-note" ref={note} />
+    </div>
   );
 }

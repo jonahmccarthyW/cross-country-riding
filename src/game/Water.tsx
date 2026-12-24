@@ -9,7 +9,7 @@ import { NOISE } from './noise';
 const time = { value: 0 };
 
 function waterMaterial(w: number, d: number, simple: boolean): THREE.MeshPhongMaterial {
-  const m = new THREE.MeshPhongMaterial({ color: '#1f5a5e', specular: '#ffffff', shininess: 260, transparent: true });
+  const m = new THREE.MeshPhongMaterial({ color: '#2a7f98', specular: '#ffffff', shininess: 260, transparent: true });
   if (simple) m.defines = { SIMPLE: '' };
   m.onBeforeCompile = (s) => {
     s.uniforms.time = time;
@@ -58,7 +58,7 @@ function waterMaterial(w: number, d: number, simple: boolean): THREE.MeshPhongMa
         float foam = 1.0 - smoothstep(0.02, 0.32, min(shore.x, shore.y) + 0.35 * (still - 0.4) + 0.05 * sin(time * 1.3 + vAt.x));
         foam = 0.75 * foam * smoothstep(0.35, 0.6, cloudy(vec3(vAt.xz * 7.0, time * 0.6)));
         outgoingLight = mix(outgoingLight, reflectedLight.directDiffuse * 9.0 + sky * 0.4, foam);
-        diffuseColor.a = max(mix(0.66, 1.0, mirror), foam);
+        diffuseColor.a = max(mix(0.82, 1.0, mirror), foam);
         #include <opaque_fragment>`,
       );
   };

@@ -1,6 +1,6 @@
 // Mends the models' animations as they load. As they come, many loops lack their last frame, so the legs
 // snap once a stride; they have few frames for how fast the legs go; the horse's strides are too short for
-// its speed, so its hooves slide; and its hind legs thrash about in the jump.
+// its speed, so its hooves slide; and its hind legs thrash about in the jump and the kick.
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { smoothstep } from '../sim/math';
@@ -170,8 +170,13 @@ function swapped(clip: Clip, turns: Map<string, number[]>, times: number[]): Cli
   return new THREE.AnimationClip(clip.name, clip.duration, [...own, ...Array.from(turns, ([name, values]) => new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, values))]);
 }
 
-/** Its legs over a fence: how far each joint is turned from standing (radians), at these times (s) of the clip. */
-const JUMP: { joints: string[]; keys: [time: number, ...turns: number[]][] }[] = [
+/** How far each joint of a leg is turned from standing (radians), at these times (s) of a clip. */
+type LegKeys = { joints: string[]; keys: [time: number, ...turns: number[]][] }[];
+
+const HIND = ['back_leg_upper', 'back_leg_lower', 'back_leg_ankle', 'back_leg_foot'];
+
+/** Its legs over a fence. */
+const JUMP: LegKeys = [
   {
     joints: ['front_humerus', 'front_leg_upper', 'front_leg_lower', 'front_leg_ankle'],
     keys: [
@@ -186,7 +191,7 @@ const JUMP: { joints: string[]; keys: [time: number, ...turns: number[]][] }[] =
     ],
   },
   {
-    joints: ['back_leg_upper', 'back_leg_lower', 'back_leg_ankle', 'back_leg_foot'],
+    joints: HIND,
     keys: [
       [0, 0, 0, 0, 0],
       [0.45, -0.35, 0.45, -0.35, 0.1], // gathered under it
@@ -199,14 +204,30 @@ const JUMP: { joints: string[]; keys: [time: number, ...turns: number[]][] }[] =
   },
 ];
 
-/** As it comes, its legs snap and thrash about in the air. */
-function mendedJump(clip: Clip, model: THREE.Object3D, standing: Clip): Clip {
+/** Kicking out behind with both hind legs. */
+const KICK: LegKeys = [
+  {
+    joints: HIND,
+    keys: [
+      [0, 0, 0, 0, 0],
+      [0.3, -0.3, 0.35, -0.25, 0.1], // weight forward
+      [0.5, -0.35, 0.95, -0.45, 0.5], // tucked up
+      [0.66, 0.5, 0.15, 0.1, 0.35], // out behind
+      [0.74, 0.5, 0.15, 0.1, 0.35],
+      [0.92, -0.1, 0.65, -0.35, 0.3], // drawn in again
+      [1.12, 0, 0, 0, 0],
+    ],
+  },
+];
+
+/** The clip with its legs moved like this: as they come, they snap and thrash about. */
+function legged(clip: Clip, legs: LegKeys, model: THREE.Object3D, standing: Clip): Clip {
   const frame = 1 / 30;
   const count = Math.round(clip.duration / frame);
   const { bone, at } = poser(model, standing);
   at(0);
   const turns = new Map<string, number[]>();
-  for (const { joints, keys } of JUMP) {
+  for (const { joints, keys } of legs) {
     ['l', 'r'].forEach((side, s) =>
       joints.forEach((joint, j) => {
         const b = bone(`${joint}_${side}`);
@@ -240,7 +261,7 @@ export function horseClips(clips: Clip[], model: THREE.Object3D): Clip[] {
   let out = mended.get(clips);
   if (!out) {
     const idle = THREE.AnimationClip.findByName(clips, 'Idle')!;
-    out = clips.map((c) => (c.name === 'Fence_Jump' ? mendedJump(c, model, idle) : c.name === 'Walk' ? stride(c) : LONGER[c.name] ? smooth(lengthen(closed(c), model, LONGER[c.name])) : c));
+    out = clips.map((c) => (c.name === 'Fence_Jump' ? legged(c, JUMP, model, idle) : c.name === 'Kick' ? legged(c, KICK, model, c) : c.name === 'Walk' ? stride(c) : LONGER[c.name] ? smooth(lengthen(closed(c), model, LONGER[c.name])) : c));
     mended.set(clips, out);
   }
   return out;

@@ -8,7 +8,7 @@ Made with TypeScript, Vite, React Three Fiber (Three.js), and a small Node WebSo
 
 ## Run it
 
-You need Node.js 22 or newer.
+You need Node.js 24.
 
 ```
 npm install
@@ -157,7 +157,7 @@ have two minutes to come back to it in the same browser tab.
 One Node process serves both games. It listens on `127.0.0.1` only, so it needs a web server in front
 (such as Caddy) that sends both addresses, the horse game's and `mancala.`'s, to it.
 
-- Build on your own computer (`npm run build`), then copy `dist/`, `server/`, `shared/` and
+- The server needs Node.js 24 too. Build on your own computer (`npm run build`), then copy `dist/`, `server/`, `shared/` and
   `package*.json` up and run `npm ci --omit=dev` there.
 - Start it with `node server/server.ts` and `NODE_ENV=production`, `PORT`, and `DATA_DIR` (a folder it
   may write to, for the daily leaderboard).

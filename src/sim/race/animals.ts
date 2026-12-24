@@ -59,6 +59,9 @@ export function remount(s: RaceState): void {
   }
 }
 
+/** Bitten just now: another bite like it throws the rider. */
+export const wounded = (s: RaceState) => s.time - s.lastWoundTime < BITE_THROW_WINDOW;
+
 /** Thrown off: the rider falls, and starts again from the last checkpoint. */
 export function throwOff(s: RaceState, cause: string): void {
   if (s.thrown > 0 || s.finished) return;
@@ -93,8 +96,9 @@ export function animalWorld(s: RaceState): AnimalWorld {
         throwOff(s, 'BITTEN'); // no horse to carry you away: back to the checkpoint
         return;
       }
-      const again = s.time - s.lastBiteTime < BITE_THROW_WINDOW;
+      const again = wounded(s);
       s.lastBiteTime = s.time;
+      if (throws) s.lastWoundTime = s.time;
       s.speed *= BITE_SLOW;
       s.stumble = STUMBLE_TIME;
       if (throws && again) throwOff(s, 'BITTEN');

@@ -2,8 +2,8 @@ import type { ObstacleDef } from './types';
 
 /** River bed is this far below the banks: shallow enough to ride in and out of without a step. */
 export const RIVER_DEPTH = 0.28;
-/** The water's surface, above the banks' base height. */
-export const RIVER_SURFACE = -0.06;
+/** The water's surface, above the banks: the grass is drawn right across, so it has to lie over that. */
+export const RIVER_SURFACE = 0.13;
 
 /**
  * A wide shallow river right across the field (swamp). No flags and nothing to jump: you splash

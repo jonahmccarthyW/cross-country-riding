@@ -192,7 +192,6 @@ export const COATS: Coat[] = [
   { id: 'grey', name: 'Grey', body: '#c9c7c2', points: '#eeede9', legs: '#8f8c86' },
   { id: 'black', name: 'Black', body: '#1f1b19', points: '#0d0b0a', legs: '#0d0b0a', marks: { face: 'star' } },
   { id: 'palomino', name: 'Palomino', body: '#d6a85a', points: '#f4ead0', legs: '#c9994c', marks: { face: 'stripe', socks: [0.2, 0, 0.3, 0.3] } },
-  { id: 'pink', name: 'Pink', body: '#e88bb4', points: '#f7d3e4', legs: '#d9779f' },
   { id: 'liver', name: 'Liver chestnut', body: '#5e2f1c', points: '#4a2415', legs: '#54291a', marks: { face: 'star', socks: [0, 0.2, 0, 0] } },
   { id: 'flaxen', name: 'Flaxen chestnut', body: '#a3532a', points: '#ecd3a0', legs: '#984c26', marks: { face: 'blaze', socks: [0.3, 0.3, 0.4, 0.4] } },
   { id: 'buckskin', name: 'Buckskin', body: '#c99a55', points: '#1e1610', legs: '#1e1610', marks: { pattern: 'dorsal' } },
@@ -202,17 +201,19 @@ export const COATS: Coat[] = [
   { id: 'redroan', name: 'Strawberry roan', body: '#c4897a', points: '#7d3b2a', legs: '#8a4431', marks: { face: 'star', pattern: 'roan' } },
   { id: 'cremello', name: 'Cremello', body: '#f0dfc0', points: '#fbf4e4', legs: '#ecd9b8' },
   { id: 'white', name: 'White', body: '#f4f2ee', points: '#ffffff', legs: '#ebe8e2' },
-  { id: 'red', name: 'Red', body: '#c8322b', points: '#5a1512', legs: '#8f211c' },
-  { id: 'gold', name: 'Gold', body: '#e0a81e', points: '#fff0b0', legs: '#b98514' },
-  { id: 'green', name: 'Green', body: '#4fa565', points: '#d2f0c4', legs: '#37804b' },
-  { id: 'blue', name: 'Blue', body: '#3f78cf', points: '#c9e2ff', legs: '#2c58a0' },
-  { id: 'purple', name: 'Purple', body: '#8250c0', points: '#e0c8ff', legs: '#623a97' },
   { id: 'dapplegrey', name: 'Dapple grey', body: '#8d9096', points: '#dcdad5', legs: '#55575c', marks: { pattern: 'dapple' } },
   { id: 'baypinto', name: 'Bay pinto', body: '#83492a', points: '#1e140e', legs: '#1e140e', marks: { face: 'blaze', pattern: 'patches' } },
   { id: 'blackpinto', name: 'Black pinto', body: '#1f1b19', points: '#0d0b0a', legs: '#0d0b0a', marks: { face: 'blaze', pattern: 'patches' } },
   { id: 'leopard', name: 'Leopard spotted', body: '#3a241a', points: '#cfc4b2', legs: '#3a241a', marks: { pattern: 'leopard' } },
   { id: 'blanket', name: 'Spotted blanket', body: '#6d3a22', points: '#24150e', legs: '#2a1810', marks: { face: 'star', pattern: 'blanket' } },
   { id: 'bald', name: 'Bright bay with white', body: '#9a5a30', points: '#1a110c', legs: '#1e140e', marks: { face: 'blaze', socks: [0.42, 0.42, 0.5, 0.5] } },
+  // Made-up colours, last.
+  { id: 'pink', name: 'Pink', body: '#e88bb4', points: '#f7d3e4', legs: '#d9779f' },
+  { id: 'red', name: 'Red', body: '#c8322b', points: '#5a1512', legs: '#8f211c' },
+  { id: 'gold', name: 'Gold', body: '#e0a81e', points: '#fff0b0', legs: '#b98514' },
+  { id: 'green', name: 'Green', body: '#4fa565', points: '#d2f0c4', legs: '#37804b' },
+  { id: 'blue', name: 'Blue', body: '#3f78cf', points: '#c9e2ff', legs: '#2c58a0' },
+  { id: 'purple', name: 'Purple', body: '#8250c0', points: '#e0c8ff', legs: '#623a97' },
 ];
 
 export const DEFAULT_HORSE: HorseChoice = { breed: 'tbx', coat: 'bay' };

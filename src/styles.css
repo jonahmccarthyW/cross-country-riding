@@ -84,28 +84,28 @@ body,
   opacity: 0.9;
 }
 
-.stamina-row {
+.meter-row {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 6px;
 }
 
-.stamina-label {
+.meter-label {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.06em;
   white-space: nowrap;
 }
 
-.stamina-pct {
+.meter-note {
   min-width: 3.2em;
   text-align: right;
   font-size: 13px;
   font-weight: 700;
 }
 
-.stamina {
+.meter {
   flex: 1;
   height: 12px;
   border-radius: 6px;
@@ -114,19 +114,24 @@ body,
   overflow: hidden;
 }
 
-.stamina-fill {
+.meter-fill {
   height: 100%;
   width: 100%;
   background: #4cd964;
   transition: background-color 0.2s;
 }
 
-.stamina-fill.low {
+.meter-fill.low {
   background: #ffb020;
 }
 
-.stamina-fill.blown {
+.meter-fill.blown {
   background: #ff5a4e;
+}
+
+/* Health: only while you're hurt */
+.meter-row:has(.unhurt) {
+  display: none;
 }
 
 .hud-status {

@@ -105,7 +105,7 @@ const BANNER = new THREE.PlaneGeometry(0.95, 2.6, 1, 14);
 /** Long banners hanging along the lists, stirring in the wind. */
 function Banners({ shadows }: { shadows: boolean }) {
   const materials = useMemo(
-    () => BANNERS.map(([a, b, p]) => new THREE.MeshLambertMaterial({ map: silksTexture(RIDER_COLOURS[a], RIDER_COLOURS[b], p, true), side: THREE.DoubleSide })),
+    () => BANNERS.map(([a, b, p]) => new THREE.MeshLambertMaterial({ map: silksTexture(RIDER_COLOURS[a], RIDER_COLOURS[b], p), side: THREE.DoubleSide })),
     [],
   );
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);

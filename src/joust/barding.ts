@@ -111,7 +111,7 @@ export function bard(choice: RiderChoice, metal: Metal, shadows: boolean): Dress
       geometries.push(g);
       return g;
     };
-    const paint = silksTexture(main, RIDER_COLOURS[choice.accent], choice.pattern, true);
+    const paint = silksTexture(main, RIDER_COLOURS[choice.accent], choice.pattern);
     const skirt = skirtGeometry(mesh.skeleton.bones);
     geometries.push(skirt);
     skinned(partFor(CLOTH), cut(own(new THREE.MeshStandardMaterial({ map: paint, color: paint ? '#ffffff' : main, roughness: 0.85 })), CLOTH, accent), false);

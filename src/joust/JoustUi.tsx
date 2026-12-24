@@ -98,12 +98,12 @@ export function JoustHud({ refs, foe }: { refs: JoustHudRefs; foe: string }) {
           <span className="hud-time" ref={(e) => { refs.score = e; }} />
           <span className="hud-gait">{foe}</span>
         </div>
-        <div className="stamina-row">
-          <span className="stamina-label" ref={(e) => { refs.pass = e; }} />
-          <div className="stamina">
-            <div className="stamina-fill" ref={(e) => { refs.speed = e; }} />
+        <div className="meter-row">
+          <span className="meter-label" ref={(e) => { refs.pass = e; }} />
+          <div className="meter">
+            <div className="meter-fill" ref={(e) => { refs.speed = e; }} />
           </div>
-          <span className="stamina-label">SPEED</span>
+          <span className="meter-label">SPEED</span>
         </div>
         <Target refs={refs} />
       </div>

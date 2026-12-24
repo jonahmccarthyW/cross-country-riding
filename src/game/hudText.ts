@@ -1,7 +1,7 @@
 // Writes the race into the HUD every frame (straight to the page, no React state).
 import { liveGap, type OnlineSession } from '../net/session';
 import { acrossFence, alongFence, type Obstacle } from '../sim/course';
-import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, type JumpTiming, type RaceState } from '../sim/race';
+import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, type JumpTiming, type RaceState, wounded } from '../sim/race';
 import { fenceCards } from './content/obstacles';
 import { formatTime, type HudRefs } from '../ui/Hud';
 
@@ -73,18 +73,26 @@ function fenceCaption(race: RaceState): string {
   return best < 0 ? '' : `FENCE ${cards[best].number} · ${cards[best].style.name}`;
 }
 
+function setMeter(fill: HTMLElement | null, percent: number, state: string): void {
+  if (!fill) return;
+  const width = `${Math.round(percent * 2) / 2}%`;
+  if (fill.style.width !== width) fill.style.width = width;
+  const name = `meter-fill ${state}`;
+  if (fill.className !== name) fill.className = name;
+}
+
 export function updateHud(hud: HudRefs, race: RaceState, session: OnlineSession | null, running: boolean): void {
   setText(hud.time, formatTime(race.time));
   setText(hud.distance, `${Math.max(0, Math.ceil(race.course.length - race.z))} m`);
   setText(hud.speed, `${Math.round(race.speed * 3.6)} km/h`);
   setText(hud.gait, race.mode === 'foot' ? `ON FOOT: ${FOOT_NAMES[Math.min(race.pace, FOOT_SPEED.length - 1)]}` : race.mode === 'double' ? 'RIDING DOUBLE' : race.gait.toUpperCase());
   setText(hud.penalty, race.penalty === 0 ? 'Clear' : `+${race.penalty} s`);
-  if (hud.stamina) {
-    const width = `${Math.round(race.stamina * 2) / 2}%`;
-    if (hud.stamina.style.width !== width) hud.stamina.style.width = width;
-    hud.stamina.classList.toggle('blown', race.blown);
-    hud.stamina.classList.toggle('low', !race.blown && race.stamina < 30);
-  }
+  setMeter(hud.stamina, race.stamina, race.blown ? 'blown' : race.stamina < 30 ? 'low' : '');
+  // One bite takes half, a second soon after throws you; a bear's charge or a cliff does at once.
+  const down = race.thrown > 0;
+  const hurt = down || wounded(race);
+  setMeter(hud.health, down ? 0 : hurt ? 50 : 100, hurt ? 'blown' : 'unhurt');
+  setText(hud.healthNote, down ? '' : '1 bite left');
   setText(hud.staminaPct, `${Math.round(race.stamina)}%`);
   setText(hud.status, statusText(race, session));
   setText(hud.fence, fenceCaption(race));

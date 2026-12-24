@@ -171,6 +171,8 @@ export interface RaceState {
   spookRate: number;
   lastSpookTime: number;
   lastBiteTime: number;
+  /** Of the bites that can throw you: a second soon after does. */
+  lastWoundTime: number;
   lastRearTime: number;
   rearCause: string;
   /** Latest warning for the HUD (WOLVES!...), and when. */
@@ -271,6 +273,7 @@ export function createRace(course: Course, start = startSpot(course, 0, 1)): Rac
     spookRate: 1,
     lastSpookTime: -Infinity,
     lastBiteTime: -Infinity,
+    lastWoundTime: -Infinity,
     lastRearTime: -Infinity,
     rearCause: '',
     alert: '',
