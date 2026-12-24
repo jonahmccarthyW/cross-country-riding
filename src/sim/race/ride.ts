@@ -3,9 +3,9 @@ import { OBSTACLES } from '../content/obstacles';
 import { type PatchDef, PATCHES } from '../content/patches';
 import { alongFence, centerX, type Course, groundHit, groundY, terrainY } from '../course';
 import { remount, SPOOK_TIME, SPOOK_VEER, stepAnimals, throwOff } from './animals';
-import { collideAnimals, collideProps } from './collisions';
+import { collideAnimals, collideProps, takeBlows } from './collisions';
 import { between, CANTER, CHEST, CIRCLE_SPEED, fenceAhead, fenceContact, hit, judgeJump, missedFence, refuse, REFUSE_SPEED, solidPart, steerCircle } from './fences';
-import { stepDouble, stepFoot } from './foot';
+import { getUp, stepDouble, stepFoot } from './foot';
 import { ease, wrapAngle } from '../math';
 import { BLOWN_RECOVER, CLIFF_WARN, DROP_OFF, GAITS, GRAVITY, HORSE_HALF_WIDTH, passMarkers, type RaceInput, type RaceState, SHOVE_DECAY, SPEED, STAMINA_MAX, STAMINA_RATE, STEP } from './state';
 
@@ -55,13 +55,17 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.finished) return;
   s.time += dt;
   const course = s.course;
+  takeBlows(s);
 
   // Thrown off: on the ground for a moment (the clock keeps running), then back at the last checkpoint.
   if (s.thrown > 0) {
     input.faster = input.slower = input.jump = false;
     s.speed = 0;
     s.thrown -= dt;
-    if (s.thrown <= 0) remount(s);
+    if (s.thrown <= 0) {
+      if (s.pulledOff) getUp(s);
+      else remount(s);
+    }
     stepAnimals(s, dt);
     return;
   }

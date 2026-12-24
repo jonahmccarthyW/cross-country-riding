@@ -2,8 +2,11 @@
 // distance history (for the live time gap) and the state send timer.
 // Plain mutable objects, never React state.
 import type { HorseChoice } from '../../shared/horses';
+import type { WeaponId } from '../../shared/kit';
 import { lookOf, type RiderChoice } from '../../shared/riders';
 import type { HorseRig } from '../game/Horse';
+import type { Strike } from '../game/Weapon';
+import type { Vector3 } from 'three';
 import type { ClientMsg, PlayerInfo, Snapshot } from '../../shared/protocol';
 import { groundY, type Course } from '../sim/course';
 import { startSpot } from '../sim/race';
@@ -29,6 +32,8 @@ export interface Opponent {
   color: string;
   horse: HorseChoice;
   rider: RiderChoice;
+  weapon: WeaponId;
+  strike: Strike | null;
   snaps: Snapshot[];
   /**
    * Local clock minus their race time, for the least-delayed sample (NaN before the first). Their
@@ -54,7 +59,7 @@ export interface OnlineSession {
   /** My own furthest-distance history (only grows). */
   mine: { rt: number; z: number }[];
   lastSent: number;
-  /** Name of whoever kicked me last. */
+  /** Name of whoever kicked (or struck) me last. */
   kickedBy: string;
   /** Who is riding double with whom: passenger id → carrier id (from the server's mount messages). */
   doubles: Map<number, number>;
@@ -78,6 +83,8 @@ export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSe
         color: silksFor(r.id),
         horse: r.horse,
         rider: lookOf(r.rider),
+        weapon: r.kit.weapon,
+        strike: null,
         snaps: [],
         offset: NaN,
         progress: [],
@@ -250,6 +257,12 @@ export function ghostPose(o: Opponent, now: number, out: GhostPose): boolean {
 export function createGhostPose(): GhostPose {
   return { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0, m: 0, c: -1, hx: 0, hy: 0, hz: 0, hh: 0 };
 }
+
+/** This player's horse, as somewhere to aim: the rider on it. */
+export const aimAt = (s: OnlineSession, id: number) => (out: Vector3) => {
+  const root = s.rigs.get(id)?.root;
+  if (root) out.set(root.position.x, root.position.y + 2, root.position.z);
+};
 
 /** Local clock when this opponent was thrown off (noted when their mode turns to "thrown"). */
 export function noteMode(o: Opponent, m: number, now: number): void {

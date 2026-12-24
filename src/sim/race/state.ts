@@ -2,6 +2,7 @@
 // Coordinates: z = distance along course, x = lateral, y = absolute height.
 // Heading 0 points along +z; positive heading turns toward +x.
 // With the chase camera looking down +z, +x is on screen-left, so "right" lowers heading.
+import type { WeaponId } from '../../../shared/kit';
 import { type Animal, type AnimalWorld } from '../content/animals';
 import { type PatchDef } from '../content/patches';
 import { centerX, FINISH_HALF_WIDTH, type Course, groundY, type Obstacle, routeHeading } from '../course';
@@ -49,12 +50,14 @@ export interface RaceInput {
   jump: boolean;
   /** Set true on a KICK tap (online); the game loop clears it. */
   kick: boolean;
+  /** Set true on a tap of the weapon; the game loop clears it. */
+  attack: boolean;
   /** Set true on a GET OFF / GET ON tap; the game loop clears it. */
   mount: boolean;
 }
 
 export function createInput(): RaceInput {
-  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, kick: false, mount: false };
+  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, kick: false, attack: false, mount: false };
 }
 
 export interface Circle {
@@ -76,6 +79,17 @@ export type JumpTiming = 'perfect' | 'good' | 'early' | 'late';
 /** Riding your own horse, on foot, or riding double behind another player. */
 export type RiderMode = 'ride' | 'foot' | 'double';
 
+/** A weapon's blow on its way: it lands at this race time. */
+export interface Blow {
+  at: number;
+  weapon: WeaponId;
+  /** Where it comes from. */
+  x: number;
+  z: number;
+  /** The animal it'll hit, or null: this horse. */
+  animal: Animal | null;
+}
+
 export interface RaceState {
   course: Course;
   /**
@@ -92,8 +106,8 @@ export interface RaceState {
   /** Carrying a passenger (online): slower, and tires faster. Set by the game loop. */
   loaded: boolean;
   /** What GET OFF / GET ON would do now, for the button ('' = nothing). Set by the game loop. */
-  mountAction: '' | 'off' | 'on' | 'with';
-  /** Name of the rider you'd ride with ('with'). */
+  mountAction: '' | 'off' | 'on' | 'with' | 'take';
+  /** Name of the rider you'd ride with, or whose horse you'd take. */
   mountName: string;
   time: number;
   x: number;
@@ -151,6 +165,11 @@ export interface RaceState {
   /** When this horse last kicked out, and when it was last kicked. */
   lastKickTime: number;
   lastKickedTime: number;
+  /** What was done to you then (KICKED...). */
+  kickedHow: string;
+  /** When you last used your weapon, and what's been set going at this horse or an animal and hasn't landed yet. */
+  lastAttackTime: number;
+  blows: Blow[];
   /** When it last ran into a tree, rock or the like. */
   lastPropHit: number;
   /** Speed cap from a soft prop it's in (a bush), or Infinity. */
@@ -164,6 +183,8 @@ export interface RaceState {
   /** Seconds left on the ground after being thrown (0 = riding). */
   thrown: number;
   thrownCause: string;
+  /** Knocked off by another rider: you get up beside your horse, not back at the checkpoint. */
+  pulledOff: boolean;
   lastThrownTime: number;
   /** Seconds left of a spook (the horse shies), which way it veers, and when it last spooked. */
   spook: number;
@@ -260,6 +281,9 @@ export function createRace(course: Course, start = startSpot(course, 0, 1)): Rac
     shoveZ: 0,
     lastKickTime: -Infinity,
     lastKickedTime: -Infinity,
+    kickedHow: '',
+    lastAttackTime: -Infinity,
+    blows: [],
     lastPropHit: -Infinity,
     propCap: Infinity,
     checkpoint: 0,
@@ -268,6 +292,7 @@ export function createRace(course: Course, start = startSpot(course, 0, 1)): Rac
     thrown: 0,
     thrownCause: '',
     lastThrownTime: -Infinity,
+    pulledOff: false,
     spook: 0,
     spookDir: 1,
     spookRate: 1,
@@ -354,6 +379,9 @@ export interface OtherHorse {
   speed: number;
   /** What that player is doing (see MODE_RIDE...): only a ridden horse bumps and kicks. */
   mode: number;
+  /** Where their horse is: under them, or waiting. */
+  horseX: number;
+  horseZ: number;
 }
 
 /** A player's state on the wire: riding, on foot, riding double, thrown off. */

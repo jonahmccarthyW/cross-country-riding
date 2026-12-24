@@ -4,6 +4,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { HorseChoice } from '../../shared/horses';
+import type { ArmourId } from '../../shared/kit';
 import { START_GAP, TOP_SPEED } from '../../shared/joust';
 import { lookOf, RIDER_COLOURS, type RiderChoice, type RiderId } from '../../shared/riders';
 import { Backdrop, Sun, VIEW } from '../game/Atmosphere';
@@ -24,7 +25,9 @@ import { buildKnight, poseKnight, type KnightModel, type KnightPose } from './ar
 import { bard } from './barding';
 import { Bits, type BitsHandle } from './Bits';
 import { createJoustHud, JoustControls, JoustHud, JoustOver, JoustPaused, JoustSetup, updateJoustHud, type JoustHudRefs } from './JoustUi';
-import { OPPONENTS, type Metal, type Opponent } from './knights';
+import { OPPONENTS, type Opponent } from './knights';
+import { createLesson, teach, type Lesson } from './lesson';
+import { stored } from '../stored';
 import { report, type Duel } from './duel';
 import { CONTACT_GAP, createBout, createJoustInput, gapOf, step, STEP, type Bout, type JoustInput, type Side } from './sim';
 
@@ -49,7 +52,7 @@ interface Fighter {
   cycle: number;
 }
 
-function useFighter(way: 1 | -1, horse: HorseChoice, rider: RiderChoice, metal: Metal, q: QualitySettings) {
+function useFighter(way: 1 | -1, horse: HorseChoice, rider: RiderChoice, metal: ArmourId, q: QualitySettings) {
   const rig = useMemo(createHorseRig, []);
   const knight = useMemo(() => buildKnight(rider, metal, q.shadows), [rider, metal, q]);
   useEffect(() => knight.dispose, [knight]);
@@ -143,7 +146,7 @@ function struck(f: Fighter, by: Side, own: Side): void {
 
 // ---------- The loop ----------
 
-type Screen = 'setup' | 'bout' | 'won' | 'lost';
+type Screen = 'setup' | 'bout' | 'won' | 'lost' | 'taught';
 
 interface LoopProps {
   me: Fighter;
@@ -153,6 +156,8 @@ interface LoopProps {
   hud: JoustHudRefs;
   /** Against another player. */
   duel?: Duel;
+  /** A practice run. */
+  lesson?: Lesson | null;
   screen: Screen;
   paused: boolean;
   onOver: (won: boolean) => void;
@@ -161,7 +166,7 @@ interface LoopProps {
 const _cam = new THREE.Vector3();
 const _look = new THREE.Vector3();
 
-function Loop({ me, foe, boutRef, input, hud, duel, screen, paused, onOver }: LoopProps) {
+function Loop({ me, foe, boutRef, input, hud, duel, lesson = null, screen, paused, onOver }: LoopProps) {
   const acc = useRef(0);
   const look = useRef(new THREE.Vector3(0, 1.6, 0));
   const spin = useRef(0);
@@ -184,7 +189,7 @@ function Loop({ me, foe, boutRef, input, hud, duel, screen, paused, onOver }: Lo
     const gap = gapOf(b);
     // Slow motion as the lances come together, and for a moment after.
     const slow = b.phase === 'charge' && gap < 17 ? 0.42 : b.phase !== 'past' ? 1 : !b.me.blow ? 0.05 : b.t < 0.4 ? 0.22 : 1; // no blow yet: hold until the server has judged it
-    time.current = paused ? 0 : slow;
+    time.current = paused ? 0 : lesson && screen === 'bout' ? Math.min(slow, teach(lesson, b, input, real)) : slow;
     const dt = real * time.current;
     let snap = false;
 
@@ -235,6 +240,10 @@ function Loop({ me, foe, boutRef, input, hud, duel, screen, paused, onOver }: Lo
         if (by.blow.unhorsed) play('land', { gain: 1, rate: 0.7 });
       }
       if (b.me.points + b.foe.points > 0 || me.fall || foe.fall) play('cheer', { gain: 0.8 });
+    }
+    if (lesson && b.phase === 'past' && b.t > 2.8 && !over.current && screen === 'bout') {
+      over.current = true;
+      onOver(true);
     }
     if (b.phase === 'over' && !over.current && screen === 'bout') {
       over.current = true;
@@ -302,7 +311,7 @@ function Loop({ me, foe, boutRef, input, hud, duel, screen, paused, onOver }: Lo
     cam.fov += (fov - cam.fov) * (snap ? 1 : ease(6, real));
     cam.updateProjectionMatrix();
 
-    updateJoustHud(hud, b);
+    updateJoustHud(hud, b, lesson);
   });
   return <Bits ref={bits} speed={time} />;
 }
@@ -312,12 +321,13 @@ function Loop({ me, foe, boutRef, input, hud, duel, screen, paused, onOver }: Lo
 interface StageProps extends Omit<LoopProps, 'me' | 'foe'> {
   horse: HorseChoice;
   rider: RiderChoice;
+  armour: ArmourId;
   them: Opponent;
   quality: QualitySettings;
 }
 
-function Stage({ horse, rider, them, quality: q, ...loopProps }: StageProps) {
-  const me = useFighter(1, horse, rider, 'steel', q);
+function Stage({ horse, rider, armour, them, quality: q, ...loopProps }: StageProps) {
+  const me = useFighter(1, horse, rider, armour, q);
   const foe = useFighter(-1, them.horse, them.rider, them.metal, q);
   /** The sun's shadows stay round you. */
   const at = useRef({ x: 0, z: 0, ground: 0 });
@@ -351,11 +361,15 @@ function Lists(props: StageProps) {
   );
 }
 
+/** Whether you've been through the practice run. */
+const learned = stored<'no' | 'yes'>('steeplechase.jousted', ['no', 'yes']);
+
 /** The tournament. `onFriend`: joust a friend instead. */
 export function Joust({ quality, onFriend, connecting, onQuit, ...character }: CharacterProps & { quality: Quality; onFriend: () => void; connecting: boolean; onQuit: () => void }) {
   const [screen, setScreen] = useState<Screen>('setup');
   const [round, setRound] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [lesson, setLesson] = useState<Lesson | null>(null);
   const input = useMemo(createJoustInput, []);
   const hud = useMemo(createJoustHud, []);
   const newBout = (r: number) => createBout(OPPONENTS[r].skill, Math.floor(Math.random() * 2 ** 31));
@@ -363,24 +377,47 @@ export function Joust({ quality, onFriend, connecting, onQuit, ...character }: C
   boutRef.current ??= newBout(0);
   const them = OPPONENTS[round];
 
-  const show = (r: number, next: Screen) => {
+  const show = (r: number, next: Screen, teaching: Lesson | null = null) => {
     boutRef.current = newBout(r);
+    setLesson(teaching);
     Object.assign(input, createJoustInput());
     setRound(r);
     setPaused(false);
     setScreen(next);
   };
   const toSetup = () => show(0, 'setup');
+  const practise = () => show(0, 'bout', createLesson());
+  /** The first time, the practice run comes first. */
+  const start = () => (learned.load() === 'yes' ? show(0, 'bout') : practise());
   const won = screen === 'won';
+  const over = (won: boolean) => {
+    if (lesson) learned.save('yes');
+    setScreen(lesson ? 'taught' : won ? 'won' : 'lost');
+  };
   const champion = won && round === OPPONENTS.length - 1;
 
   return (
     <div className="app">
-      <Lists horse={character.horse} rider={lookOf(character.rider)} them={them} quality={QUALITY[quality]} boutRef={boutRef} input={input} hud={hud} screen={screen} paused={paused} onOver={(won) => setScreen(won ? 'won' : 'lost')} />
-      {screen === 'setup' && <JoustSetup {...character} onStart={() => show(0, 'bout')} onFriend={onFriend} connecting={connecting} onBack={onQuit} />}
+      <Lists horse={character.horse} rider={lookOf(character.rider)} armour={character.kit.armour} them={them} quality={QUALITY[quality]} boutRef={boutRef} input={input} hud={hud} lesson={lesson} screen={screen} paused={paused} onOver={over} />
+      {screen === 'setup' && <JoustSetup {...character} onStart={start} onPractice={practise} onFriend={onFriend} connecting={connecting} onBack={onQuit} />}
       {screen === 'bout' && <JoustHud refs={hud} foe={them.name} />}
       {screen === 'bout' && !paused && <JoustControls input={input} refs={hud} onPause={() => setPaused(true)} />}
       {paused && <JoustPaused onResume={() => setPaused(false)} onQuit={toSetup} />}
+      {screen === 'taught' && (
+        <div className="overlay joust-setup">
+          <h1>That's a joust!</h1>
+          <p>In a real one you ride three rounds. Most points wins, and knocking them off wins at once.</p>
+          <button className="big" onClick={() => show(0, 'bout')}>
+            Start the tournament
+          </button>
+          <button className="secondary" onClick={practise}>
+            Practise again
+          </button>
+          <button className="secondary" onClick={toSetup}>
+            Back
+          </button>
+        </div>
+      )}
       {(won || screen === 'lost') && (
         <JoustOver title={champion ? 'Champion!' : undefined} won={won} them={them.name} bout={boutRef.current}>
           {won && !champion && <p>Next: {OPPONENTS[round + 1].name}</p>}
@@ -399,19 +436,18 @@ export function Joust({ quality, onFriend, connecting, onQuit, ...character }: C
 }
 
 /** One bout against another player. `onLobby`: back to the room; `onLeave`: the same, giving up the bout. */
-export function JoustDuel({ duel, horse, rider, quality, onLobby, onLeave }: { duel: Duel; horse: HorseChoice; rider: RiderId; quality: Quality; onLobby: () => void; onLeave: () => void }) {
+export function JoustDuel({ duel, horse, rider, armour, quality, onLobby, onLeave }: { duel: Duel; horse: HorseChoice; rider: RiderId; armour: ArmourId; quality: Quality; onLobby: () => void; onLeave: () => void }) {
   const [screen, setScreen] = useState<Screen>('bout');
   const [menu, setMenu] = useState(false);
   const input = useMemo(createJoustInput, []);
   const hud = useMemo(createJoustHud, []);
   const boutRef = useRef(duel.bout);
-  // Gilded, so you can tell each other apart whatever you both wear.
-  const them = useMemo<Opponent>(() => ({ ...duel.foe, rider: lookOf(duel.foe.rider), skill: 0, metal: 'gilded' }), [duel]);
+  const them = useMemo<Opponent>(() => ({ ...duel.foe, rider: lookOf(duel.foe.rider), skill: 0, metal: duel.foe.kit.armour }), [duel]);
   const over = screen !== 'bout';
 
   return (
     <div className="app">
-      <Lists horse={horse} rider={lookOf(rider)} them={them} quality={QUALITY[quality]} boutRef={boutRef} input={input} hud={hud} duel={duel} screen={screen} paused={false} onOver={(won) => setScreen(won ? 'won' : 'lost')} />
+      <Lists horse={horse} rider={lookOf(rider)} armour={armour} them={them} quality={QUALITY[quality]} boutRef={boutRef} input={input} hud={hud} duel={duel} screen={screen} paused={false} onOver={(won) => setScreen(won ? 'won' : 'lost')} />
       {!over && <JoustHud refs={hud} foe={them.name} />}
       {!over && !menu && <JoustControls input={input} refs={hud} onPause={() => setMenu(true)} />}
       {!over && menu && <JoustPaused online onResume={() => setMenu(false)} onQuit={onLeave} />}

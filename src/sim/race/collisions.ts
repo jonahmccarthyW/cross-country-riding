@@ -3,7 +3,8 @@ import { type Animal, ANIMALS } from '../content/animals';
 import { PROPS } from '../content/props';
 import { centerX } from '../course';
 import { propsAt } from '../props';
-import { animalWorld } from './animals';
+import { timeToHit, WEAPONS, type WeaponId } from '../../../shared/kit';
+import { animalWorld, throwOff, wound } from './animals';
 import { BODY_POINTS } from '../math';
 import { BODY_RADIUS, BUMP_HEIGHT, HIT_SPEED_FACTOR, HORSE_HALF_WIDTH, MODE_RIDE, MODE_THROWN, type OtherHorse, PROP_SLOW, type RaceState, STUMBLE_TIME } from './state';
 
@@ -98,22 +99,35 @@ export function collideAnimals(s: RaceState): void {
   }
 }
 
-/** Kick out at the nearest animal that can be kicked away, if one is in reach. True if one was. */
-export function kickAnimal(s: RaceState): boolean {
+/** How far away (x, z) is, or Infinity if it's further than `reach` or not straight enough ahead (`ahead`: the cosine of the widest angle). */
+function inReach(s: RaceState, x: number, z: number, reach: number, ahead: number): number {
+  const dx = x - s.x;
+  const dz = z - s.z;
+  const d = Math.hypot(dx, dz);
+  return d <= reach && dx * Math.sin(s.heading) + dz * Math.cos(s.heading) >= ahead * d ? d : Infinity;
+}
+
+/** The nearest animal that can be driven off, if one is in reach. */
+function animalTarget(s: RaceState, reach: number, ahead: number): Animal | null {
   let best: Animal | null = null;
   let bestD = Infinity;
   for (const a of s.animals) {
     const def = ANIMALS[a.type];
     if (!def.kicked) continue;
-    const d = Math.hypot(a.x - s.x, a.z - s.z) - def.radius;
-    if (d <= KICK_REACH && d < bestD) {
+    const d = inReach(s, a.x, a.z, reach + def.radius, ahead) - def.radius;
+    if (d < bestD) {
       best = a;
       bestD = d;
     }
   }
-  if (!best) return false;
-  ANIMALS[best.type].kicked!(best, animalWorld(s));
-  return true;
+  return best;
+}
+
+/** Kick out at the nearest animal in reach. True if there was one. */
+export function kickAnimal(s: RaceState): boolean {
+  const a = animalTarget(s, KICK_REACH, -1);
+  if (a) ANIMALS[a.type].kicked!(a, animalWorld(s));
+  return !!a;
 }
 
 /** A horse there to bump into or kick: one being ridden (or standing after throwing its rider). */
@@ -164,17 +178,22 @@ export function bumpHorses(s: RaceState, others: readonly OtherHorse[]): void {
 
 /** Can this horse kick now? On the ground, riding, and not too soon after the last kick. */
 export function canKick(s: RaceState): boolean {
-  return s.mode !== 'foot' && s.grounded && !s.circle && !s.finished && s.thrown <= 0 && s.time - s.lastKickTime >= KICK_COOLDOWN;
+  return s.grounded && !s.circle && canFight(s) && s.time - s.lastKickTime >= KICK_COOLDOWN;
 }
 
-/** The nearest other horse in kicking reach, or null. */
-export function kickTarget(s: RaceState, others: readonly OtherHorse[]): OtherHorse | null {
+const canFight = (s: RaceState) => s.mode !== 'foot' && !s.finished && s.thrown <= 0;
+
+export const canAttack = (s: RaceState, weapon: WeaponId): boolean => canFight(s) && s.time - s.lastAttackTime >= WEAPONS[weapon].cooldown;
+
+/** The nearest other horse in reach (of a kick, unless said), or null. */
+export function kickTarget(s: RaceState, others: readonly OtherHorse[], reach = KICK_REACH, ahead = -1): OtherHorse | null {
   let best: OtherHorse | null = null;
-  let bestD = KICK_REACH;
+  let bestD = Infinity;
   for (const o of others) {
     if (o.mode !== MODE_RIDE || o.id === s.carrier) continue;
-    const d = Math.hypot(o.x - s.x, o.z - s.z);
-    if (d <= bestD && Math.abs(o.y - s.y) <= BUMP_HEIGHT) {
+    const d = inReach(s, o.x, o.z, reach, ahead);
+    // Further off, up or down a hill is no trouble.
+    if (d < bestD && Math.abs(o.y - s.y) <= Math.max(BUMP_HEIGHT, d * 0.3)) {
       best = o;
       bestD = d;
     }
@@ -182,8 +201,43 @@ export function kickTarget(s: RaceState, others: readonly OtherHorse[]): OtherHo
   return best;
 }
 
-/** Kicked by a horse at (fromX, fromZ): knocked away from it, slowed and stumbling (no time penalty). */
-export function kicked(s: RaceState, fromX: number, fromZ: number): void {
+/** What this weapon would hit now: the nearest rider or animal, or neither. */
+export function attackTarget(s: RaceState, weapon: WeaponId): { horse: OtherHorse | null; animal: Animal | null } {
+  const { reach, ahead } = WEAPONS[weapon];
+  const horse = kickTarget(s, s.others, reach, ahead);
+  return { horse, animal: horse ? null : animalTarget(s, reach, ahead) };
+}
+
+/** A weapon used from (x, z), on an animal or (null) on this horse: it lands when it gets here. */
+export function sendBlow(s: RaceState, weapon: WeaponId, x: number, z: number, animal: Animal | null): void {
+  const to = animal ?? s;
+  s.blows.push({ at: s.time + timeToHit(weapon, Math.hypot(to.x - x, to.z - z)), weapon, x, z, animal });
+}
+
+/** After a fall, other riders' weapons leave you alone for this long (s). */
+const SAFE_TIME = 9;
+
+/** Whatever has got here by now. In the air, it waits for you to land. */
+export function takeBlows(s: RaceState): void {
+  if (s.blows.length === 0) return;
+  const due = s.blows.filter((b) => b.at <= s.time && (b.animal || s.grounded || s.mode !== 'ride'));
+  if (due.length === 0) return;
+  s.blows = s.blows.filter((b) => !due.includes(b));
+  for (const { weapon, x, z, animal } of due) {
+    if (animal) ANIMALS[animal.type].kicked!(animal, animalWorld(s));
+    else if (s.mode === 'ride' && s.thrown <= 0 && s.time - s.lastThrownTime > SAFE_TIME) {
+      const { unseats, done } = WEAPONS[weapon];
+      kicked(s, x, z, done);
+      if (wound(s) || unseats) {
+        throwOff(s, done);
+        s.pulledOff = true;
+      }
+    }
+  }
+}
+
+/** Kicked (or the like) from (fromX, fromZ): knocked away from it, slowed and stumbling (no time penalty). */
+export function kicked(s: RaceState, fromX: number, fromZ: number, how = 'KICKED'): void {
   if (s.finished || s.mode === 'double') return;
   let dx = s.x - fromX;
   let dz = s.z - fromZ;
@@ -200,4 +254,5 @@ export function kicked(s: RaceState, fromX: number, fromZ: number): void {
   s.speed *= KICK_SLOW;
   s.stumble = STUMBLE_TIME;
   s.lastKickedTime = s.time;
+  s.kickedHow = how;
 }

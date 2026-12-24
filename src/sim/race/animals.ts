@@ -37,6 +37,7 @@ export function remount(s: RaceState): void {
   s.pace = 0;
   s.stumble = 0;
   s.lastWoundTime = -Infinity;
+  s.pulledOff = false;
   s.refusal = 0;
   s.spook = 0;
   s.circle = null;
@@ -62,6 +63,13 @@ export function remount(s: RaceState): void {
 
 /** Bitten just now: another bite like it throws the rider. */
 export const wounded = (s: RaceState) => s.time - s.lastWoundTime < BITE_THROW_WINDOW;
+
+/** A wound: true if there was another just before, so the rider comes off. */
+export function wound(s: RaceState): boolean {
+  const again = wounded(s);
+  s.lastWoundTime = s.time;
+  return again;
+}
 
 /** Thrown off: the rider falls, and starts again from the last checkpoint. */
 export function throwOff(s: RaceState, cause: string): void {
@@ -97,12 +105,11 @@ export function animalWorld(s: RaceState): AnimalWorld {
         throwOff(s, 'BITTEN'); // no horse to carry you away: back to the checkpoint
         return;
       }
-      const again = wounded(s);
       s.lastBiteTime = s.time;
-      if (throws) s.lastWoundTime = s.time;
+      const again = throws && wound(s);
       s.speed *= BITE_SLOW;
       s.stumble = STUMBLE_TIME;
-      if (throws && again) throwOff(s, 'BITTEN');
+      if (again) throwOff(s, 'BITTEN');
     },
     throwOff: (cause) => throwOff(s, cause),
     spook(a) {

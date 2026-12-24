@@ -456,7 +456,8 @@ body,
 }
 
 .tile-picture img,
-.tile-picture .silk {
+.tile-picture .silk,
+.tile-picture .gear {
   display: block;
   width: 100%;
   height: 100%;
@@ -1034,11 +1035,28 @@ input:focus-visible {
   align-items: flex-end;
 }
 
-.ctl-kick,
-.ctl-mount {
+.ctl-small {
   width: 76px;
   height: 76px;
   border-radius: 50%;
+}
+
+/* Jump at the bottom right, the rest round it: two rows where there's no room for one */
+.ride-actions {
+  flex-flow: row-reverse wrap-reverse;
+  max-width: 190px;
+}
+
+@media (min-width: 700px) {
+  .ride-actions {
+    max-width: none;
+  }
+}
+
+.ctl-weapon {
+  background: rgba(125, 70, 194, 0.65);
+  font-size: 13px;
+  letter-spacing: 0;
 }
 
 .ctl-kick {
@@ -1267,6 +1285,26 @@ kbd {
   pointer-events: none;
 }
 
+.joust-word.lesson {
+  bottom: auto;
+  top: 46%;
+  left: 50%;
+  right: auto;
+  width: min(88vw, 380px);
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(12, 34, 26, 0.88);
+  font-size: 17px;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+
+.joust-word.lesson::first-line {
+  color: var(--brass);
+  font-size: 24px;
+  font-weight: 900;
+}
+
 .joust-stick {
   position: relative;
   display: flex;
@@ -1302,6 +1340,7 @@ kbd {
 }
 
 .joust-spur.now,
+.joust-stick.now,
 .joust-brace.now {
   background: rgba(255, 216, 74, 0.75);
   color: #1b1b1b;
@@ -1311,7 +1350,8 @@ kbd {
   background: rgba(47, 111, 211, 0.55);
 }
 
-.joust-brace.used {
+.joust-brace.used,
+.ctl-weapon.used {
   opacity: 0.35;
 }
 

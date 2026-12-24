@@ -24,14 +24,15 @@ const RIDING: Step[] = [
   { what: 'Turn', button: <><Icon name="left" /> <Icon name="right" /></>, keys: '← →', how: 'Slow down for tight turns.' },
   { what: 'Jump', button: 'JUMP', keys: 'Space', how: 'Canter or gallop straight at the fence, between its flags, and jump just before it. Too slow and the horse stops and circles back.' },
   { what: 'Kick', button: 'KICK', keys: 'K', how: 'Shoves a rider beside you, or drives an animal off. Not bears or bulls.' },
-  { what: 'Get off and on', button: 'GET OFF', keys: 'F', how: 'Stop first. Online you can climb up behind a friend.' },
+  { what: 'Use your weapon', button: 'LASSO…', keys: 'R', how: 'Pick one with your horse: lasso, sword, magic book or lance. Point your horse at a rider and knock them off. It drives animals off too.' },
+  { what: 'Get off and on', button: 'GET OFF', keys: 'F', how: 'Stop first. Online you can climb up behind a friend, or take the horse of anyone who is off theirs.' },
   { what: 'Leave the race', button: <Icon name="close" />, keys: 'Esc', how: 'Online you go back to the room.' },
 ];
 
 const JOUSTING: Step[] = [
-  { what: '1. Spur', button: 'SPUR', keys: 'Space', how: 'Tap as the ring closes on the button. Good taps make you faster, and only a fast lance breaks.' },
-  { what: '2. Aim', button: 'the left stick', keys: 'arrow keys', how: 'Put the red dot on the other knight: helm 3, shield 2, body 1.' },
-  { what: '3. Brace', button: 'BRACE', keys: 'B', how: 'Tap when it lights up, just before you meet, or you may be knocked off. Once a pass.' },
+  { what: '1. Go fast', button: 'SPUR', keys: 'Space', how: 'Tap each time the ring shrinks onto the button. Hits at a slow speed score nothing.' },
+  { what: '2. Aim', button: 'the left stick', keys: 'arrow keys', how: 'Move the red dot onto the knight in the picture at the top. Head 3 points, shield 2, body 1.' },
+  { what: '3. Hold on', button: 'BRACE', keys: 'B', how: "Tap when it lights up, just before you meet, so you aren't knocked off. You can do it once a round." },
 ];
 
 function Steps({ title, goal, steps }: { title: string; goal: string; steps: Step[] }) {
@@ -59,7 +60,7 @@ export function HowToPlay({ joust = false, onBack }: { joust?: boolean; onBack: 
     <div className="overlay">
       <h1>How to play</h1>
       {!joust && <Steps title="Riding" goal="Jump every fence in order and be first through the finish posts. Running past a fence costs 10 seconds." steps={RIDING} />}
-      <Steps title="Jousting" goal="Best score after three passes wins. Knock them off and you win at once." steps={JOUSTING} />
+      <Steps title="Jousting" goal="Ride at the other knight and hit them with your lance. Most points after three rounds wins. Knock them off and you win at once." steps={JOUSTING} />
       <p>
         <small>
           Horses based on <a href="https://sketchfab.com/3d-models/horse-a6f860e43e364619bccb174a1ac7d0c9" target="_blank" rel="noreferrer">“Horse” by henrysteve973</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, changed.

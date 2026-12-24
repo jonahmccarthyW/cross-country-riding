@@ -3,10 +3,12 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import type * as THREE from 'three';
-import { clock, createGhostPose, ghostPose, pushProgress, SEND_INTERVAL, type OnlineSession } from '../net/session';
+import { aimAt, clock, createGhostPose, ghostPose, pushProgress, SEND_INTERVAL, type OnlineSession } from '../net/session';
 import { groundY } from '../sim/course';
 import {
+  attackTarget,
   bumpHorses,
+  canAttack,
   canDismount,
   canKick,
   dismount,
@@ -17,6 +19,7 @@ import {
   MOUNT_REACH,
   mountOwn,
   nearOwnHorse,
+  sendBlow,
   kickAnimal,
   kickTarget,
   step,
@@ -25,6 +28,7 @@ import {
   type RaceInput,
   type RaceState,
 } from '../sim/race';
+import type { WeaponId } from '../../shared/kit';
 import type { ClientMsg } from '../../shared/protocol';
 import type { HudRefs } from '../ui/Hud';
 import { ChaseCamera } from './chaseCamera';
@@ -32,6 +36,7 @@ import { animateHorse, type HorsePose, type HorseRig } from './Horse';
 import { updateHud } from './hudText';
 import { RaceSounds } from './sound/raceSounds';
 import { createPlacement, createRiderPose, placeRider, type RiderHolder } from './Rider';
+import { sinceStrike, use, type Striker } from './Weapon';
 
 interface Props {
   raceRef: RefObject<RaceState>;
@@ -39,6 +44,9 @@ interface Props {
   session: OnlineSession | null;
   rig: HorseRig;
   rider: RiderHolder;
+  weapon: WeaponId;
+  /** You, for drawing what your weapon does. */
+  me: Striker;
   hud: HudRefs;
   running: boolean;
   onFinish: (time: number, penalty: number) => void;
@@ -53,7 +61,7 @@ function otherHorses(session: OnlineSession, out: OtherHorse[]): OtherHorse[] {
   const now = clock();
   for (const o of session.opponents.values()) {
     if (!ghostPose(o, now, _pose)) continue;
-    out.push({ id: o.id, x: _pose.x, y: _pose.y, z: _pose.z, heading: _pose.heading, speed: _pose.speed, mode: _pose.m });
+    out.push({ id: o.id, x: _pose.x, y: _pose.y, z: _pose.z, heading: _pose.heading, speed: _pose.speed, mode: _pose.m, horseX: _pose.m === MODE_RIDE ? _pose.x : _pose.hx, horseZ: _pose.m === MODE_RIDE ? _pose.z : _pose.hz });
   }
   return out;
 }
@@ -68,12 +76,22 @@ function sendState(session: OnlineSession, race: RaceState): void {
 
 /** A ridden horse close enough, and slow enough, to climb on behind its rider (online, on foot). */
 function rideTarget(race: RaceState, session: OnlineSession): OtherHorse | null {
-  let best: OtherHorse | null = null;
-  let bestD = MOUNT_REACH;
   const taken = new Set(session.doubles.values());
+  return nearestHorse(race, (o) => o.mode === MODE_RIDE && o.speed <= MOUNT_MAX_SPEED && !taken.has(o.id));
+}
+
+const ownHorseAway = (race: RaceState) => Math.hypot(race.horseX - race.x, race.horseZ - race.z);
+
+/** A horse whose rider is off it, there to be taken (nearer than your own). */
+const horseToTake = (race: RaceState): OtherHorse | null => (race.mode === 'foot' && race.grounded ? nearestHorse(race, (o) => o.mode !== MODE_RIDE, ownHorseAway(race)) : null);
+
+/** The nearest horse to get onto of those that will do. */
+function nearestHorse(race: RaceState, will: (o: OtherHorse) => boolean, within = Infinity): OtherHorse | null {
+  let best: OtherHorse | null = null;
+  let bestD = Math.min(MOUNT_REACH, within);
   for (const o of race.others) {
-    if (o.mode !== MODE_RIDE || o.speed > MOUNT_MAX_SPEED || taken.has(o.id)) continue;
-    const d = Math.hypot(o.x - race.x, o.z - race.z);
+    if (!will(o)) continue;
+    const d = Math.hypot(o.horseX - race.x, o.horseZ - race.z);
     if (d <= bestD) {
       best = o;
       bestD = d;
@@ -105,7 +123,8 @@ function mountPressed(race: RaceState, session: OnlineSession | null): void {
   else if (race.mode === 'double') {
     leaveDouble(race);
     session?.send({ t: 'dismount' });
-  } else if (nearOwnHorse(race)) mountOwn(race);
+  } else if (session && horseToTake(race)) session.send({ t: 'steal', target: horseToTake(race)!.id });
+  else if (nearOwnHorse(race)) mountOwn(race);
   else if (session) {
     const target = rideTarget(race, session);
     if (target) session.send({ t: 'mount', target: target.id });
@@ -119,11 +138,15 @@ function mountAction(race: RaceState, session: OnlineSession | null): void {
   if (race.thrown > 0 || race.finished) return;
   if (race.mode === 'ride') race.mountAction = canDismount(race) ? 'off' : '';
   else if (race.mode === 'double') race.mountAction = 'off';
-  else if (nearOwnHorse(race)) race.mountAction = 'on';
-  else if (session) {
-    const target = rideTarget(race, session);
-    if (target) {
-      race.mountAction = 'with';
+  else {
+    const take = session && horseToTake(race);
+    if (!take && nearOwnHorse(race)) {
+      race.mountAction = 'on';
+      return;
+    }
+    const target = take || (session && rideTarget(race, session));
+    if (session && target) {
+      race.mountAction = take ? 'take' : 'with';
       race.mountName = session.opponents.get(target.id)?.name ?? '';
     }
   }
@@ -131,7 +154,7 @@ function mountAction(race: RaceState, session: OnlineSession | null): void {
 
 const _horse: HorsePose = { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0, air: 0, slope: 0, sinceHit: Infinity, stumble: 0, sinceKick: Infinity, sinceKicked: Infinity };
 
-export function GameLoop({ raceRef, inputRef, session, rig, rider, hud, running, onFinish }: Props) {
+export function GameLoop({ raceRef, inputRef, session, rig, rider, weapon, me, hud, running, onFinish }: Props) {
   const acc = useRef(0);
   const lastRace = useRef<RaceState | null>(null);
   const reported = useRef(false);
@@ -186,10 +209,21 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, hud, running,
           }
         }
       }
+      if (input.attack) {
+        input.attack = false;
+        if (canAttack(race, weapon)) {
+          race.lastAttackTime = race.time;
+          const { horse, animal } = attackTarget(race, weapon);
+          if (animal) sendBlow(race, weapon, race.x, race.z, animal);
+          session?.send({ t: 'attack', target: horse?.id ?? null });
+          const aim = horse && session ? aimAt(session, horse.id) : animal ? (out: THREE.Vector3) => void out.set(animal.x, groundY(race.course, animal.x, animal.z) + animal.alt + 0.6, animal.z) : null;
+          use(me, weapon, race.x, race.y, race.z, race.heading, aim);
+        }
+      }
       if (session && race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);
       mountAction(race, session);
     } else {
-      inputRef.current.kick = false;
+      inputRef.current.kick = inputRef.current.attack = false;
       inputRef.current.mount = false;
       race.mountAction = '';
     }
@@ -242,6 +276,8 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, hud, running,
       at.thrownOnFoot = race.mode === 'foot';
       at.landY = race.ground;
       at.won = race.finished;
+      at.weapon = weapon;
+      at.sinceAttack = sinceStrike(me);
       const carrier = race.mode === 'double' && session ? (session.rigs.get(race.carrier) ?? null) : null;
       placeRider(rider.rig, riderPose.current, at, rig, carrier, dt);
     }

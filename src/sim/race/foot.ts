@@ -1,4 +1,5 @@
 // Off the horse: walking, riding double behind another player, getting off and on.
+import type { Spot } from '../../../shared/protocol';
 import { OBSTACLES } from '../content/obstacles';
 import { PROPS } from '../content/props';
 import { alongFence, centerX, groundHit, groundY } from '../course';
@@ -154,16 +155,16 @@ export function canDismount(s: RaceState): boolean {
   return s.mode === 'ride' && s.grounded && s.thrown <= 0 && !s.circle && s.refusal <= 0 && s.spook <= 0 && !s.finished && s.speed <= DISMOUNT_SPEED;
 }
 
-/** Put the rider down beside the horse (its left), inside the field. */
-function stepAside(s: RaceState, x: number, z: number, heading: number): void {
+/** Put the rider down beside the horse (its left), this far from it, inside the field. */
+function stepAside(s: RaceState, x: number, z: number, heading: number, out = 1.1): void {
   const course = s.course;
-  let nx = x + Math.cos(heading) * 1.1;
-  let nz = z - Math.sin(heading) * 1.1;
+  let nx = x + Math.cos(heading) * out;
+  let nz = z - Math.sin(heading) * out;
   const cx = centerX(course, nz);
   const limit = course.halfWidth - FOOT_RADIUS;
   if (Math.abs(nx - cx) > limit) {
-    nx = x - Math.cos(heading) * 1.1; // no room on the left: the other side
-    nz = z + Math.sin(heading) * 1.1;
+    nx = x - Math.cos(heading) * out; // no room on the left: the other side
+    nz = z + Math.sin(heading) * out;
   }
   s.x = nx;
   s.z = nz;
@@ -179,14 +180,51 @@ function stepAside(s: RaceState, x: number, z: number, heading: number): void {
 
 /** Get off: the horse stays where it is and you're on foot beside it. */
 export function dismount(s: RaceState): void {
-  if (!canDismount(s)) return;
+  if (canDismount(s)) comeOff(s);
+}
+
+/** On foot, `out` metres from the horse, which waits where it is. */
+function comeOff(s: RaceState, out?: number): void {
   s.horseX = s.x;
   s.horseY = s.ground;
   s.horseZ = s.z;
   s.horseHeading = s.heading;
   s.mode = 'foot';
   s.jumpBuffer = 0;
-  stepAside(s, s.x, s.z, s.heading);
+  stepAside(s, s.x, s.z, s.heading, out);
+}
+
+/** Where a rider knocked off lands (m from the horse; drawn there by the game's fallSpot). */
+export const FALL_OUT = 1.7;
+
+/** Up again after being knocked off. */
+export function getUp(s: RaceState): void {
+  s.thrown = 0;
+  s.pulledOff = false;
+  if (s.mode === 'ride') comeOff(s, FALL_OUT);
+}
+
+/** Your horse is this one now, standing here. */
+function newHorse(s: RaceState, at: Spot): void {
+  s.horseX = at.x;
+  s.horseY = at.y;
+  s.horseZ = at.z;
+  s.horseHeading = at.h;
+}
+
+/** You've taken another player's horse, and are on it. */
+export function takeHorse(s: RaceState, at: Spot): void {
+  if (s.finished) return;
+  newHorse(s, at);
+  if (s.mode === 'foot' && s.thrown <= 0) getOn(s);
+}
+
+/** Another player has taken yours: theirs, where they left it, is yours now. */
+export function loseHorse(s: RaceState, at: Spot): void {
+  if (s.finished) return;
+  // Still falling off it, or just back on (they were quicker).
+  if (s.mode === 'ride') comeOff(s, FALL_OUT);
+  newHorse(s, at);
 }
 
 /** On foot, close enough to your own horse to get on. */
@@ -196,7 +234,10 @@ export function nearOwnHorse(s: RaceState): boolean {
 
 /** Back on your own horse, standing. */
 export function mountOwn(s: RaceState): void {
-  if (!nearOwnHorse(s)) return;
+  if (nearOwnHorse(s)) getOn(s);
+}
+
+function getOn(s: RaceState): void {
   s.mode = 'ride';
   s.x = s.horseX;
   s.z = s.horseZ;

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { dailyCourse, dayOf, total, type DailyBoard, type DailyRace } from '../shared/daily';
 import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase } from '../shared/protocol';
 import { clampHorse, type HorseChoice } from '../shared/horses';
+import { clampKit, type Kit } from '../shared/kit';
 import { clampRider, lookOf, RIDER_COLOURS, type RiderId } from '../shared/riders';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import type { Racer } from './game/content/animals';
@@ -14,9 +15,10 @@ import { connect, type Connection } from './net/connection';
 import { isRoomCode } from '../shared/roomCode';
 import { codeFromUrl } from './net/roomCode';
 import { dailyBest, dailyBoard, keepBest } from './net/daily';
-import { addSnapshot, clock, createSession, lineUp, type OnlineSession } from './net/session';
+import { addSnapshot, aimAt, clock, createSession, lineUp, type OnlineSession } from './net/session';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
-import { createInput, createRace, joinDouble, kicked, leaveDouble } from './sim/race';
+import { createInput, createRace, joinDouble, kicked, leaveDouble, loseHorse, sendBlow, takeHorse } from './sim/race';
+import { use } from './game/Weapon';
 import { storedJson } from './stored';
 import { createDuel, hear, type Duel } from './joust/duel';
 import { Joust, JoustDuel } from './joust/Joust';
@@ -28,6 +30,7 @@ type Phase = 'menu' | 'joust' | 'duel' | 'soloSetup' | 'daily' | 'lobby' | 'coun
 
 const savedHorse = storedJson<HorseChoice>('steeplechase.horse', clampHorse);
 const savedRider = storedJson<RiderId>('steeplechase.rider', clampRider);
+const savedKit = storedJson<Kit>('steeplechase.kit', clampKit);
 /** Solo course numbers are kept short so they're easy to share and type. */
 const MAX_SOLO_SEED = 999_999;
 
@@ -98,6 +101,11 @@ export function App() {
   const [rider, setRider] = useState<RiderId>(savedRider.load);
   const riderRef = useRef(rider);
   riderRef.current = rider;
+  const [kit, setKit] = useState<Kit>(savedKit.load);
+  const kitRef = useRef(kit);
+  kitRef.current = kit;
+  /** The horse you're on in this race, if you've taken another player's or they've taken yours. */
+  const [swapped, setSwapped] = useState<HorseChoice | null>(null);
   const riderHolder = useMemo<RiderHolder>(() => ({ rig: null }), []);
 
   const [quality, setQuality] = useState<Quality>(qualitySetting.load);
@@ -166,6 +174,7 @@ export function App() {
     setCourse(c);
     raceRef.current = createRace(c, start); // every breed rides the same: the choice is looks only
     Object.assign(inputRef.current, createInput());
+    setSwapped(null);
     setCount(3);
     setMenuOpen(false);
     setNotice('');
@@ -189,6 +198,8 @@ export function App() {
     const t = setTimeout(() => setCount(-1), 800);
     return () => clearTimeout(t);
   }, [phase, count]);
+
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const clearSession = () => {
     sessionRef.current = null;
@@ -269,6 +280,42 @@ export function App() {
         }
         break;
       }
+      case 'attack': {
+        const s = sessionRef.current;
+        const by = s?.opponents.get(msg.by);
+        if (!s || !by) break;
+        const at = by.snaps[by.snaps.length - 1];
+        use(by, by.weapon, msg.x, at?.y ?? 0, msg.z, at?.h ?? 0, msg.target === null ? null : aimAt(s, msg.target));
+        if (msg.target === s.myId) {
+          sendBlow(raceRef.current, by.weapon, msg.x, msg.z, null);
+          s.kickedBy = by.name;
+        } else {
+          const target = msg.target === null ? undefined : s.opponents.get(msg.target);
+          if (target) target.hitAt = clock() + by.strike!.lands;
+        }
+        break;
+      }
+      case 'steal': {
+        const s = sessionRef.current;
+        if (!s) break;
+        const race = raceRef.current;
+        const [taker, loser] = [msg.id, msg.from].map((id) => s.racers.find((r) => r.id === id));
+        if (!taker || !loser) break;
+        [taker.horse, loser.horse] = [loser.horse, taker.horse];
+        for (const r of [taker, loser]) {
+          const o = s.opponents.get(r.id);
+          if (o) o.horse = r.horse;
+          else setSwapped(r.horse);
+        }
+        if (msg.id === s.myId) takeHorse(race, msg.taken);
+        else if (msg.from === s.myId) {
+          loseHorse(race, msg.left);
+          race.alert = `${taker.name.toUpperCase()} TOOK YOUR HORSE! GO AND GET THEIRS`;
+          race.alertTime = race.time;
+        }
+        redraw();
+        break;
+      }
       case 'results':
         if (!sessionRef.current) break;
         // Anyone who left (or was removed) is gone from the course too.
@@ -319,8 +366,8 @@ export function App() {
     try {
       const conn = await connect(onMessage, onDisconnect);
       connRef.current = conn;
-      if (code === null) conn.send({ t: 'create', game, name, horse: horseRef.current, rider: riderRef.current });
-      else conn.send({ t: 'join', code, name, horse: horseRef.current, rider: riderRef.current });
+      if (code === null) conn.send({ t: 'create', game, name, horse: horseRef.current, rider: riderRef.current, kit: kitRef.current });
+      else conn.send({ t: 'join', code, name, horse: horseRef.current, rider: riderRef.current, kit: kitRef.current });
       setPhase('lobby');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not connect.');
@@ -384,6 +431,13 @@ export function App() {
   };
   const sendRider = useMemo(() => throttled<RiderId>(HORSE_SEND_MS, (rider) => connRef.current?.send({ t: 'rider', rider })), []);
 
+  const changeKit = (k: Kit) => {
+    setKit(k);
+    savedKit.save(k);
+    sendKit(k);
+  };
+  const sendKit = useMemo(() => throttled<Kit>(HORSE_SEND_MS, (kit) => connRef.current?.send({ t: 'kit', kit })), []);
+
   // Host changed a slider: show it at once, and send it to everyone.
   const sendSettings = useMemo(
     () => throttled<CourseSettings>(SETTINGS_SEND_MS, (settings) => connRef.current?.send({ t: 'settings', settings })),
@@ -439,8 +493,8 @@ export function App() {
     return lastRacers.current; // kept afterwards, so the crowd isn't made again as you leave
   }, [riding, session]);
 
-  if (phase === 'joust') return <Joust horse={horse} onHorse={changeHorse} rider={rider} onRider={changeRider} quality={quality} onFriend={() => playOnline(null, 'joust')} connecting={connecting} onQuit={() => setPhase('menu')} />;
-  if (phase === 'duel' && duel) return <JoustDuel key={duel.startedAt} duel={duel} horse={horse} rider={rider} quality={quality} onLobby={backToLobby} onLeave={withdraw} />;
+  if (phase === 'joust') return <Joust horse={horse} onHorse={changeHorse} rider={rider} onRider={changeRider} kit={kit} onKit={changeKit} quality={quality} onFriend={() => playOnline(null, 'joust')} connecting={connecting} onQuit={() => setPhase('menu')} />;
+  if (phase === 'duel' && duel) return <JoustDuel key={duel.startedAt} duel={duel} horse={horse} rider={rider} armour={kit.armour} quality={quality} onLobby={backToLobby} onLeave={withdraw} />;
 
   return (
     <div className="app">
@@ -450,8 +504,9 @@ export function App() {
         inputRef={inputRef}
         session={session}
         rig={rig}
-        horse={horse}
+        horse={swapped ?? horse}
         rider={lookOf(rider)}
+        weapon={kit.weapon}
         racers={racers}
         riderHolder={riderHolder}
         hud={hud}
@@ -461,7 +516,7 @@ export function App() {
         onFinish={onFinish}
       />}
       {inRace && <Hud refs={hud} />}
-      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} online={!!session} />}
+      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={kit.weapon} online={!!session} />}
       {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}
       {inRace && !menuOpen && <RaceMenuButton onOpen={openRaceMenu} />}
       {inRace && menuOpen && (
@@ -509,6 +564,8 @@ export function App() {
           onHorse={changeHorse}
           rider={rider}
           onRider={changeRider}
+          kit={kit}
+          onKit={changeKit}
           seedText={soloSeedText}
           onSeedText={setSoloSeedText}
           onStart={startSolo}
@@ -536,6 +593,8 @@ export function App() {
           onHorse={changeHorse}
           rider={rider}
           onRider={changeRider}
+          kit={kit}
+          onKit={changeKit}
           notice={notice}
           onPlay={() => connRef.current?.send({ t: 'start' })}
           vote={lobby.vote}

@@ -2,6 +2,7 @@
 // so Node can run the server with native type stripping.
 import type { HorseChoice } from './horses.ts';
 import type { Blow, Riding } from './joust.ts';
+import type { Kit } from './kit.ts';
 import type { RiderId } from './riders.ts';
 import type { CourseSettings } from './settings.ts';
 
@@ -10,6 +11,15 @@ export interface PlayerInfo {
   name: string;
   horse: HorseChoice;
   rider: RiderId;
+  kit: Kit;
+}
+
+/** Where a horse stands: on the ground at (x, z), facing h. */
+export interface Spot {
+  x: number;
+  y: number;
+  z: number;
+  h: number;
 }
 
 /** One position sample of a horse, in race time (seconds since GO). */
@@ -69,15 +79,19 @@ export interface HostVote {
 
 export type ClientMsg =
   /** Make a new room and be its host (and a player in it). */
-  | { t: 'create'; game: RoomGame; name: string; horse: HorseChoice; rider: RiderId }
+  | { t: 'create'; game: RoomGame; name: string; horse: HorseChoice; rider: RiderId; kit: Kit }
   /** Join the room with this code. */
-  | { t: 'join'; code: string; name: string; horse: HorseChoice; rider: RiderId }
+  | { t: 'join'; code: string; name: string; horse: HorseChoice; rider: RiderId; kit: Kit }
   /** Pick a different horse (used from the next race). */
   | { t: 'horse'; horse: HorseChoice }
   /** Pick a different rider (used from the next race). */
   | { t: 'rider'; rider: RiderId }
+  /** Pick a different weapon or armour (used from the next race). */
+  | { t: 'kit'; kit: Kit }
   /** On foot, beside this racer's horse: climb on behind them. */
   | { t: 'mount'; target: number }
+  /** On foot, beside this racer's horse while they're off it: take it. */
+  | { t: 'steal'; target: number }
   /** Get off the horse I'm riding double on. */
   | { t: 'dismount' }
   | { t: 'start' }
@@ -95,6 +109,8 @@ export type ClientMsg =
   | ({ t: 'state' } & Snapshot)
   /** I kicked this racer (my game found them in reach; the server checks it too). */
   | { t: 'kick'; target: number }
+  /** I used my weapon, on this racer if there's one (checked the same way). */
+  | { t: 'attack'; target: number | null }
   | { t: 'finish'; time: number; penalty: number }
   /** Jousting: where my knight is this pass... */
   | ({ t: 'ride'; pass: number } & Riding)
@@ -108,6 +124,10 @@ export type ServerMsg =
   | ({ t: 'state'; id: number } & Snapshot)
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
   | { t: 'kick'; by: number; target: number; x: number; z: number }
+  /** Racer `by`, at (x, z), used their weapon. It takes timeToHit to land; the target's game does the rest. */
+  | { t: 'attack'; by: number; target: number | null; x: number; z: number }
+  /** Racer `id` took `from`'s horse, and theirs is `from`'s now: the two are swapped. Where each horse is standing. */
+  | { t: 'steal'; id: number; from: number; taken: Spot; left: Spot }
   /** Racer `id` is now riding double on `carrier`'s horse. */
   | { t: 'mount'; id: number; carrier: number }
   /** Racer `id` got off (or fell off) the horse they were riding double on. */

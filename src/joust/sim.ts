@@ -141,6 +141,15 @@ function swing(s: Side, steady: number, dt: number): void {
   s.y = s.aimY + size * (0.6 * Math.sin(s.sway * 2.9 + 1) + 0.4 * Math.sin((s.sway / BEAT) * Math.PI * 2));
 }
 
+/** You, moving the lance's point. */
+export function pointLance(me: Side, input: JoustInput, dt: number): void {
+  const push = Math.max(1, Math.hypot(input.x, input.y));
+  const hold = me.brace > 0 ? 0.35 : 1; // sat tight: the lance is slow to move
+  me.aimX = Math.max(-AIM_REACH, Math.min(AIM_REACH, me.aimX + (input.x / push) * AIM_SPEED * hold * dt));
+  me.aimY = Math.max(-AIM_REACH, Math.min(AIM_REACH, me.aimY + (input.y / push) * AIM_SPEED * hold * dt));
+  swing(me, 1, dt);
+}
+
 /** `again`: already spurred this stride, so it only shakes the lance. */
 function kickOn(s: Side, good: boolean, again = false): void {
   if (!again) s.speed = Math.min(TOP_SPEED, s.speed + (good ? SPUR_GOOD : SPUR_POOR));
@@ -200,12 +209,8 @@ export function step(b: Bout, input: JoustInput, dt: number): void {
       me.brace = BRACE_TIME;
     }
     input.spur = input.brace = false;
-    const push = Math.max(1, Math.hypot(input.x, input.y));
-    const hold = me.brace > 0 ? 0.35 : 1; // sat tight: the lance is slow to move
-    me.aimX = Math.max(-AIM_REACH, Math.min(AIM_REACH, me.aimX + (input.x / push) * AIM_SPEED * hold * dt));
-    me.aimY = Math.max(-AIM_REACH, Math.min(AIM_REACH, me.aimY + (input.y / push) * AIM_SPEED * hold * dt));
     ride(me, gap, dt);
-    swing(me, 1, dt);
+    pointLance(me, input, dt);
     // Them.
     if (b.skill === null) followFoe(foe, gap, dt);
     else rideFoe(b, b.skill, gap, dt);

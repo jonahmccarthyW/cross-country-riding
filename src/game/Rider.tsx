@@ -4,6 +4,8 @@
 // Posed through RiderRig, with no React state per frame.
 import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import type { WeaponId } from '../../shared/kit';
+import { FALL_OUT } from '../sim/race';
 import { seatOf, type HorseRig } from './Horse';
 import { clamp01, ease } from '../sim/math';
 import { ARM, BELT, BREECHES, face, FOOT, FOREARM, HAIR, HAIR_BACK, SHIN_SHAPE, SHIRT, THIGH_SHAPE } from './body';
@@ -437,8 +439,8 @@ export function poseRider(r: RiderRig, p: RiderPose, dt: number): void {
 
 /** Where a thrown rider lands: beside the horse, to its left. */
 export function fallSpot(x: number, z: number, heading: number, out: { x: number; z: number }): void {
-  out.x = x + Math.cos(heading) * 1.7;
-  out.z = z - Math.sin(heading) * 1.7;
+  out.x = x + Math.cos(heading) * FALL_OUT;
+  out.z = z - Math.sin(heading) * FALL_OUT;
 }
 
 // ---------- Component ----------
@@ -458,6 +460,31 @@ export function Rider({ holder, rider, shadows = true }: { holder: RiderHolder; 
     };
   }, [holder, rig]);
   return <primitive object={rig.root} />;
+}
+
+// ---------- Using a weapon ----------
+
+/** The right arm over time: seconds, shoulder, elbow, how far out (−) it is, and how far the weapon is tipped forward in the hand. */
+type Move = [t: number, shoulder: number, elbow: number, out: number, tip: number];
+const MOVES: Record<WeaponId, Move[]> = {
+  sword: [[0, -0.35, -1.15, -0.1, 0], [0.1, -2.6, -0.9, -0.5, 0], [0.24, -1, -0.25, -0.9, 0.5], [0.4, -0.7, -0.2, -0.5, 0.5], [0.8, -0.35, -1.15, -0.1, 0]],
+  lance: [[0, -0.3, -1.1, -0.1, 0], [0.18, -0.9, -0.6, -0.12, 1.5], [0.7, -0.9, -0.6, -0.12, 1.5], [1.2, -0.3, -1.1, -0.1, 0]],
+  book: [[0, -0.6, -0.95, 0.1, 0], [0.2, -1.2, -0.5, 0, 0], [0.6, -1.2, -0.5, 0, 0], [1, -0.6, -0.95, 0.1, 0]],
+  lasso: [[0, -0.3, -1, -0.1, 0], [0.1, -2.8, -0.4, -0.2, 0], [0.36, -2.8, -0.4, -0.2, 0], [0.48, -1.5, -0.1, -0.1, 0], [1.2, -1.3, -0.4, -0.1, 0], [1.6, -0.3, -1, -0.1, 0]],
+};
+
+/** In the saddle: the weapon arm. */
+function wield(r: RiderRig, { weapon, sinceAttack, won }: RiderPlacement): void {
+  if (!weapon || won) return;
+  const moves = MOVES[weapon];
+  const next = moves.findIndex((m) => m[0] > sinceAttack);
+  const b = next < 0 ? moves[0] : moves[next];
+  const a = next < 1 ? b : moves[next - 1];
+  const f = a === b ? 0 : THREE.MathUtils.smoothstep(sinceAttack, a[0], b[0]);
+  const at = (k: 1 | 2 | 3 | 4) => a[k] + (b[k] - a[k]) * f;
+  r.shoulders[1].rotation.set(at(1) - r.torso.rotation.x, 0, at(3));
+  r.elbows[1].rotation.set(at(2), 0, 0);
+  for (const held of r.elbows[1].children) if (!(held instanceof THREE.Mesh)) held.rotation.x = at(4);
 }
 
 // ---------- Placing a player's rider ----------
@@ -481,6 +508,9 @@ export interface RiderPlacement {
   landY: number;
   /** Past the finish: pleased about it. */
   won: boolean;
+  /** What they carry, and seconds since they last used it. */
+  weapon: WeaponId | null;
+  sinceAttack: number;
 }
 
 const _spot = { x: 0, z: 0 };
@@ -502,6 +532,7 @@ export function placeRider(r: RiderRig, p: RiderPose, at: RiderPlacement, horse:
       p.turn = horse.turn;
       p.cheer += ((at.won ? 1 : 0) - p.cheer) * ease(6, dt);
       poseRider(r, p, dt);
+      wield(r, at);
       return;
     case 2: {
       const back = carrier ? seatOf(carrier, true) : null;
@@ -512,6 +543,7 @@ export function placeRider(r: RiderRig, p: RiderPose, at: RiderPlacement, horse:
       p.air = carrier.air;
       p.cycle = carrier.cycle;
       poseRider(r, p, dt);
+      wield(r, at);
       return;
     }
     case 3:
@@ -539,5 +571,5 @@ export function placeRider(r: RiderRig, p: RiderPose, at: RiderPlacement, horse:
 }
 
 export function createPlacement(): RiderPlacement {
-  return { mode: 0, x: 0, y: 0, z: 0, heading: 0, speed: 0, hop: 0, sinceThrown: 0, thrownOnFoot: false, landY: 0, won: false };
+  return { mode: 0, x: 0, y: 0, z: 0, heading: 0, speed: 0, hop: 0, sinceThrown: 0, thrownOnFoot: false, landY: 0, won: false, weapon: null, sinceAttack: Infinity };
 }

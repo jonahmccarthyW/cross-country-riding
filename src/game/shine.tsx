@@ -7,9 +7,16 @@ import type { CourseLook } from './content/skies';
 const shiny = new Set<THREE.MeshStandardMaterial>();
 let sky: THREE.Texture | null = null;
 
+/** With no sky to reflect (on Low), bare metal would be black: more like paint then. */
+function light(m: THREE.MeshStandardMaterial): void {
+  m.envMap = sky;
+  m.metalness = sky ? m.userData.metalness : Math.min(m.userData.metalness, 0.35);
+}
+
 /** Makes a material reflect the sky; `release` it when done, unless it's kept for good. */
 export function shine<T extends THREE.MeshStandardMaterial>(m: T): T {
-  m.envMap = sky;
+  m.userData.metalness ??= m.metalness; // a copy keeps the first one's
+  light(m);
   shiny.add(m);
   return m;
 }
@@ -22,7 +29,7 @@ export function release(m: THREE.Material): void {
 function reflect(to: THREE.Texture | null): void {
   sky = to;
   for (const m of shiny) {
-    m.envMap = to;
+    light(m);
     m.needsUpdate = true;
   }
 }

@@ -13,10 +13,11 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
-import type { ClientMsg, HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase } from '../shared/protocol.ts';
+import type { ClientMsg, HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase, Spot } from '../shared/protocol.ts';
 import { DAILY_RACES, dayOf, type DailyRace, type DailyRide } from '../shared/daily.ts';
 import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
+import { clampKit, type Kit, WEAPONS } from '../shared/kit.ts';
 import { clampRider, type RiderId } from '../shared/riders.ts';
 import { CODE_LENGTH, isRoomCode } from '../shared/roomCode.ts';
 import { clampSettings, DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings.ts';
@@ -68,14 +69,18 @@ const START_COOLDOWN_MS = 5000; // between one race starting or being cancelled 
 const STATE_MIN_GAP_MS = 1000 / 30; // position updates relayed at most 30 times a second (the game sends 15)
 const MAX_BUFFERED_BYTES = 1 << 20; // a client this far behind on reading is cut off
 const KICK_COOLDOWN_MS = 1000; // between one racer's kicks (the game allows one every 1.2 s)
+const KICK_LAG_MS = 200; // attacks may arrive this much closer together than they were made
 const KICK_MAX_DIST = 8; // m between last reported positions: kick reach is 3.2, plus lag both ways
+const ATTACK_LAG_DIST = 6; // m past a weapon's reach, for lag both ways
 const MOUNT_MAX_DIST = 7; // m: getting on reaches 2.6, plus lag both ways
 const MOUNT_COOLDOWN_MS = 400;
 const MOUNT_GRACE_MS = 2000;
+const SWAP_GRACE_MS = 1000;
 /** Player modes in state messages (see Snapshot.m). */
 const MODE_RIDE = 0;
 const MODE_FOOT = 1;
 const MODE_DOUBLE = 2;
+const MODE_THROWN = 3;
 
 // Sanity bounds for what a client reports. Racing is client-authoritative, so these only stop
 // impossible values, not a carefully faked time.
@@ -303,6 +308,7 @@ interface Player {
   name: string;
   horse: HorseChoice;
   rider: RiderId;
+  kit: Kit;
   ws: WebSocket;
   /** Network key (see clientKey): players on one network have one vote between them. */
   net: string;
@@ -314,10 +320,14 @@ interface Racer {
   name: string;
   horse: HorseChoice;
   rider: RiderId;
+  kit: Kit;
   /** Last reported mode (MODE_RIDE...), and whose horse they're riding double on (null = none). */
   mode: number;
   carrier: number | null;
   lastMountAt: number;
+  /** Where their horse is, ridden or waiting (null until they've said), and when it last changed hands. */
+  horseAt: Spot | null;
+  swappedAt: number;
   time: number | null;
   penalty: number;
   left: boolean;
@@ -325,6 +335,7 @@ interface Racer {
   x: number;
   z: number;
   lastKickAt: number;
+  lastAttackAt: number;
 }
 
 /** One room: its players (join order), course settings and the race, if one is on. */
@@ -485,7 +496,7 @@ function broadcastLobby(room: Room): void {
   room.lobbyTimer = setTimeout(() => sendLobbyNow(room), wait);
 }
 
-const playerInfo = (room: Room): PlayerInfo[] => room.players.map((p) => ({ id: p.id, name: p.name, horse: p.horse, rider: p.rider }));
+const playerInfo = (room: Room): PlayerInfo[] => room.players.map((p) => ({ id: p.id, name: p.name, horse: p.horse, rider: p.rider, kit: p.kit }));
 
 function sendLobbyNow(room: Room): void {
   room.lobbyTimer = null;
@@ -512,18 +523,22 @@ function startRace(room: Room): void {
     name: p.name,
     horse: p.horse,
     rider: p.rider,
+    kit: p.kit,
     mode: MODE_RIDE,
     carrier: null,
     lastMountAt: -Infinity,
+    horseAt: null,
+    swappedAt: -Infinity,
     time: null,
     penalty: 0,
     left: false,
     x: NaN,
     z: NaN,
     lastKickAt: -Infinity,
+    lastAttackAt: -Infinity,
   }));
   const seed = Math.floor(Math.random() * 2 ** 31);
-  broadcast(room, { t: 'countdown', seed, settings: room.settings, racers: room.racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse, rider: r.rider })) });
+  broadcast(room, { t: 'countdown', seed, settings: room.settings, racers: room.racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse, rider: r.rider, kit: r.kit })) });
   broadcastLobby(room);
   room.raceTimer = setTimeout(() => endRace(room), RACE_TIMEOUT_MS);
   console.log(`Room ${room.code}: race started (seed ${seed}, ${JSON.stringify(room.settings)}) with ${room.racers.length} riders`);
@@ -884,13 +899,14 @@ function playRace(ws: WebSocket, link: Link): void {
   const withinLobbyRate = rateLimit(LOBBY_RATE, LOBBY_BURST);
   const withinHorseRate = rateLimit(HORSE_RATE, HORSE_BURST);
   const withinRiderRate = rateLimit(HORSE_RATE, HORSE_BURST);
+  const withinKitRate = rateLimit(HORSE_RATE, HORSE_BURST);
   const withinSettingsRate = rateLimit(SETTINGS_RATE, SETTINGS_BURST);
   let lastStateAt = -Infinity;
 
   /** Into `room` as a player (the first one in a new room is its host). */
-  const enter = (room: Room, msg: { name?: unknown; horse?: unknown; rider?: unknown }) => {
+  const enter = (room: Room, msg: { name?: unknown; horse?: unknown; rider?: unknown; kit?: unknown }) => {
     link.joined();
-    me = { id: nextId++, name: cleanName(msg.name, room.players.map((p) => p.name)), horse: clampHorse(msg.horse), rider: clampRider(msg.rider), ws, net, room };
+    me = { id: nextId++, name: cleanName(msg.name, room.players.map((p) => p.name)), horse: clampHorse(msg.horse), rider: clampRider(msg.rider), kit: clampKit(msg.kit), ws, net, room };
     room.players.push(me);
     send(ws, { t: 'welcome', id: me.id, code: room.code });
     broadcastLobby(room);
@@ -950,6 +966,14 @@ function playRace(ws: WebSocket, link: Link): void {
         const rider = clampRider(msg.rider);
         if (rider === me.rider) break;
         me.rider = rider;
+        broadcastLobby(room);
+        break;
+      }
+      case 'kit': {
+        if (!withinKitRate()) break;
+        const kit = clampKit(msg.kit);
+        if (JSON.stringify(kit) === JSON.stringify(me.kit)) break;
+        me.kit = kit;
         broadcastLobby(room);
         break;
       }
@@ -1026,6 +1050,11 @@ function playRace(ws: WebSocket, link: Link): void {
           // On foot or riding double: where their horse waits.
           const parked = msg.m === MODE_FOOT || msg.m === MODE_DOUBLE;
           if (parked && ![msg.hx, msg.hy, msg.hz, msg.hh].every((v) => inRange(v, -MAX_COORD, MAX_COORD))) break;
+          // Just after horses are swapped, both players' states still tell of the old ones for a moment.
+          const swapped = now - racer.swappedAt < SWAP_GRACE_MS;
+          if (swapped && parked && racer.mode === MODE_RIDE) break;
+          // Thrown off, their horse stays where it was.
+          if (!swapped && msg.m !== MODE_THROWN) racer.horseAt = parked ? { x: msg.hx!, y: msg.hy!, z: msg.hz!, h: msg.hh! } : { x: msg.x, y: msg.y, z: msg.z, h: msg.h };
           lastStateAt = now;
           racer.x = msg.x;
           racer.z = msg.z;
@@ -1035,7 +1064,8 @@ function playRace(ws: WebSocket, link: Link): void {
           if (racer.mode !== MODE_DOUBLE) endDouble(room, racer);
           if (racer.mode !== MODE_RIDE) dropPassengers(room, racer);
           const out: ServerMsg = { t: 'state', id: me.id, rt: msg.rt, x: msg.x, y: msg.y, z: msg.z, h: msg.h, s: msg.s, p: msg.p, m: racer.mode };
-          if (parked) Object.assign(out, { hx: msg.hx, hy: msg.hy, hz: msg.hz, hh: msg.hh });
+          const at = racer.horseAt;
+          if (parked && at) Object.assign(out, { hx: at.x, hy: at.y, hz: at.z, hh: at.h });
           if (racer.carrier !== null) out.c = racer.carrier;
           broadcast(room, out, me.id);
         }
@@ -1056,6 +1086,22 @@ function playRace(ws: WebSocket, link: Link): void {
         broadcast(room, { t: 'mount', id: racer.id, carrier: target.id });
         break;
       }
+      case 'steal': {
+        if (!racer) break;
+        if (racer.mode !== MODE_FOOT || racer.carrier !== null || now - racer.lastMountAt < MOUNT_COOLDOWN_MS) break;
+        const from = room.racers.find((r) => r.id === msg.target);
+        if (!from || from === racer || from.time !== null || from.left || from.mode === MODE_RIDE) break;
+        const taken = from.horseAt;
+        const left = racer.horseAt;
+        if (!taken || !left || !(Math.hypot(taken.x - racer.x, taken.z - racer.z) <= MOUNT_MAX_DIST)) break;
+        [racer.horse, from.horse] = [from.horse, racer.horse];
+        racer.horseAt = taken;
+        from.horseAt = left;
+        racer.mode = MODE_RIDE;
+        racer.lastMountAt = racer.swappedAt = from.swappedAt = now;
+        broadcast(room, { t: 'steal', id: racer.id, from: from.id, taken, left });
+        break;
+      }
       case 'dismount':
         if (!racer) break;
         endDouble(room, racer);
@@ -1069,6 +1115,16 @@ function playRace(ws: WebSocket, link: Link): void {
         if (!(Math.hypot(target.x - racer.x, target.z - racer.z) <= KICK_MAX_DIST)) break;
         racer.lastKickAt = now;
         broadcast(room, { t: 'kick', by: racer.id, target: target.id, x: racer.x, z: racer.z }, me.id);
+        break;
+      }
+      case 'attack': {
+        if (!racer || racer.time !== null || racer.mode === MODE_FOOT) break;
+        const { reach, cooldown } = WEAPONS[racer.kit.weapon];
+        if (now - racer.lastAttackAt < cooldown * 1000 - KICK_LAG_MS) break;
+        const target = room.racers.find((r) => r.id === msg.target);
+        const hits = target && target !== racer && target.time === null && !target.left && Math.hypot(target.x - racer.x, target.z - racer.z) <= reach + ATTACK_LAG_DIST;
+        racer.lastAttackAt = now;
+        broadcast(room, { t: 'attack', by: racer.id, target: hits ? target.id : null, x: racer.x, z: racer.z }, me.id);
         break;
       }
       case 'finish':

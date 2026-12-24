@@ -27,16 +27,18 @@ function showJump(el: HTMLElement, race: RaceState): void {
   el.replaceChildren(text);
 }
 
+const by = (what: string, session: OnlineSession | null) => (session?.kickedBy ? `${what} BY ${session.kickedBy.toUpperCase()}` : what);
+
 /** The one line that matters most right now. */
 function statusText(race: RaceState, session: OnlineSession | null): string {
-  if (race.thrown > 0) return `${race.thrownCause}: THROWN OFF! BACK TO THE CHECKPOINT`;
-  if (race.time - race.lastThrownTime < 4.5) return 'BACK ON: TAP ▲ TO GO';
+  if (race.thrown > 0) return race.pulledOff ? `${by(race.thrownCause, session)}: KNOCKED OFF!` : `${race.thrownCause}: THROWN OFF! BACK TO THE CHECKPOINT`;
+  if (race.mode === 'ride' && race.time - race.lastThrownTime < 4.5) return 'BACK ON: TAP ▲ TO GO';
   if (pastFinish(race)) return 'MISSED THE FINISH: GO BACK THROUGH IT';
   if (race.time - race.lastRearTime < 1.5) return `${race.rearCause}: THE HORSE REARS!`;
   if (race.time - race.lastBiteTime < 1.2) return 'BITTEN!';
   if (race.spook > 0) return 'SPOOKED!';
   if (race.time - race.alertTime < 2.5) return race.alert;
-  if (race.time - race.lastKickedTime < 1.5) return session?.kickedBy ? `KICKED BY ${session.kickedBy.toUpperCase()}!` : 'KICKED!';
+  if (race.time - race.lastKickedTime < 1.5) return `${by(race.kickedHow, session)}!`;
   if (race.time - race.lastMissTime < 1.5) return `MISSED FENCE! +${PENALTY_MISSED} s`;
   if (race.circle) return race.time - race.lastRefusalTime < 6 ? 'REFUSED: CIRCLING BACK' : 'TOO SLOW: CIRCLING BACK';
   if (race.inDitch) return 'IN THE DITCH!';
@@ -44,7 +46,12 @@ function statusText(race: RaceState, session: OnlineSession | null): string {
   if (race.blown) return 'OUT OF STAMINA: RECOVERING';
   if (race.stamina < 30 && race.gait === 'gallop') return 'STAMINA LOW: SLOW DOWN';
   if (race.mode === 'double') return `RIDING WITH ${(session?.opponents.get(race.carrier)?.name ?? '').toUpperCase()}`;
-  if (race.mode === 'foot') return race.mountAction === 'on' ? 'GET ON YOUR HORSE' : race.mountAction === 'with' ? `RIDE WITH ${race.mountName.toUpperCase()}?` : '';
+  if (race.mode === 'foot') {
+    if (race.mountAction === 'on') return 'GET ON YOUR HORSE';
+    if (race.mountAction) return `${race.mountAction === 'with' ? 'RIDE WITH' : 'TAKE THE HORSE OF'} ${race.mountName.toUpperCase()}?`;
+    const away = Math.hypot(race.horseX - race.x, race.horseZ - race.z);
+    return away > 6 ? `YOUR HORSE IS ${Math.round(away)} m ${race.horseZ > race.z ? 'AHEAD' : 'BACK'}` : '';
+  }
   if (race.loaded) return 'CARRYING A PASSENGER';
   if (race.time < 4 && race.pace === 0) return 'TAP ▲ TO GO';
   if (race.nearCliff) return 'CLIFF EDGE!';

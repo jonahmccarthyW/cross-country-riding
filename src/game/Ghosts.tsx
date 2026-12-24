@@ -10,6 +10,7 @@ import { groundY, terrainY, type Course } from '../sim/course';
 import { MODE_DOUBLE, MODE_FOOT } from '../sim/race';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from './Horse';
 import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from './Rider';
+import { sinceStrike, Weapon } from './Weapon';
 
 function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course: Course; session: OnlineSession; fine: boolean }) {
   const rig = useMemo(createHorseRig, []);
@@ -73,7 +74,7 @@ function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course
     if (p.y < ground) p.y = ground;
     p.air = p.y - ground;
     p.sinceKick = now - opponent.kickAt;
-    p.sinceKicked = now - opponent.hitAt;
+    p.sinceKicked = now < opponent.hitAt ? Infinity : now - opponent.hitAt; // a blow on its way
     p.sinceThrown = now - opponent.thrownAt;
     p.slope = off ? 0 : terrainY(course, p.x + Math.sin(p.heading), p.z + Math.cos(p.heading)) - terrainY(course, p.x, p.z);
     animateHorse(rig, p, dt);
@@ -91,6 +92,8 @@ function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course
       at.sinceThrown = now - opponent.thrownAt;
       at.thrownOnFoot = false;
       at.landY = riderGround;
+      at.weapon = opponent.weapon;
+      at.sinceAttack = sinceStrike(opponent);
       const carrier = g.m === MODE_DOUBLE ? (session.rigs.get(g.c) ?? null) : null;
       placeRider(rider.rig, riderPose, at, rig, carrier, dt);
     }
@@ -102,6 +105,7 @@ function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course
     <>
       <Horse fine={fine} rig={rig} horse={opponent.horse} cloth={RIDER_COLOURS[opponent.rider.cloth]} />
       <Rider holder={rider} rider={opponent.rider} />
+      <Weapon holder={rider} weapon={opponent.weapon} rider={opponent.rider} striker={opponent} />
       <group ref={tag}>
         <Html center zIndexRange={[10, 0]}>
           <div className="name-tag" style={{ borderColor: RIDER_COLOURS[opponent.rider.silks] }}>

@@ -318,7 +318,7 @@ export function Lobby(props: CharacterProps & {
       {props.notice && <p className="notice">{props.notice}</p>}
       <div className="lobby-body">
         <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={isHost ? props.onRemove : undefined} />
-        <CharacterPicker {...props} />
+        <CharacterPicker {...props} gear={joust ? 'armour' : 'weapon'} />
         {joust ? null : isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
         {props.code && <JoinQr code={props.code} />}
       </div>

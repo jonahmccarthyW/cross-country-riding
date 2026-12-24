@@ -9,7 +9,7 @@ import { soft } from '../game/lowpoly';
 import { silksTexture } from '../game/Rider';
 import { release } from '../game/shine';
 import { copyMetal, FINISHES } from './armour';
-import type { Metal } from './knights';
+import type { ArmourId } from '../../shared/kit';
 import { clamp01 } from '../sim/math';
 
 const PLATES: Piece[] = [
@@ -93,7 +93,7 @@ function skirtMaterial(map: THREE.Texture | null, colour: string, trim: THREE.Co
 }
 
 /** Everything the horse wears, in the rider's colours. */
-export function bard(choice: RiderChoice, metal: Metal, shadows: boolean): Dress {
+export function bard(choice: RiderChoice, metal: ArmourId, shadows: boolean): Dress {
   return (model: HorseModel) => {
     const { mesh } = model;
     const f = FINISHES[metal];
@@ -134,7 +134,7 @@ export function bard(choice: RiderChoice, metal: Metal, shadows: boolean): Dress
     piece('head', f.plate, new THREE.ConeGeometry(0.019, 0.24, 14), [0, 1.95, 1.462], OUT);
     const plume = own(new THREE.MeshStandardMaterial({ color: main, roughness: 0.9 }));
     const plume2 = own(new THREE.MeshStandardMaterial({ color: accent, roughness: 0.9 }));
-    for (let i = 0; i < 5; i++) piece('head', i % 2 ? plume2 : plume, soft([0.055, 0.24 - Math.abs(i - 2) * 0.03, 0.055], 1.25, 0.4).translate(0, 0.12, 0), [(i - 2) * 0.012, 2.0, 1.17], -0.5 + i * 0.16);
+    for (let i = 0; i < 5; i++) piece('head', i % 2 ? plume2 : plume, soft([0.055, 0.24 - Math.abs(i - 2) * 0.03, 0.055], 1.25, 0.4).translate(0, 0.12, 0), [(i - 2) * 0.012, 1.925, 1.205], -0.5 + i * 0.16);
     // War saddle: steel plates before and behind the rider.
     piece('spine_2', f.plate, soft([0.42, 0.3, 0.035], 0.82, 1.06), [0, 1.65, 0.235], 0.12);
     piece('spine_2', f.trim, soft([0.37, 0.022, 0.045]), [0, 1.8, 0.253], 0.12);

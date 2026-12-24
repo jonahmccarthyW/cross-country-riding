@@ -7,6 +7,7 @@ import { TapButton } from '../ui/Controls';
 import { HowToPlay } from '../ui/HowToPlay';
 import { PauseMenu, RaceMenuButton } from '../ui/Screens';
 import { listenKeys } from '../ui/useKeyboard';
+import { lessonText, type Lesson } from './lesson';
 import { BEAT, gapOf, offBeat, SPUR_WINDOW, type Bout, type JoustInput, type Side } from './sim';
 import { Meter } from '../ui/Hud';
 
@@ -18,37 +19,41 @@ export interface JoustHudRefs {
   dot: SVGElement | null;
   speed: HTMLElement | null;
   spur: HTMLElement | null;
+  stick: HTMLElement | null;
   brace: HTMLElement | null;
   word: HTMLElement | null;
 }
 
-export const createJoustHud = (): JoustHudRefs => ({ score: null, pass: null, target: null, dot: null, speed: null, spur: null, brace: null, word: null });
+export const createJoustHud = (): JoustHudRefs => ({ score: null, pass: null, target: null, dot: null, speed: null, spur: null, stick: null, brace: null, word: null });
 
-const ZONE_NAMES: Record<Zone, string> = { helm: 'the helm', shield: 'the shield', body: 'the body', miss: '' };
+const ZONE_NAMES: Record<Zone, string> = { helm: 'the head', shield: 'the shield', body: 'the body', miss: '' };
 
 /** What a blow came to, in a few words. */
 function blowText(s: Side): string {
   const b = s.blow;
   if (!b || b.zone === 'miss') return 'missed';
-  if (b.unhorsed) return `hit ${ZONE_NAMES[b.zone]}: UNHORSED!`;
-  return b.broken ? `broke a lance on ${ZONE_NAMES[b.zone]}: +${b.points}` : `glanced off ${ZONE_NAMES[b.zone]}`;
+  if (b.unhorsed) return `hit ${ZONE_NAMES[b.zone]}: KNOCKED OFF!`;
+  return b.broken ? `broke a lance on ${ZONE_NAMES[b.zone]}: +${b.points}` : `hit ${ZONE_NAMES[b.zone]} too slowly: no points`;
 }
 
 function wordFor(b: Bout): string {
   if (b.phase === 'past' || b.phase === 'over') return !b.me.blow ? '' : `You ${blowText(b.me)}\nThey ${blowText(b.foe)}`;
-  if (b.phase === 'salute') return b.pass > PASSES ? 'All square! Ride again' : b.t > 1.2 ? 'Get ready' : '';
+  if (b.phase === 'salute') return b.pass > PASSES ? 'A draw! Ride again' : b.t > 1.2 ? 'Get ready' : '';
   if (b.me.brace > 0) return 'BRACED';
   if (b.spur && b.t - b.spur.at < 0.45) return b.spur.good ? 'GOOD SPUR!' : 'OFF THE BEAT';
   // The first pass talks you through it.
   if (b.pass > 1) return '';
   const gap = gapOf(b);
-  return gap > 100 ? 'Tap SPUR as the ring closes' : gap > 45 ? 'AIM: put the red dot on them' : gap > 20 ? 'Get ready to BRACE' : b.me.braced ? '' : 'BRACE!';
+  return gap > 100 ? 'GO FAST: tap SPUR as the ring closes' : gap > 45 ? 'AIM: put the red dot on the knight' : gap > 20 ? 'Get ready to BRACE' : b.me.braced ? '' : 'BRACE!';
 }
 
-export function updateJoustHud(r: JoustHudRefs, b: Bout): void {
+export function updateJoustHud(r: JoustHudRefs, b: Bout, lesson: Lesson | null): void {
+  const taught = lesson && lessonText(lesson, b);
   setText(r.score, `${b.me.points} – ${b.foe.points}`);
-  setText(r.pass, b.pass > PASSES ? 'Decider' : `Pass ${b.pass} of ${PASSES}`);
-  setText(r.word, wordFor(b));
+  setText(r.pass, lesson ? 'Practice' : b.pass > PASSES ? 'Decider' : `Round ${b.pass} of ${PASSES}`);
+  setText(r.word, taught?.text || wordFor(b));
+  r.word?.classList.toggle('lesson', !!taught?.text);
+  r.stick?.classList.toggle('now', taught?.control === 'stick');
   const riding = b.phase === 'charge';
   if (r.target) {
     r.target.style.opacity = riding ? '1' : '0.35';
@@ -160,6 +165,7 @@ export function JoustControls({ input, refs, onPause }: { input: JoustInput; ref
       <div className="controls" onContextMenu={(e) => e.preventDefault()}>
         <div
           className="ctl joust-stick"
+          ref={(e) => { refs.stick = e; }}
           onPointerDown={(e) => {
             e.preventDefault();
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -189,16 +195,21 @@ export function JoustControls({ input, refs, onPause }: { input: JoustInput; ref
   );
 }
 
-export function JoustSetup({ onStart, onFriend, connecting, onBack, ...character }: CharacterProps & { onStart: () => void; onFriend: () => void; connecting: boolean; onBack: () => void }) {
+export function JoustSetup({ onStart, onPractice, onFriend, connecting, onBack, ...character }: CharacterProps & { onStart: () => void; onPractice: () => void; onFriend: () => void; connecting: boolean; onBack: () => void }) {
   const [help, setHelp] = useState(false);
   if (help) return <HowToPlay joust onBack={() => setHelp(false)} />;
   return (
     <div className="overlay joust-setup">
       <h1>Joust</h1>
-      <button className="secondary" onClick={() => setHelp(true)}>
-        How to play
-      </button>
-      <CharacterPicker {...character} preview={false} />
+      <div className="menu-row">
+        <button className="secondary" onClick={() => setHelp(true)}>
+          How to play
+        </button>
+        <button className="secondary" onClick={onPractice} disabled={connecting}>
+          Practice
+        </button>
+      </div>
+      <CharacterPicker {...character} gear="armour" preview={false} />
       <div className="menu-row">
         <button className="secondary" onClick={onBack} disabled={connecting}>
           Back

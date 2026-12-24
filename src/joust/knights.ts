@@ -1,14 +1,13 @@
 // The knights you meet in the tournament, in order, and what each one's armour is made of.
 import type { HorseChoice } from '../../shared/horses';
+import type { ArmourId } from '../../shared/kit';
 import { DEFAULT_RIDER, type RiderChoice } from '../../shared/riders';
-
-export type Metal = 'steel' | 'gilded' | 'black';
 
 export interface Opponent {
   name: string;
   /** 0 .. 1 */
   skill: number;
-  metal: Metal;
+  metal: ArmourId;
   horse: HorseChoice;
   rider: RiderChoice;
 }

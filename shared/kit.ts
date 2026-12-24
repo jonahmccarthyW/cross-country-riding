@@ -1,0 +1,62 @@
+// What a player carries: a weapon for races, and the colour of their armour for jousting. Shared by client and server
+// (runtime code, no imports, erasable TypeScript only).
+
+export const ARMOURS = {
+  steel: 'Steel',
+  gilded: 'Gold',
+  black: 'Black',
+  red: 'Red',
+  blue: 'Blue',
+  green: 'Green',
+  purple: 'Purple',
+  pink: 'Pink',
+  white: 'White',
+} as const;
+export type ArmourId = keyof typeof ARMOURS;
+
+export interface Weapon {
+  name: string;
+  /** On the button. */
+  verb: string;
+  /** What it does, for the menu. */
+  how: string;
+  /** How far it reaches (m), and how straight ahead they must be: the cosine of the widest angle (−1 = all round). */
+  reach: number;
+  ahead: number;
+  /** Seconds between uses. */
+  cooldown: number;
+  /** Seconds before it leaves your hand, and how fast it flies then (m/s). */
+  delay: number;
+  flies: number;
+  /** Knocks them off at the first hit; if not, a second hit soon after does. */
+  unseats: boolean;
+  /** What the rider it hits is told. */
+  done: string;
+}
+
+export const WEAPONS = {
+  lasso: { name: 'Lasso', verb: 'LASSO', how: 'Ropes a rider ahead of you and pulls them off.', reach: 13, ahead: 0.7, cooldown: 7, delay: 0.4, flies: 24, unseats: true, done: 'LASSOED' },
+  sword: { name: 'Sword', verb: 'SWORD', how: 'Hits a rider beside you. Two quick hits knock them off.', reach: 3.6, ahead: -1, cooldown: 1.5, delay: 0.2, flies: Infinity, unseats: false, done: 'HIT' },
+  book: { name: 'Magic book', verb: 'FIREBALL', how: 'Throws a fireball a long way. Two quick hits knock them off.', reach: 32, ahead: 0.9, cooldown: 3.5, delay: 0.3, flies: 26, unseats: false, done: 'BURNED' },
+  lance: { name: 'Lance', verb: 'LANCE', how: 'Knocks off a rider just in front of you.', reach: 5, ahead: 0.75, cooldown: 5, delay: 0.25, flies: Infinity, unseats: true, done: 'JOUSTED' },
+} as const satisfies Record<string, Weapon>;
+export type WeaponId = keyof typeof WEAPONS;
+
+/** Seconds from using a weapon to it reaching something `d` metres away. */
+export const timeToHit = (id: WeaponId, d: number) => WEAPONS[id].delay + d / WEAPONS[id].flies;
+
+export interface Kit {
+  weapon: WeaponId;
+  armour: ArmourId;
+}
+
+export const DEFAULT_KIT: Kit = { weapon: 'lasso', armour: 'steel' };
+
+/** A kit there is, from anything. */
+export function clampKit(raw: unknown): Kit {
+  const { weapon, armour } = (raw && typeof raw === 'object' ? raw : {}) as { weapon?: unknown; armour?: unknown };
+  return {
+    weapon: typeof weapon === 'string' && Object.hasOwn(WEAPONS, weapon) ? (weapon as WeaponId) : DEFAULT_KIT.weapon,
+    armour: typeof armour === 'string' && Object.hasOwn(ARMOURS, armour) ? (armour as ArmourId) : DEFAULT_KIT.armour,
+  };
+}

@@ -1,11 +1,11 @@
 // A knight: the game's own rider in a full suit of plate, with a shield and a lance. Built in code from
 // turned and rounded shapes, each hung from the rider's joints so it moves with them.
+import type { ArmourId } from '../../shared/kit';
 import * as THREE from 'three';
 import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
 import { edge, egg, soft } from '../game/lowpoly';
 import { buildRider, placeOnSeat, SHIN, silksTexture, THIGH, TORSO, type RiderParts, type RiderRig } from '../game/Rider';
 import { shine } from '../game/shine';
-import type { Metal } from './knights';
 
 // ---------- Metals ----------
 
@@ -21,10 +21,19 @@ interface Finish {
   trim: THREE.MeshStandardMaterial;
 }
 
-export const FINISHES: Record<Metal, Finish> = {
+/** Coloured plate, trimmed with gold. */
+const enamel = (plate: string, lame: string): Finish => ({ plate: steel(plate, 0.28), lame: steel(lame, 0.36), trim: steel('#e0a83c', 0.28) });
+
+export const FINISHES: Record<ArmourId, Finish> = {
   steel: { plate: steel('#d3d8e0', 0.24), lame: steel('#a4abb6', 0.34), trim: steel('#e0a83c', 0.28) },
   gilded: { plate: steel('#e7b650', 0.25), lame: steel('#c9ccd2', 0.3), trim: steel('#f4e2b0', 0.25) },
   black: { plate: steel('#3a3d45', 0.3), lame: steel('#23252b', 0.38), trim: steel('#b3262a', 0.35) },
+  red: enamel('#c0262c', '#7d1a20'),
+  blue: enamel('#2c62c9', '#1b3d80'),
+  green: enamel('#2a8f4c', '#1a5a31'),
+  purple: enamel('#7a3fc0', '#4b2678'),
+  pink: enamel('#e76ba6', '#a8436f'),
+  white: enamel('#f7f5ef', '#c4c2bc'),
 };
 const DARK = new THREE.MeshBasicMaterial({ color: '#07080a' });
 
@@ -250,7 +259,8 @@ function spiral(main: string, accent: string): THREE.Texture {
   return t;
 }
 
-function buildLance(f: Finish, choice: RiderChoice, shadows: boolean): Lance & { dispose: () => void } {
+/** Its guard and point in this finish, its shaft in the rider's colours. */
+export function buildLance(f: Finish, choice: RiderChoice, shadows: boolean): Lance & { dispose: () => void } {
   const root = new THREE.Group();
   const front = new THREE.Group();
   front.position.z = BREAK_AT;
@@ -305,7 +315,7 @@ export interface KnightModel {
   dispose: () => void;
 }
 
-export function buildKnight(choice: RiderChoice, metal: Metal, shadows: boolean): KnightModel {
+export function buildKnight(choice: RiderChoice, metal: ArmourId, shadows: boolean): KnightModel {
   const f = FINISHES[metal];
   let worn!: ReturnType<typeof putOn>;
   const rig = buildRider(choice, shadows, (on) => void (worn = putOn(on, f, choice)));
