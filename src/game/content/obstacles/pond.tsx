@@ -17,7 +17,7 @@ export const pond: ObstacleLook = {
           <planeGeometry args={[w + 2, waterDepth + 1.5]} />
           <meshLambertMaterial map={tex('earth', Math.round(w / 2), 4)} color="#8a7a5e" />
         </mesh>
-        <Water w={w} d={waterDepth} y={POND_SURFACE} z={POND_ENTRY / 2} />
+        <Water simple={look.simple} w={w} d={waterDepth} y={POND_SURFACE} z={POND_ENTRY / 2} />
         <mesh geometry={reedMesh} position-z={POND_ENTRY / 2}>
           <meshLambertMaterial color="#6f8f3a" flatShading />
         </mesh>

@@ -45,7 +45,7 @@ function wornEarth(course: Course): THREE.BufferGeometry | null {
 
 export function Obstacles({ course, quality }: { course: Course; quality: QualitySettings }) {
   const xc = course.kind === 'xc';
-  const look: Look = { shadows: quality.shadows };
+  const look: Look = { shadows: quality.shadows, simple: !quality.detail };
   const ropes = useMemo(() => routeRopes(course), [course]);
   const worn = useMemo(() => wornEarth(course), [course]);
   const cards = fenceCards(course);

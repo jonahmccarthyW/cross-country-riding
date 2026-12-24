@@ -12,6 +12,7 @@ import { ANIMAL_RANGE, type RaceState } from '../sim/race';
 import { ANIMAL_LOOKS, type AnimalLook, type Clip, type Racer } from './content/animals';
 import { stride } from './clips';
 import type { QualitySettings } from './quality';
+import { Ready } from './WarmUp';
 
 /** Beyond this from the camera (m), animals stand level and are animated less often. */
 const CLOSE = 60;
@@ -200,7 +201,9 @@ export function Animals({ course, raceRef, racers, quality }: { course: Course; 
     <>
       {types.map((t) => (
         <Suspense key={t} fallback={null}>
-          <Kind type={t} race={race} raceRef={raceRef} racers={racers} quality={quality} />
+          <Ready>
+            <Kind type={t} race={race} raceRef={raceRef} racers={racers} quality={quality} />
+          </Ready>
         </Suspense>
       ))}
     </>

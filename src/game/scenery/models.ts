@@ -22,7 +22,7 @@ export interface SceneryModel {
   /** From a distance; the same parts if the model is light enough. */
   far: ModelPart[];
   height: number;
-  /** Between these distances (m, along the course) the near version fades into the far one. Null: there's only one. */
+  /** Between these distances (m, from the camera) the near version fades into the far one. Null: there's only one. */
   swap: [number, number] | null;
 }
 

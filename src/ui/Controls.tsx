@@ -1,5 +1,6 @@
 import { useEffect, useState, type PointerEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { GAITS, type RaceInput, type RaceState } from '../sim/race';
+import { Icon } from './Icon';
 import { useKeyboard } from './useKeyboard';
 
 type HoldKey = 'left' | 'right';
@@ -7,7 +8,7 @@ type HoldKey = 'left' | 'right';
 const PACE_NAMES = ['HALT', 'WALK', 'TROT', 'CANTER', 'GALLOP'];
 const FOOT_NAMES = ['STAND', 'WALK', 'RUN'];
 
-function HoldButton({ input, k, label, keyName, className }: { input: RaceInput; k: HoldKey; label: string; keyName: string; className: string }) {
+function HoldButton({ input, k, label, keyName, className }: { input: RaceInput; k: HoldKey; label: ReactNode; keyName: string; className: string }) {
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -87,7 +88,7 @@ export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef
       <div className="controls-pace">
         {pace < top ? (
           <TapButton input={input} k="faster" keyName="↑" className="ctl-pace">
-            <span className="ctl-arrow">▲</span>
+            <Icon name="up" />
             {names[pace + 1]}
           </TapButton>
         ) : (
@@ -96,7 +97,7 @@ export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef
         <span className="ctl-pace-now">{names[pace]}</span>
         {pace > 0 ? (
           <TapButton input={input} k="slower" keyName="↓" className="ctl-pace">
-            <span className="ctl-arrow">▼</span>
+            <Icon name="down" />
             {names[pace - 1]}
           </TapButton>
         ) : (
@@ -126,8 +127,8 @@ export function Controls({ input, raceRef, online }: { input: RaceInput; raceRef
           </TapButton>
         </div>
         <div className="controls-steer">
-          <HoldButton input={input} k="left" label="◀" keyName="←" className="ctl-steer" />
-          <HoldButton input={input} k="right" label="▶" keyName="→" className="ctl-steer" />
+          <HoldButton input={input} k="left" label={<Icon name="left" />} keyName="←" className="ctl-steer" />
+          <HoldButton input={input} k="right" label={<Icon name="right" />} keyName="→" className="ctl-steer" />
         </div>
       </div>
     </div>

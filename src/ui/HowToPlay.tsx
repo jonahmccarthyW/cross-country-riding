@@ -1,7 +1,9 @@
 // How to play, for whichever way you're playing: keys where there's a keyboard, buttons on a phone (styles.css).
+import type { ReactNode } from 'react';
+import { Icon } from './Icon';
 
 /** What to press. */
-function Press({ button, keys }: { button: string; keys: string }) {
+function Press({ button, keys }: { button: ReactNode; keys: string }) {
   return (
     <>
       <b className="on-touch">{button}</b>
@@ -10,22 +12,29 @@ function Press({ button, keys }: { button: string; keys: string }) {
   );
 }
 
-const RIDING = [
-  { what: 'Go faster or slower', button: '▲ ▼', keys: '↑ ↓', how: 'One pace at a time, up to a gallop. Galloping tires your horse; cantering rests it.' },
-  { what: 'Turn', button: '◀ ▶', keys: '← →', how: 'Slow down for tight turns.' },
+interface Step {
+  what: string;
+  button: ReactNode;
+  keys: string;
+  how: string;
+}
+
+const RIDING: Step[] = [
+  { what: 'Go faster or slower', button: <><Icon name="up" /> <Icon name="down" /></>, keys: '↑ ↓', how: 'One pace at a time, up to a gallop. Galloping tires your horse; cantering rests it.' },
+  { what: 'Turn', button: <><Icon name="left" /> <Icon name="right" /></>, keys: '← →', how: 'Slow down for tight turns.' },
   { what: 'Jump', button: 'JUMP', keys: 'Space', how: 'Canter or gallop straight at the fence, between its flags, and jump just before it. Too slow and the horse stops and circles back.' },
   { what: 'Kick', button: 'KICK', keys: 'K', how: 'Shoves a rider beside you, or drives an animal off. Not bears or bulls.' },
   { what: 'Get off and on', button: 'GET OFF', keys: 'F', how: 'Stop first. Online you can climb up behind a friend.' },
-  { what: 'Leave the race', button: '✕', keys: 'Esc', how: 'Online you go back to the room.' },
+  { what: 'Leave the race', button: <Icon name="close" />, keys: 'Esc', how: 'Online you go back to the room.' },
 ];
 
-const JOUSTING = [
+const JOUSTING: Step[] = [
   { what: '1. Spur', button: 'SPUR', keys: 'Space', how: 'Tap as the ring closes on the button. Good taps make you faster, and only a fast lance breaks.' },
   { what: '2. Aim', button: 'the left stick', keys: 'arrow keys', how: 'Put the red dot on the other knight: helm 3, shield 2, body 1.' },
   { what: '3. Brace', button: 'BRACE', keys: 'B', how: 'Tap when it lights up, just before you meet, or you may be knocked off. Once a pass.' },
 ];
 
-function Steps({ title, goal, steps }: { title: string; goal: string; steps: typeof RIDING }) {
+function Steps({ title, goal, steps }: { title: string; goal: string; steps: Step[] }) {
   return (
     <div className="panel how">
       <h2>{title}</h2>

@@ -12,7 +12,7 @@ const style = (name: string, made: string, edge?: EdgeKind): FenceStyle => ({
         <planeGeometry args={[w + 0.6, o.depth + 0.6]} />
         <meshLambertMaterial map={tex('earth', Math.round(w / 2), 2)} />
       </mesh>
-      <Water w={w} d={o.depth} y={0.05} />
+      <Water simple={look.simple} w={w} d={o.depth} y={0.05} />
       {edge && [-1, 1].map((s) => <Edge key={s} kind={edge} w={w} h={0.1} d={0.25} z={s * (o.depth / 2 + 0.12)} look={look} />)}
     </group>
   ),

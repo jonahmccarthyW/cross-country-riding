@@ -5,7 +5,8 @@
 :root {
   --green: #123528;
   --cream: #f7f0de;
-  --brass: #e6b84a;
+  --brass: #f4c63f;
+  --plate: rgba(9, 32, 24, 0.74);
   --display: Georgia, 'Times New Roman', serif;
 }
 
@@ -58,7 +59,7 @@ body,
   width: min(360px, 70vw);
   padding: 8px 12px;
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--plate);
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
@@ -133,7 +134,7 @@ body,
   text-align: center;
   font-weight: 800;
   letter-spacing: 0.1em;
-  color: #ffd84a;
+  color: var(--brass);
 }
 
 /* Name of the fence coming up: a yellow TV caption under the panel */
@@ -144,7 +145,7 @@ body,
   transform: translateX(-50%);
   padding: 3px 12px;
   border-radius: 4px;
-  background: #ffd84a;
+  background: var(--brass);
   color: #1b1b1b;
   font-size: 14px;
   font-weight: 800;
@@ -194,9 +195,8 @@ body,
   font-size: 15px;
 }
 
-.ctl-arrow {
+.ctl-pace .icon {
   font-size: 22px;
-  line-height: 1;
 }
 
 /* Where an arrow would be at the top or bottom pace, so the other one doesn't move */
@@ -209,7 +209,7 @@ body,
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: #ffd84a;
+  color: var(--brass);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
@@ -314,59 +314,208 @@ body,
   text-align: left;
 }
 
-/* Horse and rider: a preview, and menus to pick them from */
+/* Horse and rider: a preview, and what they are */
 .horse-preview {
   width: 100% !important;
-  height: 190px !important;
+  height: clamp(190px, 32vh, 300px) !important;
   border-radius: 10px;
   background: linear-gradient(#bfe3ff, #e6f4ff);
 }
 
-/* One dot per coat colour */
-.coat-dots {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
-  gap: 6px;
-  justify-items: center;
-}
-
-.coat-dots button {
-  width: 100%;
-  max-width: 36px;
-  aspect-ratio: 1;
-  padding: 0;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-radius: 50%;
-}
-
-.coat-dots button.active {
-  border-color: #ffd84a;
-  box-shadow: 0 0 0 2px #ffd84a;
-}
-
-.choice {
+/* What you ride, under its picture: opens the stable */
+.yours {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-weight: 700;
-}
-
-.choice span {
-  width: 3em;
+  gap: 12px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: var(--cream);
+  color: var(--green);
+  font: inherit;
+  font-size: 14px;
   text-align: left;
 }
 
-.choice select {
+.yours span {
   flex: 1;
-  min-width: 0;
-  height: 44px;
-  padding: 0 10px;
-  border: 1px solid rgba(247, 240, 222, 0.3);
-  border-radius: 10px;
+}
+
+.yours strong {
+  display: block;
+  font: 700 19px/1.2 var(--display);
+}
+
+.yours b {
+  padding: 8px 12px;
+  border-radius: 8px;
   background: var(--green);
   color: var(--cream);
-  font: inherit;
-  font-size: 16px;
+}
+
+/* The stable: a big live horse, with pictures of the rest below it, or beside it where there's width */
+.stable {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: var(--green);
+  color: var(--cream);
+}
+
+.stable[open] {
+  display: grid;
+  grid-template: minmax(0, 38fr) minmax(0, 62fr) / minmax(0, 1fr);
+}
+
+.stable-view {
+  position: relative;
+}
+
+.stable .horse-preview {
+  height: 100% !important;
+  border-radius: 0;
+}
+
+.stable-name {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 14px);
+  left: calc(env(safe-area-inset-left) + 18px);
+  color: var(--green);
+  pointer-events: none;
+}
+
+.stable-name h2 {
+  margin: 0;
+  font: 700 30px/1.05 var(--display);
+}
+
+.stable-name p {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+
+.stable-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);
+}
+
+.stable-side .segmented button {
+  flex-basis: 0;
+}
+
+.tiles {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 8px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: rgba(247, 240, 222, 0.12);
+  color: var(--cream);
+  font: 700 13px/1.2 system-ui, sans-serif;
+  overflow: hidden;
+}
+
+.tile.active {
+  border-color: var(--brass);
+  background: var(--brass);
+  color: var(--green);
+}
+
+.tile-picture {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: linear-gradient(#bfe3ff, #e6f4ff);
+}
+
+.tile-picture img,
+.tile-picture .silk {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (min-width: 760px), (orientation: landscape) {
+  .stable[open] {
+    grid-template: minmax(0, 1fr) / minmax(0, 11fr) minmax(0, 9fr);
+  }
+}
+
+@media (min-width: 1000px) {
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .stable-side {
+    padding: 24px;
+  }
+
+  .stable-name h2 {
+    font-size: 44px;
+  }
+}
+
+/* Jockeys' silks, in two colours */
+.silk {
+  background: var(--a);
+}
+
+.silk[data-pattern='hoops'] {
+  background: repeating-linear-gradient(var(--a) 0 10px, var(--b) 10px 20px);
+}
+
+.silk[data-pattern='stripes'] {
+  background: repeating-linear-gradient(90deg, var(--a) 0 12px, var(--b) 12px 24px);
+}
+
+.silk[data-pattern='quartered'] {
+  background: conic-gradient(var(--a) 25%, var(--b) 0 50%, var(--a) 0 75%, var(--b) 0) 0 0 / 40px 40px;
+}
+
+.silk[data-pattern='diamond'] {
+  background:
+    linear-gradient(45deg, var(--b) 25%, transparent 25% 75%, var(--b) 75%) 0 0 / 24px 24px,
+    linear-gradient(-45deg, var(--b) 25%, transparent 25% 75%, var(--b) 75%) 0 0 / 24px 24px,
+    var(--a);
+}
+
+.silk[data-pattern='sash'] {
+  background: linear-gradient(115deg, var(--a) 40%, var(--b) 40% 60%, var(--a) 60%);
+}
+
+.silk[data-pattern='spots'],
+.silk[data-pattern='stars'] {
+  background: radial-gradient(circle, var(--b) 4px, transparent 4.5px) 0 0 / 18px 18px, var(--a);
+}
+
+.icon {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Lobby: players and course settings side by side, stacked on narrow screens */
@@ -393,7 +542,7 @@ body,
 
 .setting-value {
   justify-self: end;
-  color: #ffd84a;
+  color: var(--brass);
   font-weight: 700;
 }
 
@@ -402,7 +551,7 @@ body,
   width: 100%;
   height: 28px;
   margin: 0;
-  accent-color: #ffd84a;
+  accent-color: var(--brass);
   touch-action: pan-y;
 }
 
@@ -479,7 +628,7 @@ body,
 }
 
 .jump-timing .perfect {
-  color: #ffd84a;
+  color: var(--brass);
   font-size: 46px;
 }
 
@@ -517,7 +666,7 @@ body,
   justify-content: center;
   font-size: 120px;
   font-weight: 900;
-  color: #ffd84a;
+  color: var(--brass);
   text-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
   pointer-events: none;
   animation: pop 0.9s ease-out;
@@ -585,6 +734,8 @@ select:focus-visible {
 
 .big:active,
 .secondary:active,
+.yours:active,
+.tile:active,
 .mode:active {
   transform: scale(0.98);
 }
@@ -612,13 +763,23 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 16px 14px;
+  padding: 0 0 14px;
   border: none;
   border-radius: 14px;
+  overflow: hidden;
   background: var(--cream);
   color: var(--green);
   font: inherit;
   text-align: left;
+}
+
+.mode .silk {
+  height: 40px;
+  margin-bottom: 6px;
+}
+
+.mode > :not(.silk) {
+  padding-inline: 14px;
 }
 
 .mode strong {
@@ -634,6 +795,17 @@ select:focus-visible {
 @media (hover: hover) {
   .mode:hover:enabled {
     background: var(--brass);
+  }
+
+  .big:hover:enabled,
+  .yours:hover {
+    background: #ffe08a;
+  }
+
+  .secondary:hover:enabled,
+  .tile:not(.active):hover,
+  .segmented button:not(.active):hover {
+    background: #2a5a46;
   }
 }
 
@@ -674,7 +846,7 @@ select:focus-visible {
   margin-left: 8px;
   padding: 1px 6px;
   border-radius: 6px;
-  background: #ffd84a;
+  background: var(--brass);
   color: #222;
   font-size: 12px;
   font-weight: 800;
@@ -698,7 +870,7 @@ select:focus-visible {
 }
 
 .results tr.me td {
-  color: #ffd84a;
+  color: var(--brass);
   font-weight: 700;
 }
 
@@ -721,7 +893,7 @@ select:focus-visible {
 }
 
 .segmented button.active {
-  background: #ffd84a;
+  background: var(--brass);
   color: #222;
 }
 
@@ -799,7 +971,7 @@ select:focus-visible {
 }
 
 .notice {
-  color: #ffd84a;
+  color: var(--brass);
   font-weight: 700;
 }
 
@@ -907,7 +1079,7 @@ select:focus-visible {
 .room-code strong {
   font-size: 30px;
   letter-spacing: 0.15em;
-  color: #ffd84a;
+  color: var(--brass);
 }
 
 /* Get off / get on */
@@ -932,7 +1104,12 @@ select:focus-visible {
   }
 
   .mode {
-    padding: 8px 12px;
+    padding-bottom: 8px;
+  }
+
+  .mode .silk {
+    height: 14px;
+    margin-bottom: 2px;
   }
 
   .horse-preview {
@@ -1124,7 +1301,7 @@ kbd {
   content: '';
   position: absolute;
   inset: -2px;
-  border: 3px solid #ffd84a;
+  border: 3px solid var(--brass);
   border-radius: 50%;
   transform: scale(var(--ring, 1));
   pointer-events: none;

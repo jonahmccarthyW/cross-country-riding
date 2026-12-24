@@ -34,7 +34,7 @@ function bankReeds(w: number, d: number, seed: number): THREE.BufferGeometry {
 const crossing: FenceStyle = {
   name: 'The River',
   made: 'water',
-  Mesh: ({ o, w }) => {
+  Mesh: ({ o, w, look }) => {
     const d = o.depth;
     const reedMesh = useMemo(() => bankReeds(w, d, Math.floor(o.z * 5)), [o, w, d]);
     return (
@@ -43,7 +43,7 @@ const crossing: FenceStyle = {
           <planeGeometry args={[w, d + 1]} />
           <meshLambertMaterial map={tex('earth', Math.round(w / 3), 3)} color="#6b5a40" />
         </mesh>
-        <Water w={w} d={d + 0.6} y={RIVER_SURFACE} />
+        <Water simple={look.simple} w={w} d={d + 0.6} y={RIVER_SURFACE} />
         <mesh geometry={reedMesh}>
           <meshLambertMaterial color="#6f8f3a" flatShading />
         </mesh>

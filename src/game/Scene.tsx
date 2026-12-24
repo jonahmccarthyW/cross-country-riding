@@ -41,13 +41,15 @@ interface Props {
   onFinish: (time: number, penalty: number) => void;
 }
 
-export function Scene({ course, raceRef, inputRef, session, rig, horse, rider, racers, riderHolder, hud, running, still, quality, onFinish }: Props) {
+/** Made again when the quality changes, so shadows and materials are set up fresh. */
+export const Scene = (props: Props) => <World key={props.quality} {...props} />;
+
+function World({ course, raceRef, inputRef, session, rig, horse, rider, racers, riderHolder, hud, running, still, quality, onFinish }: Props) {
   const q = QUALITY[quality];
   const look = courseLook(course);
   const { frameloop, onReady } = useWarmUp(still);
   return (
-    // Remounts when the quality changes, so shadows and materials are set up fresh.
-    <Canvas key={quality} className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} frameloop={frameloop} camera={{ fov: 60, near: 0.3, far: VIEW, position: [0, 3.2, -7] }}>
+    <Canvas className="scene" shadows={q.shadows ? 'percentage' : false} dpr={[1, q.dpr]} frameloop={frameloop} camera={{ fov: 60, near: 0.3, far: VIEW, position: [0, 3.2, -7] }}>
       <color attach="background" args={[look.haze]} />
       <fog attach="fog" args={[look.haze, ...look.fog]} />
       <Backdrop look={look} />

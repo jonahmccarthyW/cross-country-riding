@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
 import { breedOf, coatOf } from '../../shared/horses';
 import { RIDER_COLOURS } from '../../shared/riders';
@@ -19,10 +19,13 @@ import {
 import type { Quality } from '../game/quality';
 import type { SoundSetting } from '../game/sound/player';
 import { CharacterPicker, type CharacterProps } from './CharacterPicker';
+import { Choice } from './Choice';
 import { formatTime } from './Hud';
+import { Icon } from './Icon';
 import { JoinQr } from './JoinQr';
 import { HowToPlay } from './HowToPlay';
 import { JoinRow } from './JoinRow';
+import { Silk } from './Silk';
 
 const SETTING_ROWS: {
   key: keyof typeof SETTING_LIMITS;
@@ -42,19 +45,6 @@ function Fact({ label, value }: { label: string; value: string }) {
     <div className="setting">
       <span className="setting-name">{label}</span>
       <span className="setting-value">{value}</span>
-    </div>
-  );
-}
-
-/** Buttons for a choice between a few things. */
-function Choice<T extends string>({ ids, names, value, onPick }: { ids: readonly T[]; names: Record<T, string>; value: T; onPick: (id: T) => void }) {
-  return (
-    <div className="segmented">
-      {ids.map((id) => (
-        <button key={id} className={id === value ? 'active' : undefined} onClick={() => onPick(id)}>
-          {names[id]}
-        </button>
-      ))}
     </div>
   );
 }
@@ -102,9 +92,10 @@ function NameInput({ name, onName }: { name: string; onName: (name: string) => v
 }
 
 /** One way to play, on the main menu. */
-function ModeCard({ name, about, onPick, disabled }: { name: string; about: string; onPick: () => void; disabled: boolean }) {
+function ModeCard({ name, about, onPick, disabled, ...silk }: { name: string; about: string; onPick: () => void; disabled: boolean } & ComponentProps<typeof Silk>) {
   return (
     <button className="mode" onClick={onPick} disabled={disabled}>
+      <Silk {...silk} />
       <strong>{name}</strong>
       <span>{about}</span>
     </button>
@@ -146,10 +137,10 @@ export function Menu(props: {
       {props.error && <p className="error">{props.error}</p>}
       {invited && join}
       <div className="modes">
-        <ModeCard name="Ride solo" about="Any course, any weather" onPick={props.onSolo} disabled={props.connecting} />
-        <ModeCard name="Daily races" about="Two a day, same for everyone" onPick={props.onDaily} disabled={props.connecting} />
-        <ModeCard name="Joust" about="Beat four knights, or a friend" onPick={props.onJoust} disabled={props.connecting} />
-        <ModeCard name="Host a race" about="Up to 16 friends" onPick={props.onHost} disabled={props.connecting} />
+        <ModeCard pattern="hoops" silks="blue" accent="white" name="Ride solo" about="Any course, any weather" onPick={props.onSolo} disabled={props.connecting} />
+        <ModeCard pattern="quartered" silks="red" accent="yellow" name="Daily races" about="Two a day, same for everyone" onPick={props.onDaily} disabled={props.connecting} />
+        <ModeCard pattern="diamond" silks="navy" accent="orange" name="Joust" about="Beat four knights, or a friend" onPick={props.onJoust} disabled={props.connecting} />
+        <ModeCard pattern="sash" silks="green" accent="white" name="Host a race" about="Up to 16 friends" onPick={props.onHost} disabled={props.connecting} />
       </div>
       {!invited && join}
       <div className="menu-row">
@@ -363,11 +354,11 @@ function VoteHostButton({ vote, onVote }: { vote: HostVote | null; onVote: () =>
   );
 }
 
-/** Small ✕ in the corner during a race; opens RaceMenu. */
+/** Small cross in the corner during a race; opens RaceMenu. */
 export function RaceMenuButton({ onOpen }: { onOpen: () => void }) {
   return (
     <button className="race-menu-btn" onClick={onOpen} aria-label="Race menu">
-      ✕
+      <Icon name="close" />
     </button>
   );
 }

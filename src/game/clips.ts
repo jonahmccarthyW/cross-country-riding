@@ -12,13 +12,13 @@ const isTurn = (t: Track) => t instanceof THREE.QuaternionKeyframeTrack;
 const _a = new THREE.Quaternion();
 const _b = new THREE.Quaternion();
 
-/** The same clip at even steps of `frame` seconds, `count` + 1 of them. */
-function even(clip: Clip, frame: number, count: number): Clip {
+/** The same clip at even steps of `frame` seconds, `count` + 1 of them, starting `from` seconds in. */
+function even(clip: Clip, frame: number, count: number, from = 0): Clip {
   const times = Array.from({ length: count + 1 }, (_, i) => i * frame);
   const tracks = clip.tracks.map((t) => {
     // Typed as unknown in three: it's made when the track is.
     const at = (t as unknown as { createInterpolant: () => THREE.Interpolant }).createInterpolant();
-    return remake(t, times, times.flatMap((time) => [...(at.evaluate(Math.min(time, clip.duration)) as ArrayLike<number> & Iterable<number>)]));
+    return remake(t, times, times.flatMap((time) => [...(at.evaluate(Math.min(from + time, clip.duration)) as ArrayLike<number> & Iterable<number>)]));
   });
   return new THREE.AnimationClip(clip.name, count * frame, tracks);
 }
@@ -32,12 +32,14 @@ const frameOf = (clip: Clip) => Math.min(1 / 24, ...clip.tracks.flatMap((t) => A
 /** Makes a loop end where it starts. */
 function closed(clip: Clip): Clip {
   const frame = frameOf(clip);
-  const count = Math.round(clip.duration / frame);
-  const out = even(clip, clip.duration / count, count);
+  // Some start a frame in: up to there they'd stand still.
+  const from = Math.min(...clip.tracks.filter((t) => t.times.length > 1).map((t) => t.times[0]));
+  const count = Math.round((clip.duration - from) / frame);
+  const step = (clip.duration - from) / count;
+  const out = even(clip, step, count, from);
   const gap = Math.max(0, ...out.tracks.filter(isTurn).map((t) => _a.fromArray(t.values).angleTo(_b.fromArray(t.values, count * 4))));
   // Its last frame is missing: one more, the same as the first. Otherwise they're the same already.
   const missing = gap > 0.05;
-  const step = clip.duration / count;
   const tracks = out.tracks.map((t) => {
     const size = t.getValueSize();
     const values = Array.from(missing ? t.values : t.values.slice(0, -size));
@@ -74,8 +76,14 @@ function smooth(clip: Clip): Clip {
 
 const dot4 = (v: number[], i: number, j: number) => v[i * 4] * v[j * 4] + v[i * 4 + 1] * v[j * 4 + 1] + v[i * 4 + 2] * v[j * 4 + 2] + v[i * 4 + 3] * v[j * 4 + 3];
 
-/** A walk or run, mended. */
-export const stride = (clip: Clip): Clip => smooth(closed(clip));
+const strides = new WeakMap<Clip, Clip>();
+
+/** A walk or run, mended (once, however many animals use it). */
+export function stride(clip: Clip): Clip {
+  let out = strides.get(clip);
+  if (!out) strides.set(clip, (out = smooth(closed(clip))));
+  return out;
+}
 
 // ---------- The horse ----------
 

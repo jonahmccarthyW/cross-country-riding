@@ -108,7 +108,7 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
   // Out of reach: beyond the cross-country field edge, or outside the steeplechase rails.
   const reach = xc ? hw + 3 : 12;
   /** The side to put scenery: never over the cliff. */
-  const side = () => (course.cliffSide !== 0 ? -course.cliffSide : sideOf(rng));
+  const side = (from = rng) => (course.cliffSide !== 0 ? -course.cliffSide : sideOf(from));
 
   // Landmarks, spaced out along the course: each entry is one building or a small group.
   const nLandmarks = Math.round((look.landmarks.perKm * course.length) / 1000);
@@ -145,15 +145,18 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
 
   // Woods and a few buildings on the hills, all round the course. Their own random numbers again.
   const hills = createRng(course.seed ^ 0x2748774c);
-  const farSide = () => (course.cliffSide !== 0 ? -course.cliffSide : sideOf(hills));
-  for (let n = Math.floor((course.length / 400) * q.scenery); n > 0; n--) landmark(hills, farSide(), range(hills, 60, course.length), reach + range(hills, 70, 170));
+  for (let n = Math.floor((course.length / 400) * q.scenery); n > 0; n--) landmark(hills, side(hills), range(hills, 60, course.length), reach + range(hills, 70, 170));
   for (let n = Math.floor(((course.length + 500) / 16) * q.scenery * Math.min(look.decorAmount, 1.3)); n > 0; n--) {
     const z = range(hills, -250, course.length + 330);
     // Past the ends they stand across the way as well.
     const past = z < -120 || z > course.length + 150;
-    const x = centerX(course, z) + farSide() * (past ? range(hills, 0, 250) : reach + 60 + 210 * hills());
+    const x = centerX(course, z) + side(hills) * (past ? range(hills, 0, 250) : reach + 60 + 210 * hills());
     const kind = look.decorTrees[Math.floor(hills() * look.decorTrees.length)];
-    for (let k = 3 + Math.floor(hills() * 6); k > 0; k--) add(kind, x + range(hills, -13, 13), z + range(hills, -13, 13), range(hills, 0.9, 1.8), hills() * Math.PI * 2);
+    for (let k = 3 + Math.floor(hills() * 6); k > 0; k--) {
+      const tx = x + range(hills, -13, 13);
+      const tz = z + range(hills, -13, 13);
+      if (!nearLandmark(tx, tz)) add(kind, tx, tz, range(hills, 0.9, 1.8), hills() * Math.PI * 2);
+    }
   }
 
   // Bushes along the rails (steeplechase) or just outside the field edge.

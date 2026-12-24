@@ -104,10 +104,10 @@ export interface HorseModel {
 
 /** Clips by speed. ref = the speed (m/s) the clip looks right at; falls = when each hoof comes down (0..1 through the clip). */
 const GAITS = [
-  { clip: 'Walk', start: 0, ref: 1.7, falls: [0.96, 0.52, 0.73, 0.15] },
-  { clip: 'Trot', start: 0.33, ref: 4, falls: [0.25, 0.67, 0.15, 0.75] },
+  { clip: 'Walk', start: 0.98, ref: 1.7, falls: [0.96, 0.52, 0.73, 0.15] },
+  { clip: 'Trot', start: 0.31, ref: 4, falls: [0.25, 0.67, 0.15, 0.75] },
   { clip: 'Canter', start: 0.92, ref: 8, falls: [0.23, 0.35, 0.06, 0.18] },
-  { clip: 'Run', start: 0.12, ref: 14, falls: [0.8, 0.63, 0.42, 0.26] },
+  { clip: 'Run', start: 0.08, ref: 14, falls: [0.8, 0.63, 0.42, 0.26] },
 ];
 /** Speeds where idle → walk → trot → canter → gallop hand over, and how wide each blend is. */
 const GAIT_EDGES = [0.4, 3, 5.5, 12.5];
@@ -456,6 +456,9 @@ export interface HorsePose {
   /** Turning about for show, not going round a bend. */
   spinning?: boolean;
 }
+
+/** Standing still in the middle. */
+export const STANDING: HorsePose = { x: 0, y: 0, z: 0, heading: 0, speed: 0, vy: 0, air: 0, slope: 0, sinceHit: Infinity, stumble: 0, sinceKick: Infinity, sinceKicked: Infinity };
 
 /** Weight of a one-off clip `since` seconds after it started: quick fade in, fade out at the end. */
 function overlayWeight(since: number, duration: number): number {

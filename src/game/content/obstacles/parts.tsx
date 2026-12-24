@@ -133,6 +133,8 @@ export function reeds(w: number, d: number, seed: number): THREE.BufferGeometry 
 
 export interface Look {
   shadows: boolean;
+  /** Quicker to draw, for slower phones. */
+  simple: boolean;
 }
 
 export function Box({ size, at, color = '#ffffff', map, look }: { size: [number, number, number]; at: [number, number, number]; color?: string; map?: THREE.Texture; look: Look }) {

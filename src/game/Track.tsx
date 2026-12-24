@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ThreeElements } from '@react-three/fiber';
 import * as THREE from 'three';
 import { centerX, FINISH_HALF_WIDTH, terrainY, type Course } from '../sim/course';
@@ -24,15 +24,19 @@ const DIRT_TILE = 3;
 /**
  * Stops the ground repeating like tiles: it changes over, patch by patch, between the picture and the same
  * picture turned, with a bigger one mixed in further off; and it's lighter and darker over whole stretches.
- * With WORN, soil shows through where the turf has gone.
+ * With WORN, soil shows through where the turf has gone. SIMPLE leaves most of it out, for slower phones.
  */
 function groundShader(this: THREE.Material, s: Parameters<THREE.Material['onBeforeCompile']>[0]): void {
   if (this.defines?.WORN !== undefined) s.uniforms.soil = { value: tex('dirt') };
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\nuniform sampler2D soil;`).replace(
     '#include <map_fragment>',
     `#ifdef USE_MAP
-      vec4 turned = texture2D(map, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 0.83 + 0.37);
-      vec4 near = mix(texture2D(map, vMapUv), turned, smoothstep(0.42, 0.58, cloudy(vec3(vMapUv * 0.6, 3.0))));
+      #ifdef SIMPLE
+        vec4 near = texture2D(map, vMapUv);
+      #else
+        vec4 turned = texture2D(map, mat2(0.6, 0.8, -0.8, 0.6) * vMapUv * 0.83 + 0.37);
+        vec4 near = mix(texture2D(map, vMapUv), turned, smoothstep(0.42, 0.58, cloudy(vec3(vMapUv * 0.6, 3.0))));
+      #endif
       vec4 broad = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * vMapUv * 0.17);
       vec3 ground = mix(near, broad, 0.15 + 0.4 * smoothstep(12.0, 90.0, vViewPosition.z)).rgb;
       ground *= mix(vec3(0.84, 0.88, 0.86), vec3(1.16, 1.11, 1.0), cloudy(vec3(vMapUv * 0.09, 5.0)));
@@ -46,14 +50,17 @@ function groundShader(this: THREE.Material, s: Parameters<THREE.Material['onBefo
 }
 
 /** A ground's picture and, on High graphics, its bumps, to spread on a GroundMaterial. */
-export const surface = (name: GroundName, quality: QualitySettings, rx = 1, ry = 1) => ({ map: tex(name, rx, ry), normalMap: quality.detail ? tex(`${name}Bumps`, rx, ry) : null });
+export const surface = (name: GroundName, quality: QualitySettings, rx = 1, ry = 1) => ({ map: tex(name, rx, ry), normalMap: quality.detail ? tex(`${name}Bumps`, rx, ry) : null, simple: !quality.detail });
 
 /**
  * The material of every ground surface. `layer`: how many surfaces lie under it. Each layer is drawn as
  * if a touch nearer, so they never flicker through each other. `worn`: soil shows through here and there.
+ * `simple`: quicker to draw.
  */
-export function GroundMaterial({ layer = 0, worn = false, ...props }: { layer?: number; worn?: boolean } & ThreeElements['meshLambertMaterial']) {
-  return <meshLambertMaterial onBeforeCompile={groundShader} defines={worn ? { WORN: '' } : {}} polygonOffset={layer > 0} polygonOffsetFactor={-layer} polygonOffsetUnits={-layer * 4} {...props} />;
+export function GroundMaterial({ layer = 0, worn = false, simple = false, ...props }: { layer?: number; worn?: boolean; simple?: boolean } & ThreeElements['meshLambertMaterial']) {
+  const defines = simple ? { SIMPLE: '' } : worn ? { WORN: '' } : {};
+  // A new material when they change: its shader is only made once.
+  return <meshLambertMaterial key={Object.keys(defines).join()} onBeforeCompile={groundShader} defines={defines} polygonOffset={layer > 0} polygonOffsetFactor={-layer} polygonOffsetUnits={-layer * 4} {...props} />;
 }
 
 type Place = { x: number; z: number };
@@ -348,6 +355,11 @@ function Checkpoints({ course, shadows }: { course: Course; shadows: boolean }) 
   );
 }
 
+/** Frees shapes made for one course when it's replaced. */
+function useFreed(geos: Record<string, THREE.BufferGeometry | THREE.BufferGeometry[]>): void {
+  useEffect(() => () => Object.values(geos).flat().forEach((g) => g.dispose()), [geos]);
+}
+
 const WHITE3: [number, number, number] = [1, 1, 1];
 
 function SteeplechaseTrack({ course, quality }: { course: Course; quality: QualitySettings }) {
@@ -388,6 +400,7 @@ function SteeplechaseTrack({ course, quality }: { course: Course; quality: Quali
     }),
     [course, look, hw, railX],
   );
+  useFreed(geos);
   return (
     <group>
       <mesh geometry={geos.field} receiveShadow={sh}>
@@ -451,6 +464,7 @@ function CrossCountryField({ course, quality }: { course: Course; quality: Quali
       rails: [1, -1].filter((side) => side !== course.cliffSide).flatMap((side) => [rail(course, side * edge, 0.95, 1.1), rail(course, side * edge, 0.5, 0.62)]),
     };
   }, [course, edge, look]);
+  useFreed(geos);
   return (
     <group>
       <mesh geometry={geos.terrain} receiveShadow={sh}>
