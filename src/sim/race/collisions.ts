@@ -13,9 +13,11 @@ const BUMP_SLOW = 0.92; // speed kept per frame while pushing into another horse
 // Props (trees, rocks, people...): the horse slides round them; hitting one head-on at speed is a stumble.
 const PROP_KNOCK_SPEED = 9; // m/s
 const PROP_HEAD_ON = 0.6; // how square on (0..1) counts as running into it
-// Kicks (online)
-export const KICK_REACH = 3.2; // m between horses' middles
-export const KICK_COOLDOWN = 1.2; // s between kicks
+// Kicks
+const KICK_REACH = 3.2; // m between horses' middles
+const KICK_COOLDOWN = 1.2; // s between kicks
+const RIDER_KICK_EVERY = 5; // s, or two horses side by side would never stop
+const KICK_HIGH = 1.5; // m: over this it's flying past
 const KICK_SLOW = 0.5; // speed kept when kicked
 const KICK_SHOVE = 5; // m/s sideways shove from a kick (dies away quickly)
 
@@ -109,12 +111,12 @@ export function inReach(s: RaceState, x: number, z: number, reach: number, ahead
 }
 
 /** The nearest animal or person in reach that's on its feet, of those that `will` do. */
-function animalTarget(s: RaceState, reach: number, ahead: number, will: (def: AnimalDef) => boolean): Animal | null {
+function animalTarget(s: RaceState, reach: number, ahead: number, will: (def: AnimalDef, a: Animal) => boolean): Animal | null {
   let best: Animal | null = null;
   let bestD = Infinity;
   for (const a of s.animals) {
     const def = ANIMALS[a.type];
-    if (a.mode === 'dead' || !will(def)) continue;
+    if (a.mode === 'dead' || !will(def, a)) continue;
     const d = inReach(s, a.x, a.z, reach + def.radius, ahead) - def.radius;
     if (d < bestD) {
       best = a;
@@ -124,11 +126,21 @@ function animalTarget(s: RaceState, reach: number, ahead: number, will: (def: An
   return best;
 }
 
-/** Kick out at the nearest animal in reach. True if there was one. */
-export function kickAnimal(s: RaceState): boolean {
-  const a = animalTarget(s, KICK_REACH, -1, (def) => !!def.kicked);
-  if (a) ANIMALS[a.type].kicked!(a, animalWorld(s));
-  return !!a;
+/**
+ * The horse kicks out by itself at whatever comes close: an animal or a person, which it kills, or else
+ * another rider's horse, not so often. That horse is returned, for its own game to be told.
+ */
+export function autoKick(s: RaceState): OtherHorse | null {
+  if (!canKick(s)) return null;
+  const a = animalTarget(s, KICK_REACH, -1, (def, a) => !def.tough && a.alt < KICK_HIGH);
+  // From the start line you get as long to spread out.
+  const horse = a || s.time - Math.max(0, s.lastKickTime) < RIDER_KICK_EVERY ? null : kickTarget(s, s.others);
+  if (a) {
+    knockOver(a, s.x, s.z);
+    a.killed = true;
+  }
+  if (a || horse) s.lastKickTime = s.time;
+  return horse;
 }
 
 /** A horse there to bump into or kick: one being ridden (or standing after throwing its rider). */
@@ -178,7 +190,7 @@ export function bumpHorses(s: RaceState, others: readonly OtherHorse[]): void {
 }
 
 /** Can this horse kick now? On the ground, riding, and not too soon after the last kick. */
-export function canKick(s: RaceState): boolean {
+function canKick(s: RaceState): boolean {
   return s.grounded && !s.circle && canFight(s) && s.time - s.lastKickTime >= KICK_COOLDOWN;
 }
 
@@ -215,8 +227,11 @@ export function sendBlow(s: RaceState, weapon: WeaponId, x: number, z: number, a
   s.blows.push({ at: s.time + timeToHit(weapon, Math.hypot(to.x - x, to.z - z)), weapon, x, z, animal });
 }
 
-/** How fast a weapon sends an animal or a person flying (m/s). */
+/** How fast a blow sends an animal or a person flying (m/s). */
 const KNOCK_BACK = 6;
+
+/** Hit from (x, z). */
+const knockOver = (a: Animal, x: number, z: number) => knockDown(a, Math.atan2(x - a.x, z - a.z), KNOCK_BACK);
 
 /** After a fall, other riders' weapons leave you alone for this long (s). */
 const SAFE_TIME = 9;
@@ -229,7 +244,7 @@ export function takeBlows(s: RaceState): void {
   s.blows = s.blows.filter((b) => !due.includes(b));
   for (const { weapon, x, z, animal } of due) {
     if (animal) {
-      if (animal.mode !== 'dead') knockDown(animal, Math.atan2(x - animal.x, z - animal.z), KNOCK_BACK);
+      if (animal.mode !== 'dead') knockOver(animal, x, z);
     }
     else if (s.mode === 'ride' && s.thrown <= 0 && s.time - s.lastThrownTime > SAFE_TIME) {
       const { unseats, done } = WEAPONS[weapon];

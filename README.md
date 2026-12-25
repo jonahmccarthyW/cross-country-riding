@@ -64,9 +64,9 @@ forwards the game connection to the server.
   early** or **too late** stumbles on landing, if you clear the fence at all. The faster you go, the
   further from the fence you take off: about 4 m at a canter, 6 m at a gallop.
 - **Other horses (online):** horses are solid, so you can't ride through each other: bump them
-  out of the way or go round. Press **Kick** (K or E on a keyboard) when another
-  horse is close to kick it: it gets knocked aside, slowed and stumbles for a moment. You can kick
-  about once a second. Kicks never cost time, only speed.
+  out of the way or go round. Your horse **kicks** by itself at one
+  that's close, once every 5 seconds: it gets knocked aside, slowed and stumbles for a moment. Kicks
+  never cost time, only speed.
 - **Getting off:** at a walk or standing still, press **Get off** (F or M on a keyboard). The horse
   waits where you left it and gets its breath back. On foot you stand, walk or run (the pace
   buttons), steer the same way, and **Jump** hops logs and other small fences; hedges, tables and
@@ -75,7 +75,7 @@ forwards the game connection to the server.
   the last checkpoint. Go up to your horse and press **Get on**.
 - **Riding double (online):** on foot, go up to another rider whose horse is walking or standing and
   press **Ride with** (their name shows on the button). You climb on behind them: they steer and set
-  the pace, and you can still kick. Their horse carries two, so it's a little slower and tires
+  the pace. Their horse carries two, so it's a little slower and tires
   faster. Missed fences don't count against you while you're riding double, and if they finish, you
   finish too, with your own time. Press **Get off** to drop down beside them. If they're thrown or
   get off, you're off too. Only one passenger per horse.
@@ -112,8 +112,8 @@ forwards the game connection to the server.
     two bites close together throw you off. **Coyotes** (desert) are the same but smaller and slower,
     and never throw you.
   - **Bears** forage near the lane, often by the quick route of a route choice. Get within 15 m and
-    one rears up, then charges: if it reaches you, you're thrown. Bears are solid and can't be
-    kicked away: give them room.
+    one rears up, then charges: if it reaches you, you're thrown. Bears are solid and your
+    horse can't kick them: give them room.
   - **Bulls** graze out in the meadows. Get within 13 m and one paws the ground, then charges like a bear,
     but slower and turning wider.
   - **Crocodiles** swim in ponds, water jumps and rivers with their backs showing and a wake behind
@@ -124,8 +124,8 @@ forwards the game connection to the server.
     rears and stops for a second.
   - The **crowd** at the finish cheers you in, and gets out of your way if you ride at it.
   - A **spooked** horse shies to one side and bolts at a canter for a moment, and won't jump.
-  - **Kick** (shown whenever there's something to kick) drives off a wolf, coyote or herd animal that's
-    close.
+  - Your horse **kicks** by itself, about once a second, and kills any animal or person that close. Not
+    bears, bulls, crocodiles or snakes.
 - **Ground (cross country):** on **ice** the horse turns badly, is slow to speed up or slow down,
   and can't change pace. **Mud** holds you below a gallop. **Rivers** are shallow but slow you
   down, and have no flags: you just ride through. On the mountain, one side of the field is a

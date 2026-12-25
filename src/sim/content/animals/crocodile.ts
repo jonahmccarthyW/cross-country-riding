@@ -13,6 +13,7 @@ const COOLDOWN = 2.4;
 
 export const crocodile: AnimalDef = {
   id: 'crocodile',
+  tough: true,
   radius: 0.5,
   solid: false,
   spawn: spotsInWater,

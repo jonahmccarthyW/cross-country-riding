@@ -48,8 +48,6 @@ export interface RaceInput {
   slower: boolean;
   /** Set true on a JUMP tap; the sim clears it. */
   jump: boolean;
-  /** Set true on a KICK tap (online); the game loop clears it. */
-  kick: boolean;
   /** Set true on a tap of the weapon; the game loop clears it. */
   attack: boolean;
   /** Set true on a GET OFF / GET ON tap; the game loop clears it. */
@@ -57,7 +55,7 @@ export interface RaceInput {
 }
 
 export function createInput(): RaceInput {
-  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, kick: false, attack: false, mount: false };
+  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, attack: false, mount: false };
 }
 
 export interface Circle {

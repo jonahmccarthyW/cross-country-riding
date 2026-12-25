@@ -522,7 +522,7 @@ export function App() {
         onFinish={onFinish}
       />}
       {inRace && <Hud refs={hud} />}
-      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={weapon} online={!!session} />}
+      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={weapon} />}
       {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}
       {inRace && !menuOpen && <RaceMenuButton onOpen={openRaceMenu} />}
       {inRace && menuOpen && (

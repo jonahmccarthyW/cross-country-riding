@@ -1047,7 +1047,7 @@ input:focus-visible {
   opacity: 0.8;
 }
 
-/* Online: kick, beside jump */
+/* The buttons round jump */
 .controls-actions {
   align-items: flex-end;
 }
@@ -1074,10 +1074,6 @@ input:focus-visible {
   background: rgba(125, 70, 194, 0.65);
   font-size: 13px;
   letter-spacing: 0;
-}
-
-.ctl-kick {
-  background: rgba(224, 138, 30, 0.6);
 }
 
 /* Menu: room code + Join */

@@ -31,6 +31,7 @@ function charger(o: ChargerOptions): AnimalDef {
     radius: o.radius,
     solid: true,
     hunts: o.hunts,
+    tough: true,
     ahead: `${cause} AHEAD`,
     spawn: o.spawn,
     update(a, w, dt) {

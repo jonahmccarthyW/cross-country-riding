@@ -12,6 +12,7 @@ const RATTLE = 13;
 
 export const rattlesnake: AnimalDef = {
   id: 'rattlesnake',
+  tough: true,
   radius: 0.3,
   solid: false,
   spawn(course, rng, perKm) {

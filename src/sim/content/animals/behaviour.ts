@@ -95,12 +95,12 @@ export function lie(a: Animal, def: AnimalDef, w: AnimalWorld, dt: number): void
   speedToward(a, 0, 5, dt); // through the air, then sliding to a stop
   if (a.water) a.speed = 0; // where it was hit
   if (a.speed !== 0) move(a, w, dt);
-  if (def.staysDown || a.timer > -OUT_FOR) return;
+  if (a.killed || def.staysDown || a.timer > -OUT_FOR) return;
   a.speed = 0;
   a.mode = 'idle';
   a.timer = 1;
   a.cooldown = SORE;
-  (def.comesRound ?? def.kicked)?.(a, w);
+  def.comesRound?.(a, w);
 }
 
 export interface Travel {
@@ -311,7 +311,7 @@ export function prey(o: PreyOptions): AnimalDef {
       }
       roam(a, w, o, dt);
     },
-    kicked: (a, w) => startFlee(a, w, w.horses[0], { ...o, cross: 0 }),
+    comesRound: (a, w) => startFlee(a, w, w.horses[0], { ...o, cross: 0 }),
     bumped(a, w) {
       w.spook(a);
       if (a.mode !== 'flee') startFlee(a, w, w.horses[0], { ...o, cross: 0 });

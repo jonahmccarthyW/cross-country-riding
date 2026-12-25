@@ -36,6 +36,8 @@ export interface Animal {
   alt: number;
   /** The water it lives in, if it does. */
   water?: Water;
+  /** Kicked by a horse: it doesn't get up again. */
+  killed?: boolean;
   /** A person holding up a sign: which one (0, 1...). */
   sign?: number;
 }
@@ -115,10 +117,10 @@ export interface AnimalDef {
   calm?(a: Animal): void;
   /** Once knocked down it doesn't get up again. */
   staysDown?: boolean;
-  /** Up again after being knocked down (default: as if kicked). */
-  comesRound?(a: Animal): void;
-  /** My horse kicked it (if it can be kicked away). */
-  kicked?(a: Animal, w: AnimalWorld): void;
+  /** Up again after being knocked down by a weapon. */
+  comesRound?(a: Animal, w: AnimalWorld): void;
+  /** Too dangerous for the horse to kick: you have to keep clear of it. */
+  tough?: boolean;
   /** My horse bumped into it (solid animals). */
   bumped?(a: Animal, w: AnimalWorld): void;
 }

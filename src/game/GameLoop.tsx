@@ -10,7 +10,7 @@ import {
   bumpHorses,
   canAttack,
   canDismount,
-  canKick,
+  autoKick,
   dismount,
   leaveDouble,
   modeCode,
@@ -21,8 +21,6 @@ import {
   nearOwnHorse,
   sendBlow,
   inReach,
-  kickAnimal,
-  kickTarget,
   step,
   STEP,
   type OtherHorse,
@@ -203,18 +201,9 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, weapon, me, h
         if (session) pushProgress(session.mine, race.time, race.z);
       }
       if (session && race.thrown <= 0) bumpHorses(race, race.others);
-      // Kick: an animal in reach first, else (online) the nearest horse.
+      const kickedHorse = autoKick(race);
+      if (kickedHorse) session?.send({ t: 'kick', target: kickedHorse.id });
       const input = inputRef.current;
-      if (input.kick) {
-        input.kick = false;
-        if (canKick(race)) {
-          race.lastKickTime = race.time;
-          if (!kickAnimal(race) && session) {
-            const target = kickTarget(race, race.others);
-            if (target) session.send({ t: 'kick', target: target.id });
-          }
-        }
-      }
       if (input.attack) {
         input.attack = false;
         if (weapon && canAttack(race, weapon)) {
@@ -232,7 +221,7 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, weapon, me, h
       if (session && race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);
       mountAction(race, session);
     } else {
-      inputRef.current.kick = inputRef.current.attack = false;
+      inputRef.current.attack = false;
       inputRef.current.mount = false;
       race.mountAction = '';
     }

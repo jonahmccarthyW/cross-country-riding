@@ -23,7 +23,6 @@ const RIDING: Step[] = [
   { what: 'Go faster or slower', button: <><Icon name="up" /> <Icon name="down" /></>, keys: '↑ ↓', how: 'One pace at a time, up to a gallop. Galloping tires your horse; cantering rests it.' },
   { what: 'Turn', button: <><Icon name="left" /> <Icon name="right" /></>, keys: '← →', how: 'Slow down for tight turns.' },
   { what: 'Jump', button: 'JUMP', keys: 'Space', how: 'Canter or gallop straight at the fence, between its flags, and jump just before it. Too slow and the horse stops and circles back.' },
-  { what: 'Kick', button: 'KICK', keys: 'K', how: 'Shoves a rider beside you, or drives an animal off. Not bears or bulls.' },
   { what: 'Use your weapon', button: 'LASSO…', keys: 'R', how: 'Pick one before you ride: lasso, sword, magic book or lance. Point your horse at a rider and knock them off. It works on animals and people too. There are none in a steeplechase.' },
   { what: 'Get off and on', button: 'GET OFF', keys: 'F', how: 'Stop first. Online you can climb up behind a friend, or take the horse of anyone who is off theirs.' },
   { what: 'Race menu', button: <Icon name="close" />, keys: 'Esc', how: 'Restart or leave the race. Online the race keeps going while it is open.' },

@@ -1,6 +1,6 @@
 // Pack hunters (wolves, coyotes). They roam and rest like any animal until a horse comes near. Then the
 // pack stalks: spreads out and runs alongside, before going in one after another to bite. A gallop
-// outruns them; a kick sends one running.
+// outruns them; the horse kicks any that get close, but only so often.
 import { range } from '../../rng';
 import { distTo, distToBody, headingTo, nearestHorse, roam, separate, settle, spotsBesideLane, travel } from './behaviour';
 import type { Animal, AnimalDef, AnimalWorld } from './types';
@@ -86,7 +86,7 @@ export function hunter(o: HunterOptions): AnimalDef {
           const d = distToBody(a, h);
           if (d < SPOOK_AT) w.spook(a);
           if (d < o.radius + 0.5 + BITE_REACH && a.cooldown <= 0 && h.air < 0.6) {
-            // The rest of the pack hangs back a moment: time to gallop clear, or kick.
+            // The rest of the pack hangs back a moment: time to gallop clear, or for the horse to kick.
             for (const m of w.animals) if (m.group === a.group) m.cooldown = Math.max(m.cooldown, PACK_WAIT);
             a.cooldown = BITE_COOLDOWN;
             w.bite(a, o.throws);
@@ -105,7 +105,7 @@ export function hunter(o: HunterOptions): AnimalDef {
       if (t >= 0) return startHunt(a, w, w.horses[t].id);
       roam(a, w, QUIET, dt);
     },
-    kicked(a, w) {
+    comesRound(a, w) {
       a.mode = 'flee';
       a.timer = range(w.rng, 2.5, 4);
       a.target = -1;

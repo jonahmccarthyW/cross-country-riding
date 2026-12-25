@@ -77,15 +77,14 @@ const MOUNT_LABELS: Record<Exclude<RaceState['mountAction'], ''>, string> = { of
 
 /**
  * Left thumb: pace. Each arrow names the pace it takes you to; at gallop there's no up arrow, at halt
- * no down arrow. Right thumb: steering and jump (and kick, online or with animals about), so you can keep a
+ * no down arrow. Right thumb: steering and jump, so you can keep a
  * pace and jump at once.
  */
-export function Controls({ input, raceRef, weapon, online }: { input: RaceInput; raceRef: RefObject<RaceState>; weapon: WeaponId | null; online: boolean }) {
+export function Controls({ input, raceRef, weapon }: { input: RaceInput; raceRef: RefObject<RaceState>; weapon: WeaponId | null }) {
   useKeyboard(input);
   const { pace, foot, mount, mountName, ready } = useControlState(raceRef, weapon);
   const names = foot ? FOOT_NAMES : PACE_NAMES;
   const top = (foot ? FOOT_NAMES.length : GAITS.length) - 1;
-  const kick = online || raceRef.current.course.kind === 'xc';
   return (
     <div className="controls" onContextMenu={(e) => e.preventDefault()}>
       <div className="controls-pace">
@@ -115,11 +114,6 @@ export function Controls({ input, raceRef, weapon, online }: { input: RaceInput;
           {weapon && !foot && (
             <TapButton input={input} k="attack" keyName="R" className={ready ? 'ctl-small ctl-weapon' : 'ctl-small ctl-weapon used'}>
               {WEAPONS[weapon].verb}
-            </TapButton>
-          )}
-          {kick && !foot && (
-            <TapButton input={input} k="kick" keyName="K" className="ctl-small ctl-kick">
-              KICK
             </TapButton>
           )}
           {mount && (
