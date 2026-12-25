@@ -1,8 +1,8 @@
 // Runs a Ride Together mission for one room: the screens between stages, each stage's fight, and the awards.
 // The room itself is server.ts's, the same as for a race; where the riders are comes from their races' messages.
-import { WILD_RIDE, type Award, type CoopServerMsg, type Stage } from '../../shared/coop.ts';
+import { MISSIONS, type Award, type CoopServerMsg, type StageAt } from '../../shared/coop.ts';
 import type { WeaponId } from '../../shared/kit.ts';
-import { Fight, newRider, type Score } from './fight.ts';
+import { Fight, newRider, newScore, type Score } from './fight.ts';
 
 const TICK_MS = 1000 / 15;
 const BREAK_SECS = 8; // to read what's next and pick a weapon
@@ -13,7 +13,7 @@ const MISSION_MS = 45 * 60 * 1000; // nobody's playing any more
 export interface CoopRoom {
   say(msg: CoopServerMsg): void;
   /** Send everyone off on this stage: who's riding, and where they stand. */
-  begin(stage: number, course: Stage): { id: number; name: string; weapon: WeaponId }[];
+  begin(at: StageAt): { id: number; name: string; weapon: WeaponId }[];
   /** The mission is over. */
   end(): void;
 }
@@ -25,8 +25,8 @@ export interface Coop {
   stop(): void;
 }
 
-export function startCoop(room: CoopRoom): Coop {
-  const { stages } = WILD_RIDE;
+export function startCoop(room: CoopRoom, mission: number): Coop {
+  const { stages } = MISSIONS[mission];
   const began = Date.now();
   const scores = new Map<number, { name: string; score: Score }>();
   let stage = 0;
@@ -39,14 +39,14 @@ export function startCoop(room: CoopRoom): Coop {
   const rest = (why: 'intro' | 'clear' | 'retry', note = '') => {
     if (Date.now() - began > MISSION_MS) return room.end();
     const wait = why === 'retry' ? RETRY_SECS : BREAK_SECS;
-    room.say({ t: 'coop-break', why, stage, secs: wait, note });
+    room.say({ t: 'coop-break', why, mission, stage, secs: wait, note });
     timer = setTimeout(ride, wait * 1000);
   };
 
   const ride = () => {
     tries++;
-    const riders = room.begin(stage, stages[stage]).map(({ id, name, weapon }) => {
-      const mine = scores.get(id) ?? { name, score: { hits: 0, saves: 0, team: 0, ropes: 0 } };
+    const riders = room.begin({ mission, stage }).map(({ id, name, weapon }) => {
+      const mine = scores.get(id) ?? { name, score: newScore() };
       scores.set(id, mine);
       return newRider(id, name, weapon, 0, 0, mine.score);
     });
@@ -70,7 +70,7 @@ export function startCoop(room: CoopRoom): Coop {
     if (done.over === 'lost') return rest('retry', done.note);
     stage++;
     if (stage < stages.length) return rest('clear');
-    room.say({ t: 'coop-end', secs: Math.round(secs), tries: tries - stages.length, awards: awards([...scores.values()]) });
+    room.say({ t: 'coop-end', mission, secs: Math.round(secs), tries: tries - stages.length, awards: awards([...scores.values()]) });
     room.end();
   };
 
@@ -93,6 +93,7 @@ const PRIZES: [keyof Score, (n: number) => string][] = [
   ['saves', (n) => `Lifesaver: ${n} ${n === 1 ? 'rescue' : 'rescues'}`],
   ['team', (n) => `Best teammate: ${n} team hits`],
   ['ropes', (n) => `Strongest arms: ${n} times on the rope`],
+  ['jumps', (n) => `Best jumper: ${n} clean ${n === 1 ? 'jump' : 'jumps'}`],
   ['hits', (n) => `Fiercest: ${n} hits`],
 ];
 

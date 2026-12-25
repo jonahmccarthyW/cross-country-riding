@@ -1,8 +1,8 @@
 // Ride Together as this player's game sees it: what the server last said, the mobs moved smoothly between, and
 // what happened that needs showing. Plain mutable objects, never React state.
 import {
-  BARRIER, BIG_EVERY, BIG_FROM, COOP_WEAPONS, DOWN, FIGHT_FROM, GRAB_REACH, HOLD, MOB_MODES, OK, PERFECT, PINNED, PULL, ROPE, TAP_EVERY, WILD_RIDE,
-  type CoopServerMsg, type GoalWire, type MobMode, type MobWire, type Stage,
+  BARRIER, BIG_FROM, COOP_WEAPONS, DOWN, FIGHT_FROM, GRAB_REACH, HOLD, MOB_MODES, OK, PERFECT, PINNED, PULL, stageAt, swingEvery,
+  type CoopServerMsg, type DropKind, type GoalWire, type MobMode, type MobWire, type Stage, type StageAt,
 } from '../../shared/coop';
 import type { WeaponId } from '../../shared/kit';
 import { clock } from '../net/session';
@@ -34,6 +34,20 @@ export interface Burst {
   colour: string;
 }
 
+/** Coming down on a marked spot, or just landed. */
+export interface Drop {
+  what: DropKind;
+  x: number;
+  z: number;
+  r: number;
+  /** Local clock when it lands, and how long it's in the air (s). */
+  at: number;
+  secs: number;
+  from: [number, number];
+}
+/** Kept this long after landing (s). */
+const DROP_KEPT = 4;
+
 export interface CoopView {
   stage: Stage;
   snaps: { at: number; mobs: Map<number, MobWire> }[];
@@ -49,23 +63,35 @@ export interface CoopView {
   wait: number;
   /** The words in the middle, and when they came. */
   pop: string;
-  popKind: 'perfect' | 'good' | 'early';
+  popKind: 'perfect' | 'good' | 'early' | 'help';
   popAt: number;
   bursts: Burst[];
+  drops: Drop[];
   /** The game stands still until then (local clock), and the camera is knocked until a little after. */
   stopTo: number;
   hitAt: number;
+  /** The last jump the server was told of (race time). */
+  jumpedAt: number;
 }
 
-export function createCoopView(stage: number): CoopView {
+export function createCoopView(at: StageAt): CoopView {
   return {
-    stage: WILD_RIDE.stages[stage], snaps: [], offset: NaN, riders: new Map(), goal: { open: false, part: 0, n: 0, of: 0 },
-    target: null, heldAt: null, swungAt: -Infinity, wait: 0, pop: '', popKind: 'good', popAt: -Infinity, bursts: [], stopTo: 0, hitAt: -Infinity,
+    stage: stageAt(at), snaps: [], offset: NaN, riders: new Map(), goal: { open: false, part: 0, n: 0, of: 0 },
+    target: null, heldAt: null, swungAt: -Infinity, wait: 0, pop: '', popKind: 'good', popAt: -Infinity, bursts: [], drops: [], stopTo: 0, hitAt: -Infinity, jumpedAt: 0,
   };
 }
 
 function popUp(v: CoopView, pop: string, popKind: CoopView['popKind']): void {
   Object.assign(v, { pop, popKind, popAt: clock() });
+}
+
+export const needsHelp = (r: CoopRiderView | undefined) => r?.state === PINNED || r?.state === DOWN;
+
+/** A friend is in trouble: said so nobody misses it, wherever they're looking. */
+function callForHelp(v: CoopView, who: string, state: number): void {
+  popUp(v, `${who.toUpperCase()} IS ${state === PINNED ? 'PINNED' : 'DOWN'}! HELP!`, 'help');
+  play('alarm', { gain: 0.7 });
+  buzz([60, 50, 60, 50, 60]);
 }
 
 const buzz = (ms: number | number[]) => void navigator.vibrate?.(ms);
@@ -80,7 +106,8 @@ export function hearCoop(v: CoopView, msg: CoopServerMsg, me: number, race: Race
       const sample = clock() - msg.at;
       if (!(sample >= v.offset)) v.offset = sample;
       else v.offset += (sample - v.offset) * 0.03;
-      const before = v.riders.get(me)?.state;
+      const was = v.riders;
+      const before = was.get(me)?.state;
       v.riders = new Map(msg.riders.map(([id, health, state, on, help, tired]) => [id, { health, state, on, help, tired }]));
       v.goal = msg.goal;
       const now = v.riders.get(me)?.state;
@@ -89,6 +116,7 @@ export function hearCoop(v: CoopView, msg: CoopServerMsg, me: number, race: Race
         buzz([40, 40, 80]);
       }
       if (now === DOWN && before !== DOWN) buzz(150);
+      for (const [id, r] of v.riders) if (id !== me && needsHelp(r) && !needsHelp(was.get(id))) callForHelp(v, name(id), r.state);
       if (opened) {
         popUp(v, 'THE WAY IS OPEN!', 'perfect');
         play('fanfare', { gain: 0.8 });
@@ -111,6 +139,12 @@ export function hearCoop(v: CoopView, msg: CoopServerMsg, me: number, race: Race
       v.hitAt = clock();
       v.stopTo = v.hitAt + (big ? HIT_STOP * 1.5 : HIT_STOP);
       buzz(big ? 35 : 18);
+      break;
+    }
+    case 'coop-drop': {
+      const { what, x, z, r, secs, from } = msg;
+      v.drops = v.drops.filter((d) => clock() - d.at < DROP_KEPT);
+      v.drops.push({ what, x, z, r, secs, from, at: clock() + secs });
       break;
     }
     case 'coop-hurt':
@@ -147,7 +181,7 @@ export function moveMobs(v: CoopView, race: RaceState, dt: number): void {
       continue;
     }
     const from = a.mobs.get(animal.id);
-    const [, x, z, h, speed, mode, health] = to;
+    const [, x, z, h, speed, mode, health, safe] = to;
     const near = from && Math.hypot(from[1] - x, from[2] - z) < JUMP;
     animal.x = near ? from[1] + (x - from[1]) * f : x;
     animal.z = near ? from[2] + (z - from[2]) * f : z;
@@ -156,6 +190,7 @@ export function moveMobs(v: CoopView, race: RaceState, dt: number): void {
     animal.heading = h - turn * (1 - Math.min(1, f));
     animal.speed = speed;
     animal.health = health;
+    animal.safe = safe === 1;
     showMode(animal, MOB_MODES[mode], dt);
   }
 }
@@ -168,7 +203,7 @@ function showMode(a: Animal, mode: MobMode, dt: number): void {
   a.timer -= dt;
   a.mode = next;
   a.killed = next === 'dead';
-  a.winding = mode === 'windup';
+  a.winding = mode === 'windup' || mode === 'slam';
   a.cooldown = next === 'chase' ? 4 : 0; // biting
   a.alt = look.lift ?? 0;
 }
@@ -184,7 +219,7 @@ export function ruleRider(v: CoopView, race: RaceState, me: number): void {
   if (!mine) return;
   race.health = mine.health;
   const alone = v.riders.size < 2;
-  coop.held = mine.state === PINNED || mine.state === ROPE || (mine.state === HOLD && !alone);
+  coop.held = mine.state === PINNED || (mine.state === HOLD && !alone);
   coop.pulling = mine.state === PULL;
   if (mine.state === DOWN && !coop.down) {
     race.thrown = 1; // until someone gets you up
@@ -224,7 +259,7 @@ export const canSwing = (v: CoopView, me: number): boolean => {
 };
 
 /** The weapon button, each frame. A blow, as it's let go of. */
-export function chargeWeapon(v: CoopView, down: boolean, me: number): { big: boolean; perfect: boolean } | null {
+export function chargeWeapon(v: CoopView, weapon: WeaponId, down: boolean, me: number): { big: boolean; perfect: boolean } | null {
   const now = clock();
   if (down) {
     if (v.heldAt === null && canSwing(v, me)) v.heldAt = now;
@@ -236,7 +271,7 @@ export function chargeWeapon(v: CoopView, down: boolean, me: number): { big: boo
   if (!canSwing(v, me)) return null;
   const big = held >= BIG_FROM;
   v.swungAt = now;
-  v.wait = big ? BIG_EVERY : TAP_EVERY;
+  v.wait = swingEvery(weapon, big);
   return { big, perfect: big && held >= PERFECT[0] && held <= PERFECT[1] };
 }
 
@@ -244,7 +279,7 @@ export function chargeWeapon(v: CoopView, down: boolean, me: number): { big: boo
 export function ropeAction(v: CoopView, race: RaceState, me: number): '' | 'rope' | 'let go' {
   const mine = v.riders.get(me);
   if (!mine || v.goal.open || race.z < FIGHT_FROM - 20) return '';
-  if (mine.state === ROPE || mine.state === PULL || mine.state === HOLD) return 'let go';
+  if (mine.state === PULL || mine.state === HOLD) return 'let go';
   if (mine.state !== OK || mine.tired > 0) return '';
   const ropes = GOAL_WORDS[v.stage.goal].ropes?.(v.goal, race, [...v.riders.values()]) ?? [];
   return ropes.some((at) => Math.hypot(at.x - race.x, at.z - race.z) <= GRAB_REACH) ? 'rope' : '';
@@ -256,14 +291,13 @@ export function coopStatus(v: CoopView, race: RaceState, me: number, name: (id: 
   if (mine?.state === DOWN) return mine.help > 0 ? 'HOLD ON…' : 'YOU’RE DOWN: A FRIEND CAN GET YOU UP';
   if (mine?.state === PINNED) return 'PINNED: A FRIEND MUST HIT IT!';
   const inNeed = [...v.riders].find(([id, r]) => id !== me && (r.state === DOWN || r.state === PINNED));
-  if (inNeed) return `${inNeed[1].state === DOWN ? 'GET' : 'FREE'} ${name(inNeed[0]).toUpperCase()}${inNeed[1].state === DOWN ? ' UP: RIDE BESIDE THEM' : ': HIT THE WOLF!'}`;
-  if (mine?.state === ROPE) return 'HOLD ON! KEEP THEM OFF YOU';
+  if (inNeed) return `${inNeed[1].state === DOWN ? 'GET' : 'FREE'} ${name(inNeed[0]).toUpperCase()}${inNeed[1].state === DOWN ? ' UP: RIDE BESIDE THEM' : ': HIT WHAT’S ON THEM!'}`;
   if (mine?.state === PULL) return 'PULL: RIDE ON!';
   if (mine?.state === HOLD) return v.riders.size > 1 ? 'HOLD IT WHILE A FRIEND HITS IT!' : 'YOU’VE GOT IT: NOW HIT IT!';
   if (race.nearCliff) return 'CLIFF EDGE!';
   if (v.goal.open) return race.z < BARRIER ? 'RIDE THROUGH THE GATE' : 'RIDE ON TOGETHER';
   if (race.z < FIGHT_FROM) return '';
-  return GOAL_WORDS[v.stage.goal].todo?.((state) => [...v.riders.values()].some((r) => r.state === state), mine) ?? '';
+  return GOAL_WORDS[v.stage.goal].todo?.((state) => [...v.riders.values()].some((r) => r.state === state), v.goal) ?? '';
 }
 
 /** The job, and how far it's got. */

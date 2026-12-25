@@ -1,6 +1,6 @@
 // Ride Together on the page: the job and the team while riding, and the screens between stages and at the end.
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { COOP_WEAPONS, DOWN, HOLD, PINNED, PULL, ROPE, WILD_RIDE, type Award } from '../../shared/coop';
+import { COOP_WEAPONS, DOWN, HOLD, MISSIONS, PINNED, PULL, stageAt, type Award, type StageAt } from '../../shared/coop';
 import { type Kit, WEAPONS, type WeaponId } from '../../shared/kit';
 import type { OnlineSession } from '../net/session';
 import type { RaceState } from '../sim/race';
@@ -9,7 +9,7 @@ import { formatTime } from '../ui/Hud';
 import { PicturePick } from '../ui/PicturePick';
 import { coopStatus, goalTitle, type CoopView } from './view';
 
-const STATES: Record<number, string> = { [PINNED]: 'pinned', [ROPE]: 'rope', [PULL]: 'pulling', [HOLD]: 'holding', [DOWN]: 'down' };
+const STATES: Record<number, string> = { [PINNED]: 'pinned', [PULL]: 'pulling', [HOLD]: 'holding', [DOWN]: 'down' };
 
 interface Shown {
   text: string;
@@ -77,21 +77,20 @@ export function CoopHud({ view, session, raceRef }: { view: CoopView; session: O
   );
 }
 
-export interface Break {
+export interface Break extends StageAt {
   why: 'intro' | 'clear' | 'retry';
-  stage: number;
   secs: number;
   note: string;
 }
 
 const IDS = Object.keys(WEAPONS) as WeaponId[];
 const NAMES = Object.fromEntries(IDS.map((id) => [id, WEAPONS[id].name])) as Record<WeaponId, string>;
-const TITLES: Record<Break['why'], string> = { intro: WILD_RIDE.name, clear: 'Stage clear!', retry: 'Try again' };
+const TITLES: Record<Break['why'], string | null> = { intro: null, clear: 'Stage clear!', retry: 'Try again' };
 
 /** The weapon, and what it does here. */
 export function WeaponPick({ kit, onKit }: { kit: Kit; onKit: (k: Kit) => void }) {
   return (
-    <PicturePick across={4} ids={IDS} names={NAMES} value={kit.weapon} onPick={(weapon) => onKit({ ...kit, weapon })} picture={(id) => <WeaponPicture weapon={id} />}>
+    <PicturePick across={3} ids={IDS} names={NAMES} value={kit.weapon} onPick={(weapon) => onKit({ ...kit, weapon })} picture={(id) => <WeaponPicture weapon={id} />}>
       <p>{COOP_WEAPONS[kit.weapon].how}</p>
     </PicturePick>
   );
@@ -104,14 +103,15 @@ export function StageBreak({ at, kit, onKit, onLeave }: { at: Break; kit: Kit; o
     const timer = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(timer);
   }, [at]);
-  const stage = WILD_RIDE.stages[at.stage];
+  const mission = MISSIONS[at.mission];
+  const stage = stageAt(at);
   return (
     <div className="overlay coop-break">
-      <h1>{TITLES[at.why]}</h1>
+      <h1>{TITLES[at.why] ?? mission.name}</h1>
       {at.note && <p className="notice">{at.note}</p>}
       <div className="panel">
         <h2>
-          {at.stage + 1} of {WILD_RIDE.stages.length}: {stage.name}
+          {at.stage + 1} of {mission.stages.length}: {stage.name}
         </h2>
         <p>{stage.how}</p>
         <WeaponPick kit={kit} onKit={onKit} />
@@ -125,6 +125,7 @@ export function StageBreak({ at, kit, onKit, onLeave }: { at: Break; kit: Kit; o
 }
 
 export interface Ending {
+  mission: number;
   secs: number;
   tries: number;
   awards: Award[];
@@ -135,7 +136,7 @@ export function MissionEnd({ end, onLobby }: { end: Ending; onLobby: () => void 
     <div className="overlay">
       <h1>You all made it!</h1>
       <div className="panel">
-        <h2>{WILD_RIDE.name}</h2>
+        <h2>{MISSIONS[end.mission].name}</h2>
         <p>
           Team time {formatTime(end.secs).replace(/\.\d+$/, '')} · {end.tries === 0 ? 'no retries' : `${end.tries} ${end.tries === 1 ? 'retry' : 'retries'}`}
         </p>

@@ -16,7 +16,7 @@ import { isRoomCode } from '../shared/roomCode';
 import { codeFromUrl } from './net/roomCode';
 import { dailyBest, dailyBoard, keepBest } from './net/daily';
 import { addSnapshot, aimAt, clock, createSession, lineUp, type OnlineSession } from './net/session';
-import { BARRIER, WILD_RIDE } from '../shared/coop';
+import { BARRIER, stageAt } from '../shared/coop';
 import { CoopHud, MissionEnd, StageBreak, type Break, type Ending } from './coop/CoopUi';
 import { stageCourse } from './coop/course';
 import { createCoopView, hearCoop } from './coop/view';
@@ -90,6 +90,8 @@ interface LobbyState {
   hostId: number | null;
   phase: ServerPhase;
   settings: CourseSettings;
+  /** Ride Together: which mission. */
+  mission: number;
   vote: HostVote | null;
 }
 
@@ -146,7 +148,7 @@ export function App() {
   const myIdRef = useRef<number | null>(null);
   const sessionRef = useRef<OnlineSession | null>(null);
   const [session, setSession] = useState<OnlineSession | null>(null);
-  const [lobby, setLobby] = useState<LobbyState>({ game: 'race', code: '', players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, vote: null });
+  const [lobby, setLobby] = useState<LobbyState>({ game: 'race', code: '', players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, mission: 0, vote: null });
   /** A joust against another player. */
   const duelRef = useRef<Duel | null>(null);
   const [duel, setDuel] = useState<Duel | null>(null);
@@ -251,19 +253,19 @@ export function App() {
       case 'lobby':
         // The address bar shows this room's join link, so it can be copied from there too.
         history.replaceState(null, '', `/j/${msg.code}`);
-        setLobby({ game: msg.game, code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, vote: msg.vote });
+        setLobby({ game: msg.game, code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, mission: msg.mission, vote: msg.vote });
         break;
       case 'countdown': {
         const conn = connRef.current;
         if (!conn || myIdRef.current === null) break;
-        const stage = msg.stage;
-        const s = createSession(myIdRef.current, msg.settings.kind, msg.racers, conn.send, stage === undefined ? null : createCoopView(stage));
+        const at = msg.coop;
+        const s = createSession(myIdRef.current, msg.settings.kind, msg.racers, conn.send, at ? createCoopView(at) : null);
         sessionRef.current = s;
         setSession(s);
         setResults(msg.racers.map((r) => ({ id: r.id, name: r.name, time: null, penalty: 0, left: false })));
-        const c = stage === undefined ? generateCourse(msg.seed, msg.settings) : stageCourse(msg.seed, WILD_RIDE.stages[stage]);
+        const c = at ? stageCourse(msg.seed, stageAt(at)) : generateCourse(msg.seed, msg.settings);
         beginRace(c, lineUp(s, c));
-        if (stage !== undefined) raceRef.current.coop = { down: false, held: false, pulling: false, barrier: BARRIER, fell: false };
+        if (at) raceRef.current.coop = { down: false, held: false, pulling: false, barrier: BARRIER, fell: false };
         break;
       }
       case 'joust': {
@@ -375,6 +377,7 @@ export function App() {
         break;
       case 'coop':
       case 'coop-hit':
+      case 'coop-drop':
       case 'coop-hurt':
       case 'coop-saved': {
         const s = sessionRef.current;
@@ -667,6 +670,8 @@ export function App() {
           onKit={changeKit}
           notice={notice}
           onPlay={() => connRef.current?.send({ t: 'start' })}
+          mission={lobby.mission}
+          onMission={(mission) => connRef.current?.send({ t: 'mission', mission })}
           vote={lobby.vote}
           onVoteHost={() => connRef.current?.send({ t: 'vote-host' })}
           onRemove={removePlayer}

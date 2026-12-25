@@ -15,12 +15,14 @@ interface Outfit {
   shoes: string;
   hair: string;
   hairStyle: keyof typeof HAIR;
-  hat?: { kind: 'cap' | 'brim'; colour: string };
+  hat?: { kind: 'cap' | 'brim' | 'kettle' | 'helm' | 'hood'; colour: string };
   /** Over the shirt, without sleeves. */
   gilet?: string;
   short?: boolean;
   /** In the shirt's colour, to the knee. */
   skirt?: boolean;
+  /** A coat's skirts in this colour, over the trousers. */
+  skirts?: string;
   /** How the arms are held if they stand still: left then right, each the shoulder (forward, outward) and the elbow. */
   arms: [number, number, number][];
 }
@@ -32,6 +34,11 @@ const OUTFITS: Record<string, Outfit> = {
   person3: { trousers: '#d9cdb8', shoes: '#7a4f36', hair: '#8a5a34', hairStyle: 'long', hat: { kind: 'brim', colour: '#e6d6ac' }, skirt: true, short: true, arms: [[-0.7, -0.35, -1.0], [-0.7, -0.35, -1.0]] },
   person4: { trousers: '#2f3d5c', shoes: '#efece4', hair: '#2e1f16', hairStyle: 'ponytail', gilet: '#27324a', arms: [[-0.05, 0.1, -0.25], [-2.7, 0.35, -0.35]] },
   man: { trousers: '#46506a', shoes: '#4a3524', hair: '#3a2618', hairStyle: 'short', hat: { kind: 'cap', colour: '#26304a' }, arms: [] },
+  // The Siege's soldiers (content/animals/soldiers.ts).
+  soldier: { trousers: '#4b4038', shoes: '#3a2a1c', hair: '#3a2618', hairStyle: 'short', hat: { kind: 'kettle', colour: '#b9bfc8' }, gilet: '#a3242b', skirts: '#a3242b', arms: [] },
+  shieldman: { trousers: '#33343b', shoes: '#2a2a30', hair: '#2e1f16', hairStyle: 'short', hat: { kind: 'helm', colour: '#9aa0aa' }, gilet: '#24222b', skirts: '#24222b', arms: [] },
+  raider: { trousers: '#4a3a2c', shoes: '#33271d', hair: '#2e1f16', hairStyle: 'short', hat: { kind: 'hood', colour: '#5a1f1f' }, gilet: '#3d2c1f', skirts: '#5d4632', arms: [] },
+  archer: { trousers: '#5a4a34', shoes: '#4a3524', hair: '#6a4327', hairStyle: 'short', hat: { kind: 'hood', colour: '#33492a' }, gilet: '#6e4a2c', skirts: '#4c6b3c', arms: [] },
   woman: { trousers: '#d8cbb0', shoes: '#6b452e', hair: '#7a4a2a', hairStyle: 'ponytail', hat: { kind: 'brim', colour: '#e6d6ac' }, arms: [] },
 };
 
@@ -44,6 +51,8 @@ interface Piece {
 /** A shirt worn outside the trousers. */
 const LOOSE: Ring[] = [[-0.1, 0.178, 0.13], [0.08, 0.15, 0.11], [0.32, 0.186, 0.12], [0.405, 0.172, 0.094], [0.455, 0.105, 0.074], [0.5, 0.05, 0.052]];
 const SKIRT: Ring[] = [[-0.45, 0.21, 0.18], [-0.2, 0.185, 0.155], [0.0, 0.186, 0.142], [0.1, 0.12, 0.09]];
+/** Shorter, and wide enough to run in. */
+const SKIRTS: Ring[] = [[-0.36, 0.25, 0.24], [-0.16, 0.215, 0.185], [0.0, 0.192, 0.15], [0.12, 0.165, 0.125]];
 
 /** Everything someone has on. `far`: as few triangles as will do from a distance. */
 function wardrobe(o: Outfit, far: boolean): Piece[] {
@@ -68,6 +77,7 @@ function wardrobe(o: Outfit, far: boolean): Piece[] {
   if (!o.gilet || !far) shape('torso', 'shirt', LOOSE, 10, [[0, 1, 2, 3, 4, 5], [0, 2, 3, 5]], undefined, 0, 2.3);
   if (o.gilet) shape('torso', '', LOOSE.map(([y, x, z]) => [y, x + 0.012, z + 0.016]), 10, [[0, 1, 2, 3, 4], [0, 2, 3, 5]], o.gilet, 0, 2.3);
   if (o.skirt) shape('hips', 'shirt', SKIRT, 12, [[0, 1, 2, 3], [0, 3]]);
+  if (o.skirts) shape('hips', '', SKIRTS, 12, [[0, 1, 2, 3], [0, 3]], o.skirts);
 
   shape('torso', 'skin', [[0.44, 0.052, 0.052], [0.6, 0.046, 0.054, 0.004]], 6, [[0, 1], [0, 1]]);
   shape('head', 'skin', HEAD, 9, [[0, 1, 3, 5, 7, 9], [0, 2, 6, 9]]);
@@ -78,10 +88,20 @@ function wardrobe(o: Outfit, far: boolean): Piece[] {
   shape('head', '', HAIR_BACK, 6, [[0, 1, 3], [0, 2]], o.hair);
   const lock = HAIR[o.hairStyle].locks[0];
   if (lock) shape('head', '', lock, 6, [[0, 1, 3, -1], [1, -1]], o.hair);
-  if (o.hat) {
+  if (o.hat?.kind === 'helm') {
+    // A bucket with a slit to see through.
+    shape('head', '', [[-0.03, 0.098, 0.112], [0.1, 0.104, 0.122], [0.21, 0.098, 0.114], [0.262, 0.052, 0.062], [0.27, 0.001, 0.001]], 12, [[0, 1, 2, 3, 4], [0, 2, 4]], o.hat.colour);
+    put('head', '', new THREE.BoxGeometry(0.15, 0.018, 0.05).translate(0, 0.118, 0.106), '#0c0d10');
+    put('head', '', new THREE.BoxGeometry(0.02, 0.24, 0.03).translate(0, 0.09, 0.118), '#e0a83c');
+  } else if (o.hat?.kind === 'hood') {
+    // Drawn round the face, and lying on the shoulders.
+    put('head', '', new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62).rotateX(-0.62).scale(0.112, 0.125, 0.128).translate(0, 0.118, -0.012), o.hat.colour);
+    shape('torso', '', [[0.36, 0.2, 0.15], [0.44, 0.155, 0.12], [0.53, 0.085, 0.09]], 12, [[0, 1, 2], [0, 2]], o.hat.colour);
+  } else if (o.hat) {
     const { kind, colour } = o.hat;
     put('head', '', new THREE.SphereGeometry(1, far ? 6 : 10, far ? 2 : 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.093, 0.098, 0.113).translate(0, 0.145, -0.004), colour);
-    if (kind === 'brim') {
+    if (kind === 'kettle') shape('head', '', [[0.108, 0.168, 0.19], [0.116, 0.17, 0.192], [0.15, 0.094, 0.114]], 14, [[0, 1, 2], [0, 2]], colour);
+    else if (kind === 'brim') {
       shape('head', '', [[0.128, 0.19, 0.205], [0.134, 0.19, 0.205], [0.15, 0.09, 0.108]], 12, [[0, 1, 2], [0, 2]], colour);
       shape('head', '', [[0.127, 0.08, 0.095], [0.128, 0.19, 0.205]], 12, [[0, 1], [0, 1]], colour); // seen from below
     } else shape('head', '', [[0.136, 0.06, 0.05, 0.125], [0.142, 0.07, 0.06, 0.12], [0.154, 0.07, 0.06, 0.095]], 8, [[0, 1, 2], [0, 2]], colour);

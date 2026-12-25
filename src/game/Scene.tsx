@@ -73,7 +73,7 @@ function World({ course, raceRef, inputRef, session, rig, horse, rider, kit, wea
       <DressedRider holder={riderHolder} rider={rider} kit={kit} shadows={q.shadows} />
       {weapon && <Weapon holder={riderHolder} weapon={weapon} rider={rider} striker={me} />}
       {session && <Ghosts session={session} course={course} fine={q.detail} />}
-      {session?.coop && <CoopWorld view={session.coop} session={session} course={course} raceRef={raceRef} />}
+      {session?.coop && <CoopWorld view={session.coop} session={session} course={course} raceRef={raceRef} quality={q} />}
       <Effects raceRef={raceRef} course={course} quality={q} />
       {look.rain && <Rain drops={q.particles * 4} />}
       <GameLoop raceRef={raceRef} inputRef={inputRef} session={session} rig={rig} rider={riderHolder} weapon={weapon} me={me} hud={hud} running={running} onFinish={onFinish} />

@@ -3,6 +3,7 @@ import { OBSTACLES } from '../../../sim/content/obstacles';
 import type { Course } from '../../../sim/course';
 import { createRng, pick } from '../../../sim/rng';
 import { bank } from './bank';
+import { battlement, spikes, supplies } from './castle';
 import { ditch } from './ditch';
 import { drop } from './drop';
 import { hedge } from './hedge';
@@ -15,7 +16,7 @@ import { table } from './table';
 import type { FenceStyle, ObstacleLook } from './types';
 import { water } from './water';
 
-export const OBSTACLE_LOOKS: Record<string, ObstacleLook> = { log, hedge, oxer, water, table, ramp, ditch, bank, drop, pond, river };
+export const OBSTACLE_LOOKS: Record<string, ObstacleLook> = { log, hedge, oxer, water, table, ramp, ditch, bank, drop, pond, river, battlement, spikes, supplies };
 
 export interface FenceCard {
   style: FenceStyle;

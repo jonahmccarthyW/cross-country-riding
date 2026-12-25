@@ -2,13 +2,13 @@
 //   npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BARRIER, COOP_WEAPONS, DOWN, FIGHT_FROM, GATE_POST, GRAB_REACH, HOLD, OK, PINNED, PULL, ROPE, WAGON_START, WILD_RIDE, type CoopServerMsg } from '../../shared/coop.ts';
+import { BARRIER, COOP_WEAPONS, DOWN, FIGHT_FROM, HOLD, MISSIONS, OK, PINNED, PULL, WAGON_START, type CoopServerMsg, type StageAt } from '../../shared/coop.ts';
 import type { WeaponId } from '../../shared/kit.ts';
 import { awards } from './mission.ts';
-import { Fight, newRider, type Rider } from './fight.ts';
+import { facing, Fight, newRider, newScore, type Mob, type Rider } from './fight.ts';
 
 const DT = 1 / 15;
-const WEAPONS: WeaponId[] = ['sword', 'lance', 'book', 'lasso'];
+const WEAPONS: WeaponId[] = ['sword', 'lance', 'book', 'hammer', 'bow', 'lasso'];
 
 /** The same numbers every time. */
 function dice(seed: number): () => number {
@@ -16,10 +16,10 @@ function dice(seed: number): () => number {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 }
 
-function begin(stage: number, count: number, seed = 1) {
+function begin(at: StageAt, count: number, seed = 1, weapons = WEAPONS) {
   const said: CoopServerMsg[] = [];
-  const riders = Array.from({ length: count }, (_, i) => newRider(i + 1, `R${i + 1}`, WEAPONS[i % 4], i * 2 - count, 0, { hits: 0, saves: 0, team: 0, ropes: 0 }));
-  return { fight: new Fight(WILD_RIDE.stages[stage], riders, (m) => said.push(m), dice(seed)), said };
+  const riders = Array.from({ length: count }, (_, i) => newRider(i + 1, `R${i + 1}`, weapons[i % weapons.length], i * 2 - count, 0, newScore()));
+  return { fight: new Fight(MISSIONS[at.mission].stages[at.stage], riders, (m) => void said.push(m), dice(seed)), said };
 }
 
 /** Ride toward (x, z) at a canter, stopping `near` it. */
@@ -30,16 +30,60 @@ function rideTo(f: Fight, r: Rider, x: number, z: number, near: number): void {
   f.move(r.id, r.x + Math.sin(h) * speed * DT, Math.min(f.open ? 640 : BARRIER, r.z + Math.cos(h) * speed * DT), h, speed, false);
 }
 
-/** `help`: do they get each other up, free each other and share the job? */
-function play(f: Fight, stage: number, help = true): void {
-  const { goal } = WILD_RIDE.stages[stage];
+const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** What each kind of job needs of rider number `i`: something to do now, or somewhere to be, or nothing special. */
+type Plan = { hit?: Mob; go?: { x: number; z: number; near: number } } | null;
+function plan(f: Fight, goal: string, r: Rider, i: number, split: boolean): Plan {
+  const by = (list: Mob[]) => [...list].sort((a, b) => gap(a, r) - gap(b, r));
+  /** Each their own, or all the same one. */
+  const share = (list: Mob[]) => list[split ? i % list.length : 0];
+  switch (goal) {
+    case 'gate': {
+      const up = f.mobs.filter((m) => m.kind === 'winch' && m.mode !== 'dead');
+      return by(f.alive('wolf')).some((w) => gap(w, r) < 5) || !up.length ? null : { hit: share(up) };
+    }
+    case 'raid': {
+      const all = f.alive('raider');
+      const mine = all.filter((m) => m.prey === (split ? i % 3 : 0));
+      return all.length ? { hit: by(mine.length ? mine : all)[0] } : null;
+    }
+    case 'catapults': {
+      const c = share(f.alive('catapult'));
+      const guard = by([...f.alive('shieldman'), ...f.alive('archer')])[0];
+      return guard && gap(guard, r) < 9 ? { hit: guard } : c ? { hit: c } : null;
+    }
+    case 'ram': {
+      const [w] = f.wards;
+      if (i === 0) return { go: { x: w.x + 4, z: w.z, near: 3 } };
+      const m = by([...f.alive('raider').filter((m) => gap(m, w) < 25), ...f.alive('shieldman'), ...f.alive('archer')])[0];
+      return m ? { hit: m } : { go: { x: w.x - 4, z: w.z, near: 3 } };
+    }
+    case 'champions': {
+      const all = f.alive('champion');
+      if (!all.length) return null;
+      const m = share(all);
+      // Hit him so he follows, then off to your own end.
+      if (split && m.safe && m.target === r.id) return { go: { x: 0, z: i % 2 ? 150 : 310, near: 3 } };
+      return { hit: m };
+    }
+    case 'blackknight': {
+      const banners = f.alive('banner');
+      return banners.length ? { hit: share(banners) } : { hit: f.alive('blackknight')[0] };
+    }
+  }
+  return null;
+}
+
+/** `help`: do they get each other up, free each other and share the job? `split`: do they take different parts of it? */
+function play(f: Fight, goal: string, { help = true, split = true } = {}): void {
   const next = new Map(f.riders.map((r) => [r.id, 0]));
   while (!f.over) {
     const pic = f.picture();
     assert.equal(pic.t, 'coop');
     if (pic.t !== 'coop') return;
-    for (const r of [...f.riders]) {
-      if (r.state === DOWN || r.state === PINNED || (f.riders.length > 1 && (r.state === ROPE || r.state === HOLD))) continue;
+    for (const [i, r] of [...f.riders].entries()) {
+      if (r.state === DOWN || r.state === PINNED || (f.riders.length > 1 && r.state === HOLD)) continue;
       if (f.open) {
         rideTo(f, r, 0, 640, 0);
         continue;
@@ -52,34 +96,32 @@ function play(f: Fight, stage: number, help = true): void {
         rideTo(f, r, r.x, FIGHT_FROM + 25, 0);
         continue;
       }
-      const roped = r.state === ROPE || r.state === HOLD; // alone: fighting with the rope in hand
-      const fallen = help ? f.riders.find((o) => o.state === DOWN) : undefined;
-      const mobs = f.mobs.filter((m) => m.mode !== 'gone' && m.mode !== 'dead').sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z));
-      const pin = help ? mobs.find((m) => m.mode === 'pin') : undefined;
-      const held = mobs.find((m) => m.mode === 'held');
-      const m = pin ?? held ?? mobs[0];
+      const roped = r.state === HOLD; // alone: fighting with the rope in hand
+      const near = (d: number) => !split || d < 45; // not from the other end of the field
+      const fallen = help ? f.riders.find((o) => o.state === DOWN && near(gap(o, r))) : undefined;
+      const mobs = f.alive().filter((m) => !m.def.fixed).sort((a, b) => gap(a, r) - gap(b, r));
+      const pin = help ? mobs.find((m) => m.mode === 'pin' && near(gap(m, r))) : undefined;
+      const held = mobs.find((m) => m.mode === 'held' && m.kind === 'bull');
+      const job = plan(f, goal, r, i, split);
+      const m = pin ?? held ?? job?.hit ?? (job?.go ? mobs.find((o) => gap(o, r) < 8) : mobs[0]);
       if (roped) {
         // Standing still.
       } else if (fallen) rideTo(f, r, fallen.x, fallen.z, 3);
-      else if (goal === 'gate' && !f.riders.some((o) => o.state === ROPE) && f.time > r.ropeAgain) {
-        rideTo(f, r, GATE_POST.x, GATE_POST.z, 5);
-        if (Math.hypot(r.x - GATE_POST.x, r.z - GATE_POST.z) < GRAB_REACH) {
-          f.grab(r.id);
-          continue;
-        }
-      } else if (goal === 'wagon' && !f.riders.some((o) => o.state === PULL)) {
-        const w = pic.goal.ward ?? [0, WAGON_START, 0];
-        rideTo(f, r, w[0], w[1], 5);
+      else if (goal === 'wagon' && !f.riders.some((o) => o.state === PULL)) {
+        const [x, z] = pic.goal.wards?.[0] ?? [0, WAGON_START];
+        rideTo(f, r, x, z, 5);
         f.grab(r.id);
         continue;
-      } else if (m) {
+      } else if (job?.go && !pin) rideTo(f, r, job.go.x, job.go.z, job.go.near);
+      else if (m) {
         const reach = COOP_WEAPONS[r.weapon].reach;
-        if (m.kind === 'bear' && f.riders.length > 1 && m.target !== r.id) rideTo(f, r, m.x - Math.sin(m.heading) * 4, m.z - Math.cos(m.heading) * 4, 1);
+        // Round behind what's guarded in front.
+        if (m.def.guards && f.riders.length > 1 && m.target !== r.id) rideTo(f, r, m.x - Math.sin(m.heading) * 4, m.z - Math.cos(m.heading) * 4, 1);
         else rideTo(f, r, m.x, m.z, Math.min(reach - 1, 6));
         if (goal === 'bulls' && !held && help) f.grab(r.id);
       } else rideTo(f, r, r.x, 220, 5);
-      if (m && f.time >= next.get(r.id)!) {
-        next.set(r.id, f.time + 1);
+      if (m && f.time >= next.get(r.id)! && (!m.safe || m.target !== r.id)) {
+        next.set(r.id, f.time + (r.weapon === 'hammer' ? 1.6 : 1));
         f.swing(r.id, true, false, m.id);
       }
     }
@@ -90,31 +132,38 @@ function play(f: Fight, stage: number, help = true): void {
 }
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const tell = (runs: Fight[]) => {
+  const won = runs.filter((f) => f.over === 'clear');
+  return `won ${won.length}/${runs.length}, ${Math.round(won.reduce((s, f) => s + f.time, 0) / won.length)} s; lost: ${runs.filter((f) => f.over === 'lost').map((f) => `${f.note} ${Math.round(f.time)} s`).join(' | ')}`;
+};
+const STAGES = MISSIONS.flatMap((m, mission) => m.stages.map(({ name, goal }, stage) => ({ at: { mission, stage }, name, goal })));
 
-for (const [stage, { name }] of WILD_RIDE.stages.entries()) {
+for (const { at, name, goal } of STAGES) {
+  const runs = (count: number, how = {}) =>
+    SEEDS.map((seed) => {
+      const { fight } = begin(at, count, seed);
+      play(fight, goal, how);
+      return fight;
+    });
   for (const count of [2, 4, 8]) {
     test(`${name}: ${count} riders who work together win`, (t) => {
-      const runs = SEEDS.map((seed) => {
-        const { fight } = begin(stage, count, seed);
-        play(fight, stage);
-        return fight;
-      });
-      const won = runs.filter((f) => f.over === 'clear');
-      t.diagnostic(`won ${won.length}/${runs.length}, ${Math.round(won.reduce((s, f) => s + f.time, 0) / won.length)} s; lost: ${runs.filter((f) => f.over === 'lost').map((f) => `${f.note} ${Math.round(f.time)} s`).join(' | ')}`);
-      assert.ok(won.length >= 5, `won only ${won.length} of ${runs.length}`);
+      const all = runs(count);
+      t.diagnostic(tell(all));
+      if (at.mission || goal === 'gate') t.diagnostic(`all in one bunch: ${tell(runs(count, { split: false }))}`);
+      assert.ok(all.filter((f) => f.over === 'clear').length >= 5, 'too few won');
     });
   }
   test(`${name}: standing about loses`, () => {
-    const { fight } = begin(stage, 2);
+    const { fight } = begin(at, 2);
     for (const r of fight.riders) fight.move(r.id, r.x, FIGHT_FROM + 20, 0, 0, false);
     while (!fight.over) fight.step(DT);
     assert.equal(fight.over, 'lost');
   });
   test(`${name}: can be finished by the one who's left`, (t) => {
     const won = SEEDS.filter((seed) => {
-      const { fight } = begin(stage, 2, seed);
+      const { fight } = begin(at, 2, seed);
       fight.leave(2);
-      play(fight, stage);
+      play(fight, goal);
       return fight.over === 'clear';
     });
     t.diagnostic(`won ${won.length}/10`);
@@ -123,7 +172,7 @@ for (const [stage, { name }] of WILD_RIDE.stages.entries()) {
 }
 
 test('a pinned rider is freed by a friend, not by themselves', () => {
-  const { fight, said } = begin(0, 2);
+  const { fight, said } = begin({ mission: 0, stage: 0 }, 2);
   const [a, b] = fight.riders;
   for (const r of [a, b]) fight.move(r.id, r.x, FIGHT_FROM + 20, 0, 0, false);
   for (let i = 0; i < 3000 && a.state !== PINNED && b.state !== PINNED; i++) fight.step(DT);
@@ -141,7 +190,7 @@ test('a pinned rider is freed by a friend, not by themselves', () => {
 });
 
 test('a bull is only hurt while a friend holds it, and a bear only from behind', () => {
-  const { fight, said } = begin(3, 2);
+  const { fight, said } = begin({ mission: 0, stage: 3 }, 2);
   const [a, b] = fight.riders;
   for (const r of [a, b]) fight.move(r.id, r.x, FIGHT_FROM + 20, 0, 0, false);
   for (let i = 0; i < 100 && !fight.mobs.some((m) => m.mode === 'roam'); i++) fight.step(DT);
@@ -160,8 +209,63 @@ test('a bull is only hurt while a friend holds it, and a bear only from behind',
   assert.ok(bull.health < bull.most);
 });
 
+/** Two riders, and one of a kind stood in front of the first, facing them. */
+function facingOne(kind: 'shieldman' | 'archer', weapons: WeaponId[]) {
+  const { fight, said } = begin({ mission: 1, stage: 1 }, 2, 1, weapons);
+  const [a, b] = fight.riders;
+  const m = fight.spawn(kind, 0, 220)!;
+  m.heading = Math.PI;
+  fight.move(a.id, 0, 216, 0, 0, false);
+  fight.move(b.id, 0, 224, Math.PI, 0, false);
+  assert.ok(facing(m, a) > 0.9 && facing(m, b) < -0.9);
+  return { fight, said, a, b, m };
+}
+
+test('a shield stops blows from in front, not from behind, and heavy weapons break it', () => {
+  const sword = facingOne('shieldman', ['sword', 'sword']);
+  sword.fight.swing(1, false, false, sword.m.id);
+  sword.fight.step(0.01);
+  assert.equal(sword.m.health, sword.m.most);
+  sword.fight.swing(2, false, false, sword.m.id);
+  sword.fight.step(0.01);
+  assert.ok(sword.m.health < sword.m.most);
+  for (const weapon of ['lance', 'hammer'] as WeaponId[]) {
+    const { fight, m } = facingOne('shieldman', [weapon, 'sword']);
+    fight.swing(1, true, false, m.id);
+    fight.step(0.01);
+    assert.ok(m.health < m.most, weapon);
+  }
+});
+
+test('a roped enemy is held, and a friend hits it twice as hard', () => {
+  const { fight, a, m } = facingOne('shieldman', ['lasso', 'sword']);
+  fight.swing(a.id, true, false, m.id);
+  fight.step(0.01);
+  assert.equal(m.mode, 'held');
+  fight.time += 2; // too late to be a team hit
+  const before = m.health;
+  fight.swing(2, false, false, m.id);
+  fight.step(0.01);
+  assert.equal(before - m.health, 2);
+  assert.equal(m.mode, 'held');
+  for (let i = 0; i < 30; i++) fight.step(DT);
+  assert.notEqual(m.mode, 'held');
+});
+
+test('a blow on the ground can be jumped, a rock can’t', () => {
+  const { fight, a, b } = facingOne('archer', ['sword', 'sword']);
+  fight.move(a.id, 0, 216, 0, 0, true);
+  fight.move(b.id, 0, 217, 0, 0, false);
+  fight.drop('slam', a, 0, 216, 5, 20, 0.1);
+  fight.step(0.11);
+  assert.deepEqual([a.health, b.health], [100, 80]);
+  fight.drop('rock', a, 0, 216, 5, 20, 0.1);
+  fight.step(0.11);
+  assert.deepEqual([a.health, b.health], [80, 60]);
+});
+
 test('prizes go to the best, and only if they did something', () => {
-  const none = { hits: 0, saves: 0, team: 0, ropes: 0 };
+  const none = newScore();
   assert.deepEqual(awards([{ name: 'A', score: none }]), []);
   assert.deepEqual(awards([{ name: 'A', score: none }, { name: 'B', score: { ...none, saves: 1 } }]), [{ name: 'B', what: 'Lifesaver: 1 rescue' }]);
 });

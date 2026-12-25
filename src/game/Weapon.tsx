@@ -8,9 +8,9 @@ import { buildLance, FINISHES } from '../joust/armour';
 import { clock } from '../net/session';
 import type { Animal } from '../sim/content/animals';
 import { groundY, type Course } from '../sim/course';
-import { box, cyl, ico } from './lowpoly';
+import { box, cyl, ico, soft } from './lowpoly';
 import type { RiderHolder } from './Rider';
-import { play } from './sound/player';
+import { play, type SoundName } from './sound/player';
 
 /** One use of a weapon, as it's drawn. */
 export interface Strike {
@@ -54,6 +54,9 @@ const PURPLE = new THREE.MeshLambertMaterial({ color: '#5a2f96' });
 const PAGES = new THREE.MeshLambertMaterial({ color: '#f3ead2', emissive: '#ff9a3c', emissiveIntensity: 0.25 });
 const ROPE = new THREE.MeshLambertMaterial({ color: '#c9a566' });
 
+/** A bow's curve, its back away from the rider. */
+const BOW = new THREE.CatmullRomCurve3([[0.65, 0.17], [0.46, 0.0], [0.18, -0.06], [0, -0.02], [-0.18, -0.06], [-0.46, 0.0], [-0.65, 0.17]].map(([z, y]) => new THREE.Vector3(0, y, z)));
+
 interface Held {
   root: THREE.Object3D;
   dispose: () => void;
@@ -78,6 +81,23 @@ function heldWeapon(weapon: WeaponId, rider: RiderChoice): Held {
         [box(0.026, 0.2, 0.03).translate(0, 0, 0.095), trim],
         [box(0.012, 0.052, 0.7).translate(0, 0, 0.45), plate],
         [new THREE.ConeGeometry(0.037, 0.12, 4).rotateY(Math.PI / 4).scale(0.23, 1, 1).rotateX(Math.PI / 2).translate(0, 0, 0.86), plate],
+      ]);
+    case 'hammer':
+      return partsOf([
+        [cyl(0.019, 0.019, 1.05, 8).rotateX(Math.PI / 2).translate(0, 0, 0.36), LEATHER],
+        [soft([0.17, 0.34, 0.17]).translate(0, 0, 0.88), plate],
+        [box(0.185, 0.05, 0.185).translate(0, 0.12, 0.88), trim],
+        [box(0.185, 0.05, 0.185).translate(0, -0.12, 0.88), trim],
+        [new THREE.ConeGeometry(0.045, 0.2, 4).rotateX(Math.PI / 2).translate(0, 0, 1.05), plate],
+        [ico(0.032, 1).translate(0, 0, -0.18), trim],
+      ]);
+    case 'bow':
+      return partsOf([
+        [new THREE.TubeGeometry(BOW, 28, 0.02, 7), LEATHER],
+        [cyl(0.004, 0.004, 1.3, 4).rotateX(Math.PI / 2).translate(0, 0.17, 0), PAGES],
+        [cyl(0.026, 0.026, 0.16, 8).rotateX(Math.PI / 2).translate(0, -0.02, 0), trim],
+        [cyl(0.008, 0.008, 0.66, 5).translate(0.02, -0.13, 0.02), ROPE],
+        [new THREE.ConeGeometry(0.02, 0.08, 5).rotateX(Math.PI).translate(0.02, -0.5, 0.02), plate],
       ]);
     case 'book': {
       // Open on the palm, its pages up.
@@ -171,7 +191,36 @@ function rope(): Flight {
   };
 }
 
-const FLIGHTS: Partial<Record<WeaponId, () => Flight>> = { book: fireball, lasso: rope };
+function arrow(): Flight {
+  const root = new THREE.Group();
+  const shaft = new THREE.Mesh(cyl(0.012, 0.012, 0.8, 5).translate(0, -0.4, 0), ROPE);
+  const streak = glow('#fff3c4', 0.5);
+  const trail = new THREE.Mesh(cyl(0.004, 0.035, 2.4, 6).translate(0, -1.6, 0), streak);
+  root.add(shaft, trail);
+  return {
+    root,
+    show(since, strike, delay) {
+      const p = (since - delay) / (strike.lands - delay);
+      root.visible = p > 0 && p < (strike.hits ? 1 : 1.3);
+      if (!root.visible) return;
+      root.position.lerpVectors(_hand, _aim, p);
+      root.quaternion.setFromUnitVectors(UP, _way.subVectors(_aim, _hand).normalize());
+    },
+    dispose: () => [shaft.geometry, trail.geometry, streak].forEach((d) => d.dispose()),
+  };
+}
+
+const FLIGHTS: Partial<Record<WeaponId, () => Flight>> = { book: fireball, lasso: rope, bow: arrow };
+
+/** What each sounds like as it lands. */
+const LANDS: Record<WeaponId, { sound: SoundName; rate: number }> = {
+  sword: { sound: 'clang', rate: 1.25 },
+  lance: { sound: 'clang', rate: 0.95 },
+  hammer: { sound: 'clang', rate: 0.6 },
+  book: { sound: 'crack', rate: 0.55 },
+  bow: { sound: 'crack', rate: 1.7 },
+  lasso: { sound: 'crack', rate: 1.2 },
+};
 
 /** A rider's weapon, in their hand and in use. */
 export function Weapon({ holder, weapon, rider, striker }: { holder: RiderHolder; weapon: WeaponId; rider: RiderChoice; striker: Striker }) {
@@ -211,8 +260,8 @@ export function Weapon({ holder, weapon, rider, striker }: { holder: RiderHolder
       heard.strike = strike;
       if (!strike.hits) return;
       const gain = 0.9 / (1 + (_aim.distanceTo(camera.position) / 18) ** 2);
-      if (weapon === 'sword' || weapon === 'lance') play('clang', { gain, rate: weapon === 'sword' ? 1.25 : 0.95 });
-      else play('crack', { gain, rate: weapon === 'book' ? 0.55 : 1.2 });
+      const { sound, rate } = LANDS[weapon];
+      play(sound, { gain, rate });
     }
   });
   return flight && <primitive object={flight.root} />;

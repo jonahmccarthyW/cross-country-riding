@@ -84,13 +84,18 @@ function sendState(session: OnlineSession, race: RaceState): void {
 function fight(race: RaceState, session: OnlineSession, input: RaceInput, weapon: WeaponId, me: Striker): void {
   const view = session.coop!;
   findTarget(view, race, weapon);
-  const blow = chargeWeapon(view, input.charge, session.myId);
+  const blow = chargeWeapon(view, weapon, input.charge, session.myId);
   if (blow) {
     const mob = race.animals.find((a) => a.id === view.target && a.remote);
     session.send({ t: 'swing', ...blow, mob: mob?.id ?? null });
     use(me, weapon, race.x, race.y, race.z, race.heading, mob ? aimAtAnimal(race.course, mob) : null);
     // A charge with the lance: a burst of speed too.
     if (blow.big && weapon === 'lance') race.boost = Math.max(race.boost, 1);
+  }
+  // A fence jumped well, for the prizes.
+  if (race.lastJumpTime > view.jumpedAt) {
+    view.jumpedAt = race.lastJumpTime;
+    if (race.jumpTiming === 'perfect' || race.jumpTiming === 'good') session.send({ t: 'jumped' });
   }
   if (input.mount && race.mountAction) session.send({ t: 'grab' });
   input.mount = input.attack = false;

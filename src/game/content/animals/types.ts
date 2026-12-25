@@ -18,6 +18,8 @@ export interface AnimalLook {
   clip?(a: Animal): Clip | null;
   /** Extra pose each frame (floating low, rearing up...); the model is already in place. `t`: seconds since the race began. */
   pose?(model: THREE.Object3D, a: Animal, t: number): void;
+  /** The same, once its clip has moved its bones. */
+  after?(model: THREE.Object3D, a: Animal, t: number, dt: number): void;
   /** What's done to the model's hard edges: shaded smoothly, rounded out too (for those seen up close: four times
    *  as much to draw), or nothing. Left out: rounded if the model's simple enough. */
   finish?: 'smooth' | 'round' | 'none';

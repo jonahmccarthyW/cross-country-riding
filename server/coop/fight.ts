@@ -2,8 +2,8 @@
 // it's the same on every phone. No timers or sockets (coop.ts has those), so it can be tried without them.
 // The course is straight: x is across it from the middle, z along it. Heading 0 is +z, and turns toward +x.
 import {
-  BARRIER, BIG_EVERY, COOP_WEAPONS, DOWN, FIGHT_FROM, HELP_REACH, HELP_SPEED, HOLD, MOB_MODES, OK, PINNED, poolOf, PULL, ROPE, STAGE_END, TAP_EVERY,
-  type CoopServerMsg, type MobKind, type MobMode, type Stage,
+  BARRIER, COOP_WEAPONS, DOWN, FIGHT_FROM, HELP_REACH, HELP_SPEED, HOLD, JUMPS_AT, MOB_MODES, OK, PINNED, poolOf, PULL, STAGE_END, swingEvery,
+  type CoopServerMsg, type DropKind, type MobKind, type MobMode, type Stage,
 } from '../../shared/coop.ts';
 import { timeToHit, type WeaponId } from '../../shared/kit.ts';
 import { GOALS, type Goal } from './goals/index.ts';
@@ -26,10 +26,14 @@ const HELPED = 50; // health they get up with
 const PIN_HURT = 5; // health a second
 const PIN_SAFE = 9; // s before the same rider can be pinned again
 const ALONE_PIN = 3; // s before you shake one off by yourself, with nobody to help
+const ALONE_HURT = 0.6; // as hard, with nobody to help you up
 const TEAM_TIME = 1; // s between two riders' hits for a team hit
-const HOLD_TIME: Record<number, number> = { [ROPE]: 8, [HOLD]: 5 }; // s before your arms tire: on a rope, holding a mob
-const TIRED = 8; // s before you can take a rope again once your arms have tired...
+const HOLD_TIME = 5; // s you can hold a mob before your arms tire
+const TIRED = 8; // s before you can take a rope again then...
 const KNOCKED = 1.5; // ...or you've been knocked off it
+const ROPED = 3; // s a roped mob is held still...
+const ROPED_HURT = 2; // ...and hits on it are this much harder
+const SHIELDLESS = 6; // s after a shield is broken
 
 export interface Rider {
   id: number;
@@ -53,6 +57,8 @@ export interface Rider {
   pinSafe: number;
   ropeAt: number;
   ropeAgain: number;
+  /** Fences jumped well this stage. */
+  jumped: number;
   score: Score;
 }
 
@@ -62,7 +68,9 @@ export interface Score {
   saves: number;
   team: number;
   ropes: number;
+  jumps: number;
 }
+export const newScore = (): Score => ({ hits: 0, saves: 0, team: 0, ropes: 0, jumps: 0 });
 
 export interface Mob {
   id: number;
@@ -87,8 +95,22 @@ export interface Mob {
   /** Knocked back (m/s, dying away). */
   kx: number;
   kz: number;
-  /** Roped: slow until then. */
+  /** Roped: slow, or held still, until then. Its shield is broken until then. */
   slowTo: number;
+  heldTo: number;
+  openTo: number;
+  /** Nothing can hurt it now. */
+  safe: boolean;
+  /** Dazed this long (s) this time, if not as long as its kind usually is. */
+  dazed: number;
+  /** Where it keeps to. */
+  homeX: number;
+  homeZ: number;
+  /** What it goes for (a place in `wards`), or -1: riders. */
+  prey: number;
+  /** Which of its moves it's at, and how angry it is: each kind has its own. */
+  move: number;
+  rage: number;
   /** Already struck in this leap. */
   struck: number[];
   lastBy: number;
@@ -100,7 +122,19 @@ export interface Ward {
   x: number;
   z: number;
   heading: number;
+  /** 1 as new .. 0 broken. */
   health: number;
+}
+
+/** Coming down on a marked spot. */
+interface Drop {
+  at: number;
+  what: DropKind;
+  x: number;
+  z: number;
+  r: number;
+  hurt: number;
+  harm: number;
 }
 
 interface Swing {
@@ -110,11 +144,12 @@ interface Swing {
   hurt: number;
   spread: number;
   perfect: boolean;
+  big: boolean;
 }
 
 export const newRider = (id: number, name: string, weapon: WeaponId, x: number, z: number, score: Score): Rider => ({
   id, name, weapon, x, z, heading: 0, speed: 0, air: false, health: FULL, state: OK, on: -1, help: 0, helper: -1,
-  hurtAt: -Infinity, swungAt: -Infinity, swingWait: 0, kickAt: -Infinity, pinSafe: 0, ropeAt: 0, ropeAgain: 0, score,
+  hurtAt: -Infinity, swungAt: -Infinity, swingWait: 0, kickAt: -Infinity, pinSafe: 0, ropeAt: 0, ropeAgain: 0, jumped: 0, score,
 });
 
 export const away = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -137,10 +172,11 @@ export class Fight {
   readonly random: () => number;
   private started = false;
   private swings: Swing[] = [];
+  private drops: Drop[] = [];
   private spawnIn = 0;
   /** The job here (goals/), and what there is to look after, if that's it. */
   private readonly goal: Goal;
-  ward: Ward | null = null;
+  wards: Ward[] = [];
   private openAt = 0;
   private firstOut = Infinity;
 
@@ -150,7 +186,7 @@ export class Fight {
     this.say = say;
     this.random = random;
     this.mobs = poolOf(stage).map((kind, id) => ({
-      id, kind, def: MOBS[kind], mode: 'gone', x: 0, z: 0, heading: Math.PI, speed: 0, health: 1, most: 1, t: 0, wait: 0, target: -1, vx: 0, vz: 0, kx: 0, kz: 0, slowTo: 0, struck: [], lastBy: -1, lastAt: -Infinity,
+      id, kind, def: MOBS[kind], mode: 'gone', x: 0, z: 0, heading: Math.PI, speed: 0, health: 1, most: 1, t: 0, wait: 0, target: -1, vx: 0, vz: 0, kx: 0, kz: 0, slowTo: 0, heldTo: 0, openTo: 0, safe: false, dazed: 0, homeX: 0, homeZ: 0, prey: -1, move: 0, rage: 0, struck: [], lastBy: -1, lastAt: -Infinity,
     }));
     this.goal = GOALS[stage.goal](this);
   }
@@ -181,7 +217,7 @@ export class Fight {
 
   /** Can this rider use their weapon? Alone, you can with a rope in your hand. */
   private canSwing(r: Rider): boolean {
-    return r.state === OK || (this.alone && (r.state === ROPE || r.state === PULL || r.state === HOLD));
+    return r.state === OK || (this.alone && (r.state === PULL || r.state === HOLD));
   }
 
   /** The mob it goes for, if it's in reach; `undefined`: not allowed now. */
@@ -189,28 +225,31 @@ export class Fight {
     const r = this.rider(id);
     if (!r || !this.canSwing(r) || this.time - r.swungAt < r.swingWait - LAG_TIME) return undefined;
     r.swungAt = this.time;
-    r.swingWait = big ? BIG_EVERY : TAP_EVERY;
+    r.swingWait = swingEvery(r.weapon, big);
     const w = COOP_WEAPONS[r.weapon];
     const mob = this.alive().find((m) => m.id === mobId && away(m, r) <= w.reach + LAG_REACH + m.def.radius);
     const hurt = (big ? w.big : w.tap) * (big && perfect ? 1.5 : 1);
-    if (big && r.weapon === 'sword') {
-      for (const m of this.alive()) if (m !== mob && away(m, r) <= w.spread + LAG_REACH / 2) this.strike(m, r, hurt, perfect);
+    if (big) {
+      const { round = 0, line = 0 } = w;
+      const way = mob ? Math.atan2(mob.x - r.x, mob.z - r.z) : r.heading;
+      const inLine = (m: Mob) => {
+        const [dx, dz] = [m.x - r.x, m.z - r.z];
+        const along = dx * Math.sin(way) + dz * Math.cos(way);
+        return along > 0 && along <= line + LAG_REACH && Math.abs(dx * Math.cos(way) - dz * Math.sin(way)) < 2 + m.def.radius;
+      };
+      for (const m of this.alive()) if (m !== mob && ((round && away(m, r) <= round + LAG_REACH / 2 + m.def.radius) || (line && inLine(m)))) this.strike(m, r, hurt, perfect, w.breaks);
     }
     if (!mob) return null;
-    if (big && r.weapon === 'lasso') {
-      mob.slowTo = this.time + 4;
-      this.rope(r, mob);
-    }
     // What flies takes a moment to get there; the rest lands now (its message has taken long enough).
-    const flies = r.weapon === 'book' ? timeToHit('book', away(mob, r)) : 0;
-    this.swings.push({ at: this.time + flies, by: r, mob, hurt, spread: big && r.weapon === 'book' ? w.spread : 0, perfect: big && perfect });
+    const flies = r.weapon === 'book' || r.weapon === 'bow' ? timeToHit(r.weapon, away(mob, r)) : 0;
+    this.swings.push({ at: this.time + flies, by: r, mob, hurt, spread: big ? w.spread : 0, perfect: big && perfect, big });
     return mob;
   }
 
   grab(id: number): void {
     const r = this.rider(id);
     if (!r || this.open) return;
-    if (r.state === ROPE || r.state === PULL || r.state === HOLD) return this.letGo(r);
+    if (r.state === PULL || r.state === HOLD) return this.letGo(r);
     if (r.state !== OK || this.time < r.ropeAgain) return;
     this.goal.grab?.(r);
   }
@@ -230,12 +269,34 @@ export class Fight {
     this.turn(mob, 'held');
   }
 
+  /** Dragged in and held a moment, if it's not too big; else slowed. */
+  private lasso(r: Rider, m: Mob): void {
+    if (m.mode === 'dead' || m.def.fixed || m.safe) return;
+    if (m.def.big || m.def.ropable) {
+      m.slowTo = this.time + 4;
+      return;
+    }
+    const d = away(m, r) || 1;
+    const pull = Math.max(0, d - 4) * 4; // it slides this fast at first, to end up 4 m off
+    m.kx = ((r.x - m.x) / d) * pull;
+    m.kz = ((r.z - m.z) / d) * pull;
+    m.heldTo = this.time + ROPED;
+    this.turn(m, 'held');
+  }
+
+  jumped(id: number): void {
+    const r = this.rider(id);
+    if (!r || r.state !== OK || r.jumped >= JUMPS_AT.length) return;
+    r.jumped++;
+    r.score.jumps++;
+  }
+
   letGo(r: Rider): void {
     if (r.state === HOLD) {
       const held = this.mobs[r.on];
       if (held?.mode === 'held') this.turn(held, 'recover');
     }
-    if (r.state === ROPE || r.state === HOLD) r.ropeAgain = this.time + (this.alone ? 2 : TIRED);
+    if (r.state === HOLD) r.ropeAgain = this.time + (this.alone ? 2 : TIRED);
     r.state = OK;
     r.on = -1;
   }
@@ -282,10 +343,10 @@ export class Fight {
 
   hurt(r: Rider, amount: number, from: { x: number; z: number }, shove = false): void {
     if (r.state === DOWN || this.open) return;
-    r.health -= amount;
+    r.health -= this.alone ? amount * ALONE_HURT : amount;
     r.hurtAt = this.time;
     // A knock makes them let go (not alone: nobody could keep the mobs off them), but not for long.
-    if (!this.alone && (r.state === ROPE || r.state === PULL || r.state === HOLD)) {
+    if (!this.alone && (r.state === PULL || r.state === HOLD)) {
       this.letGo(r);
       r.ropeAgain = this.time + KNOCKED;
     }
@@ -293,19 +354,52 @@ export class Fight {
     if (r.health <= 0) this.down(r);
   }
 
-  private strike(m: Mob, by: Rider, hurt: number, perfect: boolean): void {
+  /** Hold onto this rider till a friend hits it off them, if there's anyone to. False: it can't now. */
+  pin(m: Mob, r: Rider): boolean {
+    const others = this.standing().some((o) => o !== r && o.state !== PINNED);
+    if (r.state !== OK || this.time <= r.pinSafe || !(others || this.alone)) return false;
+    r.state = PINNED;
+    r.on = m.id;
+    m.target = r.id;
+    this.turn(m, 'pin');
+    return true;
+  }
+
+  /** Stay on whoever it has pinned. */
+  cling(m: Mob): void {
+    const r = this.rider(m.target);
+    if (r?.state !== PINNED || r.on !== m.id) return this.turn(m, 'recover');
+    m.x = r.x + 0.9;
+    m.z = r.z;
+    m.speed = 0;
+  }
+
+  /** Something comes down here in `secs`: everyone within `r` is hurt, and what they look after loses `harm`. A blow on the ground can be jumped. */
+  drop(what: DropKind, from: { x: number; z: number }, x: number, z: number, r: number, hurt: number, secs: number, harm = 0): void {
+    this.drops.push({ at: this.time + secs, what, x, z, r, hurt, harm });
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    this.say({ t: 'coop-drop', what, x: r1(x), z: r1(z), r, secs, from: [r1(from.x), r1(from.z)] });
+  }
+
+  private land(d: Drop): void {
+    for (const r of this.standing()) if (away(r, d) <= d.r && !(d.what === 'slam' && r.air)) this.hurt(r, d.hurt, d, d.what !== 'arrows');
+    if (d.harm) for (const w of this.wards) if (away(w, d) <= d.r) w.health = Math.max(0, w.health - d.harm);
+  }
+
+  private strike(m: Mob, by: Rider, hurt: number, perfect: boolean, breaks = false): void {
     if (m.mode === 'gone' || m.mode === 'dead') return;
-    const guarded = m.def.guards?.(m, by) ?? false;
+    if (breaks && m.def.shield) m.openTo = this.time + SHIELDLESS;
+    const guarded = m.safe || (m.mode !== 'held' && m.openTo <= this.time && (m.def.guards?.(m, by) ?? false)) || (m.mode !== 'held' && !!m.def.ropable);
     const tell = (how: 'hit' | 'kill' | 'block', team = false, counter = false) => this.say({ t: 'coop-hit', by: by.id, mob: m.id, how, team, counter, perfect });
     if (guarded) {
       m.target = by.id; // it goes for whoever stands up to it
-      if (!this.alone) return tell('block');
+      if (m.safe || !this.alone) return tell('block');
     }
     const counter = m.mode === 'windup';
     const team = m.lastBy !== by.id && m.lastBy >= 0 && this.time - m.lastAt < TEAM_TIME;
     m.lastBy = by.id;
     m.lastAt = this.time;
-    m.health -= hurt * (counter ? 2 : 1) * (team ? 1.5 : 1) * (guarded ? 0.5 : 1);
+    m.health -= hurt * (counter ? 2 : 1) * (team ? 1.5 : 1) * (guarded ? 0.5 : 1) * (this.time < m.heldTo ? ROPED_HURT : 1);
     by.score.hits++;
     if (team) by.score.team++;
     if (m.mode === 'pin') {
@@ -324,7 +418,7 @@ export class Fight {
       for (const r of this.riders) if (r.state === HOLD && r.on === m.id) this.letGo(r);
     }
     // The small ones are knocked back; the big ones only if you catch them winding up.
-    const { push } = m.def;
+    const push = breaks && !m.def.big && !m.def.fixed ? 14 : m.def.push;
     const d = away(m, by) || 1;
     m.kx = ((m.x - by.x) / d) * push;
     m.kz = ((m.z - by.z) / d) * push;
@@ -339,10 +433,15 @@ export class Fight {
     this.time += dt;
     if (this.riders.some((r) => r.z > FIGHT_FROM)) this.started = true;
     for (const s of this.swings.filter((s) => s.at <= this.time)) {
+      const { ropes, breaks } = COOP_WEAPONS[s.by.weapon];
       if (s.spread) for (const m of this.alive()) if (m !== s.mob && away(m, s.mob) <= s.spread) this.strike(m, s.by, s.hurt / 2, false);
-      this.strike(s.mob, s.by, s.hurt, s.perfect);
+      if (s.big && ropes) this.rope(s.by, s.mob);
+      this.strike(s.mob, s.by, s.hurt, s.perfect, s.big && breaks);
+      if (s.big && ropes) this.lasso(s.by, s.mob);
     }
     this.swings = this.swings.filter((s) => s.at > this.time);
+    for (const d of this.drops.filter((d) => d.at <= this.time)) this.land(d);
+    this.drops = this.drops.filter((d) => d.at > this.time);
     for (const r of this.riders) this.look(r, dt);
     if (this.started && !this.open) this.goal.step(dt);
     for (const m of this.mobs) this.act(m, dt);
@@ -361,8 +460,9 @@ export class Fight {
       this.over = 'lost';
       this.note = note;
     };
+    const lost = this.goal.lost?.();
     if (this.standing().length === 0) lose('Everyone was knocked off.');
-    else if (this.ward && this.ward.health <= 0) lose(this.goal.broken ?? '');
+    else if (lost) lose(lost);
     else if (this.time > STAGE_TIME) lose('Time ran out.');
   }
 
@@ -383,15 +483,14 @@ export class Fight {
       else if (this.standing().every((o) => o.state === PINNED) && this.mobs[r.on].t > ALONE_PIN) this.free(r);
       return;
     }
-    // Arms tire, except alone, when there's nobody to take over.
-    if (!(this.alone && r.state === ROPE) && this.time - r.ropeAt > (HOLD_TIME[r.state] ?? Infinity)) this.letGo(r);
+    if (r.state === HOLD && this.time - r.ropeAt > HOLD_TIME) this.letGo(r);
     if (this.time - r.hurtAt > HEAL_AFTER) {
       const friend = this.riders.some((o) => o !== r && o.state !== DOWN && away(o, r) < NEAR);
       r.health = Math.min(FULL, r.health + (friend ? HEAL_NEAR : HEAL) * dt);
     }
-    // The horse kicks by itself: it only knocks a wolf back, the rest is up to its rider.
+    // The horse kicks by itself: it only knocks them back, the rest is up to its rider.
     if (r.state === OK && this.time - r.kickAt > 4) {
-      const m = this.alive('wolf').find((m) => m.mode === 'roam' && away(m, r) < 2.4);
+      const m = this.alive().find((m) => m.def.kicked && m.mode === 'roam' && away(m, r) < 2.4);
       if (m) {
         r.kickAt = this.time;
         const d = away(m, r) || 1;
@@ -427,9 +526,19 @@ export class Fight {
     m.wait = 0.5 + this.random() * 2;
     m.target = -1;
     m.lastBy = -1;
-    m.slowTo = m.kx = m.kz = m.speed = 0;
+    m.prey = -1;
+    m.safe = false;
+    m.homeX = m.x;
+    m.homeZ = m.z;
+    m.slowTo = m.heldTo = m.openTo = m.kx = m.kz = m.speed = m.dazed = m.move = m.rage = 0;
     this.turn(m, 'roam');
     return m;
+  }
+
+  /** Something broken stands again, with this share of its health. */
+  raise(m: Mob, part: number): void {
+    m.health = m.most * part;
+    this.turn(m, 'roam');
   }
 
   /** Keep this many of a kind coming, one every `gap` seconds. */
@@ -444,7 +553,7 @@ export class Fight {
   done(): void {
     this.open = true;
     this.openAt = this.time;
-    for (const m of this.mobs) if (m.mode !== 'dead') this.turn(m, 'gone');
+    for (const m of this.mobs) if (m.mode !== 'dead' && !m.def.fixed) this.turn(m, 'gone');
     for (const r of this.riders) {
       if (r.state === DOWN) this.up(r, -1);
       else this.free(r);
@@ -473,19 +582,26 @@ export class Fight {
     if (m.mode === 'gone') return;
     m.t += dt;
     m.wait -= dt;
-    m.x += m.kx * dt;
-    m.z += m.kz * dt;
+    if (!m.def.fixed) {
+      m.x += m.kx * dt;
+      m.z += m.kz * dt;
+    }
     const decay = Math.exp(-4 * dt);
     m.kx *= decay;
     m.kz *= decay;
     if (m.mode === 'dead') {
-      if (m.t > 2.5) this.turn(m, 'gone');
+      if (m.t > 2.5 && !m.def.fixed) this.turn(m, 'gone'); // what's broken lies there
       return;
     }
-    if (m.mode === 'held') m.speed = 0;
-    else if (m.mode === 'recover') {
+    if (m.mode === 'held') {
       m.speed = 0;
-      if (m.t > m.def.recover) this.turn(m, 'roam');
+      if (m.heldTo && this.time > m.heldTo) this.daze(m, 0.3);
+    } else if (m.mode === 'recover') {
+      m.speed = 0;
+      if (m.t > (m.dazed || m.def.recover)) {
+        m.dazed = 0;
+        this.turn(m, 'roam');
+      }
     } else m.def.act(this, m, dt);
     const side = this.stage.halfWidth - EDGE;
     m.x = clamp(m.x, -side, side);
@@ -500,7 +616,7 @@ export class Fight {
       if (r.state === PINNED) continue;
       const lone = !this.riders.some((o) => o !== r && o.state !== DOWN && away(o, r) < NEAR);
       const crowd = this.alive(m.kind).filter((o) => o !== m && o.target === r.id).length;
-      const score = away(m, r) + crowd * 7 - (lone ? 10 : 0) - (r.state === ROPE ? 12 : 0);
+      const score = away(m, r) + crowd * 7 - (lone ? 10 : 0);
       if (score < least) {
         least = score;
         best = r;
@@ -536,6 +652,13 @@ export class Fight {
     m.speed = Math.hypot(m.vx, m.vz);
   }
 
+  /** Dazed for this long. */
+  daze(m: Mob, secs: number): void {
+    this.turn(m, 'recover');
+    m.dazed = secs;
+    m.heldTo = 0;
+  }
+
   /** Back off a moment before the next go. */
   rest(m: Mob): void {
     this.turn(m, 'recover');
@@ -551,12 +674,13 @@ export class Fight {
         const min = a.def.room + b.def.room;
         const d = away(a, b);
         if (d >= min || d < 1e-3) continue;
-        const push = (min - d) / 2 / d;
-        const [dx, dz] = [(a.x - b.x) * push, (a.z - b.z) * push];
-        a.x += dx;
-        a.z += dz;
-        b.x -= dx;
-        b.z -= dz;
+        // Half each, or all of it if the other can't move.
+        const [ka, kb] = a.def.fixed ? [0, b.def.fixed ? 0 : 1] : b.def.fixed ? [1, 0] : [0.5, 0.5];
+        const [dx, dz] = [((a.x - b.x) / d) * (min - d), ((a.z - b.z) / d) * (min - d)];
+        a.x += dx * ka;
+        a.z += dz * ka;
+        b.x -= dx * kb;
+        b.z -= dz * kb;
       }
     });
   }
@@ -566,13 +690,12 @@ export class Fight {
   picture(): CoopServerMsg {
     const r2 = (v: number) => Math.round(v * 100) / 100;
     const { part, n = 0, of = 0 } = this.goal.score();
-    const { ward } = this;
     return {
       t: 'coop',
       at: r2(this.time),
-      mobs: this.mobs.filter((m) => m.mode !== 'gone').map((m) => [m.id, r2(m.x), r2(m.z), r2(m.heading), r2(m.speed), MOB_MODES.indexOf(m.mode), r2(Math.max(0, m.health / m.most))]),
+      mobs: this.mobs.filter((m) => m.mode !== 'gone').map((m) => [m.id, r2(m.x), r2(m.z), r2(m.heading), r2(m.speed), MOB_MODES.indexOf(m.mode), r2(Math.max(0, m.health / m.most)), m.safe ? 1 : 0]),
       riders: this.riders.map((r) => [r.id, Math.ceil(r.health), r.state, r.on, r2(r.help), Math.max(0, Math.ceil(r.ropeAgain - this.time))]),
-      goal: { open: this.open, part: r2(this.open ? 1 : part), n, of, ...(ward && { ward: [r2(ward.x), r2(ward.z), r2(ward.heading)] }) },
+      goal: { open: this.open, part: r2(this.open ? 1 : part), n, of, ...(this.wards.length && { wards: this.wards.map((w): [number, number, number, number] => [r2(w.x), r2(w.z), r2(w.heading), r2(w.health)]) }) },
     };
   }
 }

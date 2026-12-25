@@ -36,9 +36,9 @@ const JOUSTING: Step[] = [
 
 const TOGETHER: Step[] = [
   { what: 'Hit', button: 'SWORD…', keys: 'R', how: 'Tap for a quick hit. Hold, and let go as the ring closes, for a big one. The yellow mark shows who you will hit.' },
-  { what: 'Dodge', button: 'JUMP', keys: 'Space', how: 'A red mark means it is about to spring. Turn away, jump, or hit it first for double.' },
-  { what: 'Ropes', button: 'GRAB ROPE', keys: 'F', how: 'Hold the gate, pull the wagon or hold a bull. You cannot fight meanwhile, so your friends must guard you.' },
-  { what: 'Help', button: 'ride close', keys: 'ride close', how: 'Slow down beside a friend who is down to get them up. If one is pinned, hit the wolf. If everyone is down, the stage starts again.' },
+  { what: 'Dodge', button: 'JUMP', keys: 'Space', how: 'A red mark means it is about to strike. Turn away, jump, or hit it first for double. Get out of red circles: something is about to land there.' },
+  { what: 'Ropes', button: 'GRAB ROPE', keys: 'F', how: 'Pull the wagon or hold a bull. You cannot fight meanwhile, so your friends must guard you.' },
+  { what: 'Help', button: 'ride close', keys: 'ride close', how: 'Slow down beside a friend who is down to get them up. If one is pinned, hit what is on them. A red arrow points to them. If everyone is down, the stage starts again.' },
 ];
 
 function Steps({ title, goal, steps }: { title: string; goal: string; steps: Step[] }) {
@@ -66,7 +66,7 @@ export function HowToPlay({ joust = false, onBack }: { joust?: boolean; onBack: 
     <div className="overlay">
       <h1>How to play</h1>
       {!joust && <Steps title="Riding" goal="Jump every fence in order and be first through the finish posts. Running past a fence costs 10 seconds." steps={RIDING} />}
-      {!joust && <Steps title="Ride Together" goal="Five stages for two or more. Hitting the same animal together does more damage." steps={TOGETHER} />}
+      {!joust && <Steps title="Ride Together" goal="Two missions for two or more. Hitting the same enemy together does more damage." steps={TOGETHER} />}
       <Steps title="Jousting" goal="Ride at the other knight and hit them with your lance. Most points after three rounds wins. Knock them off and you win at once." steps={JOUSTING} />
       <p>
         <small>

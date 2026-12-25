@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 /** What the ground can be made of: each has a second picture of its bumps. */
 export type GroundName = 'grass' | 'dirt' | 'sand' | 'snow';
-export type TextureName = GroundName | `${GroundName}Bumps` | 'bark' | 'logEnd' | 'planks' | 'brush' | 'earth' | 'stripes' | 'dot' | 'straw';
+export type TextureName = GroundName | `${GroundName}Bumps` | 'bark' | 'logEnd' | 'planks' | 'brush' | 'earth' | 'stripes' | 'dot' | 'straw' | 'stone';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -129,6 +129,39 @@ const PAINTERS: Record<TextureName, Painter> = {
       // Twine round the bale
       ctx.fillStyle = hsl(28, 40, 28, 0.9);
       for (const x of [0.25, 0.75]) ctx.fillRect(x * s - 2, 0, 4, s);
+    },
+  },
+  stone: {
+    // Dressed blocks in courses, each its own shade, worn at the edges. Square metres: 4 by 4.
+    size: 512,
+    paint(ctx, s) {
+      ctx.fillStyle = hsl(36, 8, 34);
+      ctx.fillRect(0, 0, s, s);
+      const rows = 8;
+      const high = s / rows;
+      for (let r = 0; r < rows; r++) {
+        const blocks = 5;
+        const shift = (r % 2) * 0.5 + between(-0.1, 0.1);
+        for (let k = 0; k < blocks; k++) {
+          const w = s / blocks;
+          const x = ((k + shift) * w + s) % s;
+          const l = between(50, 66);
+          const h = between(28, 42);
+          for (const at of [x, x - s]) {
+            ctx.fillStyle = hsl(h, 9, l);
+            ctx.beginPath();
+            ctx.roundRect(at + 2, r * high + 2, w - 4, high - 4, 6);
+            ctx.fill();
+            // Lit along the top, dark along the foot.
+            ctx.fillStyle = hsl(h, 10, l + 9, 0.6);
+            ctx.fillRect(at + 5, r * high + 3, w - 10, 3);
+            ctx.fillStyle = hsl(h, 10, l - 16, 0.5);
+            ctx.fillRect(at + 5, (r + 1) * high - 7, w - 10, 4);
+          }
+        }
+      }
+      speckles(ctx, s, 2600, 2.2, () => hsl(36, 8, between(36, 74), 0.35));
+      speckles(ctx, s, 70, 9, () => hsl(88, 24, 34, 0.12)); // lichen
     },
   },
   stripes: {

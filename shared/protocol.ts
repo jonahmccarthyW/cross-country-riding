@@ -1,6 +1,6 @@
 // Network messages shared by client and server. Types only (no runtime code),
 // so Node can run the server with native type stripping.
-import type { CoopClientMsg, CoopServerMsg } from './coop.ts';
+import type { CoopClientMsg, CoopServerMsg, StageAt } from './coop.ts';
 import type { HorseChoice } from './horses.ts';
 import type { Blow, Riding } from './joust.ts';
 import type { Kit } from './kit.ts';
@@ -123,8 +123,8 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; code: string }
-  | { t: 'lobby'; game: RoomGame; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote }
-  | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[]; /** Ride Together: which stage. */ stage?: number }
+  | { t: 'lobby'; game: RoomGame; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; /** Ride Together: which mission. */ mission: number; vote: HostVote }
+  | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[]; /** Ride Together: which stage. */ coop?: StageAt }
   | ({ t: 'state'; id: number } & Snapshot)
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
   | { t: 'kick'; by: number; target: number; x: number; z: number }

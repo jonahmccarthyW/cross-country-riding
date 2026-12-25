@@ -245,6 +245,14 @@ export function generateCourse(seed = DEFAULT_SEED, rawSettings: CourseSettings 
   return course;
 }
 
+/** A fence of this type in the middle of the lane at z (its props must be kept clear of it). */
+export function placeFence(course: Course, type: string, z: number, width: number): Obstacle {
+  const { depth, height } = OBSTACLES[type];
+  const mid = z + depth / 2;
+  const cx = centerX(course, mid);
+  return { type, z, depth, height, cx, width, turn: routeHeading(course, mid), base: rawTerrainY(course, cx, mid) };
+}
+
 /** Rivers right across the field, in the biggest gaps between fences. */
 function addRivers(course: Course, count: number, rng: Rng): void {
   for (let n = 0; n < count; n++) {

@@ -40,10 +40,12 @@ export interface Animal {
   killed?: boolean;
   /** A person holding up a sign: which one (0, 1...). */
   sign?: number;
-  /** Ride Together: the server moves it. Not there now; share of its health left; about to spring; how big (1: as usual). */
+  /** Ride Together: the server moves it. Not there now; share of its health left (below); about to spring; how big (1: as usual). */
   remote?: boolean;
   hidden?: boolean;
   health?: number;
+  /** Nothing can hurt it now. */
+  safe?: boolean;
   winding?: boolean;
   size?: number;
 }

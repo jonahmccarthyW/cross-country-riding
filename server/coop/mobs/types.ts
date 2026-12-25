@@ -12,8 +12,16 @@ export interface MobDef {
   push: number;
   /** Seconds it's dazed after a hit, or a go at someone. */
   recover: number;
-  /** A rope holds it still. */
+  /** It can only be hurt while a rider holds it by a rope. */
   ropable?: boolean;
+  /** Too big for a rope to hold, or a heavy blow to throw back. */
+  big?: boolean;
+  /** Not alive: it stays where it is, and lies there once broken. */
+  fixed?: boolean;
+  /** What guards it is a shield, that heavy weapons break. */
+  shield?: boolean;
+  /** Horses kick it away when it comes close. */
+  kicked?: boolean;
   /** This rider can't hurt it now. */
   guards?(m: Mob, by: Rider): boolean;
   /** One moment of its life, when it isn't dazed, held or dead. */

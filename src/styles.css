@@ -1443,7 +1443,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: min(300px, 60vw);
+  width: min(430px, 60vw);
   text-align: center;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
   pointer-events: none;
@@ -1512,6 +1512,79 @@ kbd {
 
 .coop-pop .perfect {
   font-size: 34px;
+}
+
+.coop-pop .help {
+  padding: 6px 14px;
+  border-radius: 10px;
+  font-size: 28px;
+  color: #fff;
+  background: #c8281ee6;
+}
+
+/* Arrows at the screen's edge to friends and to the job (coop/Pointers.tsx places them) */
+.coop-pointers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.app:has(.overlay) .coop-pointers {
+  display: none;
+}
+
+.coop-pointers > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 88px;
+  font-size: 12px;
+  line-height: 1.15;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+}
+
+.coop-pointers > div[hidden] {
+  display: none;
+}
+
+.coop-pointers i {
+  width: 26px;
+  height: 26px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+}
+
+.coop-pointers .friend {
+  color: #7fe0ff;
+}
+
+.coop-pointers .job {
+  color: var(--brass);
+  opacity: 0.85;
+}
+
+.coop-pointers .help {
+  z-index: 1;
+  font-size: 15px;
+  color: #ff5546;
+}
+
+.coop-pointers .help i {
+  width: 42px;
+  height: 42px;
+  animation: help 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes help {
+  to {
+    opacity: 0.45;
+  }
 }
 
 /* Hold: the ring closes on the button; let go as it touches */

@@ -118,7 +118,7 @@ export function CharacterPicker({ preview = true, ...character }: CharacterProps
         <b>Change</b>
       </button>
       {gear === 'weapon' && (
-        <PicturePick across={4} ids={WEAPON_IDS} names={WEAPON_NAMES} value={kit.weapon} disabled={!armed} onPick={(weapon) => onKit({ ...kit, weapon })} picture={(id) => <WeaponPicture weapon={id} />}>
+        <PicturePick across={3} ids={WEAPON_IDS} names={WEAPON_NAMES} value={kit.weapon} disabled={!armed} onPick={(weapon) => onKit({ ...kit, weapon })} picture={(id) => <WeaponPicture weapon={id} />}>
           <p>{armed ? (how ?? WEAPONS[kit.weapon].how) : 'No weapons in a steeplechase.'}</p>
         </PicturePick>
       )}

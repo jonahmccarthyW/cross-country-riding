@@ -1,23 +1,21 @@
-// Haul the gate up: someone has to hold the rope, and the wolves know it.
-import { GATE_POST, GRAB_REACH, ROPE } from '../../../shared/coop.ts';
-import { away, clamp, LAG_REACH } from '../fight.ts';
+// Wind up the gate: hit the winch on each side of it. Left alone they slip, and both have to be up together.
+import { BARRIER } from '../../../shared/coop.ts';
+import { together } from './together.ts';
 import type { MakeGoal } from './types.ts';
 
-const HOLD_FOR = 26; // s of holding it takes
-const SLIP = 1 / 80; // of it lost a second with nobody holding
+const AT = { x: 18, z: BARRIER - 14 };
+const WAITS = 6; // s one stays up for the other
+const SLIPS = 1 / 22; // of it lost a second...
+const SLIPS_AFTER = 2.5; // ...this long (s) after the last hit
 
 export const gate: MakeGoal = (f) => {
-  let up = 0;
-  const held = () => f.riders.some((r) => r.state === ROPE);
+  const winches = [-1, 1].map((s) => f.spawn('winch', s * AT.x, AT.z)!);
   return {
     step(dt) {
-      f.keep('wolf', 1 + f.riders.length, 3.5, dt);
-      up = clamp(up + (held() ? dt / HOLD_FOR : -dt * SLIP), 0, 1);
-      if (up === 1) f.done();
+      f.keep('wolf', 1 + f.riders.length, 3.2, dt);
+      for (const w of winches) if (w.mode !== 'dead' && f.time - w.lastAt > SLIPS_AFTER) w.health = Math.min(w.most, w.health + w.most * SLIPS * dt);
+      if (together(f, 'winch', WAITS)) f.done();
     },
-    grab(r) {
-      if (!held() && away(r, GATE_POST) <= GRAB_REACH + LAG_REACH) f.take(r, ROPE);
-    },
-    score: () => ({ part: up }),
+    score: () => ({ part: winches.reduce((s, w) => s + (1 - Math.max(0, w.health) / w.most) / winches.length, 0) }),
   };
 };

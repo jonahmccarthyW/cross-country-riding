@@ -211,6 +211,7 @@ function Kind({ type, race, raceRef, racers, quality }: { type: string; race: Ra
       actor.waiting += dt;
       if (close || actor.waiting > 0.066) {
         actor.mixer.update(actor.waiting);
+        look.after?.(actor.model, actor.animal, race.time, actor.waiting);
         actor.waiting = 0;
       }
     }

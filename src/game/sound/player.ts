@@ -9,8 +9,8 @@ const NAMES = [
   'hoof1', 'hoof2', 'hoof3', 'hoof4', 'land', 'splash1', 'splash2', 'breath1', 'breath2', 'breath3', 'snort1', 'snort2', 'crowd', 'cheer',
   'birds', 'swamp', 'wind', 'duck', 'frog', 'cow', 'sheep', 'bear', 'growl', 'howl', 'rattle', 'hiss', 'clang', 'crack', 'fanfare',
 ] as const;
-/** Rain is made here rather than loaded. */
-export type SoundName = (typeof NAMES)[number] | 'rain';
+/** Rain and the alarm are made here rather than loaded. */
+export type SoundName = (typeof NAMES)[number] | 'rain' | 'alarm';
 
 interface PlayOptions {
   /** Loudness, 0..1. */
@@ -46,6 +46,23 @@ function rainSound(c: AudioContext): AudioBuffer {
   return buffer;
 }
 
+/** A horn's two notes, twice: a friend needs help. */
+function alarmSound(c: AudioContext): AudioBuffer {
+  const NOTE = 0.13;
+  const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * NOTE * 4.6), c.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / c.sampleRate;
+    const k = Math.floor(t / NOTE);
+    const into = t - k * NOTE;
+    const pitch = k % 2 ? 784 : 587;
+    const loud = k > 3 ? 0 : Math.min(1, into / 0.01) * Math.min(1, (NOTE - into) / 0.03);
+    // A few overtones, for brass.
+    for (let n = 1; n <= 4; n++) data[i] += (Math.sin(2 * Math.PI * pitch * n * t) / n) * loud * 0.3;
+  }
+  return buffer;
+}
+
 function start(): void {
   if (ctx || !on) return;
   ctx = new AudioContext();
@@ -57,6 +74,7 @@ function start(): void {
   out = master;
   const c = ctx;
   buffers.set('rain', rainSound(c));
+  buffers.set('alarm', alarmSound(c));
   for (const name of NAMES) {
     fetch(`/sounds/${name}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))))

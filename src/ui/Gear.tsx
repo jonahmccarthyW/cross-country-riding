@@ -17,6 +17,22 @@ const DRAWN: Record<WeaponId, ReactNode> = {
       <path d="M38 52 L25 64" stroke="#5b3420" strokeWidth="6" />
     </g>
   ),
+  hammer: (
+    <g strokeLinecap="round" strokeLinejoin="round">
+      <path d="M22 68 L62 26" stroke="#5b3420" strokeWidth="6" />
+      <path d="M44 14 L60 0 L88 30 L72 44 Z" fill="#c9ced8" stroke="#8a93a3" strokeWidth="1.5" />
+      <path d="M49 10 L77 39 M56 4 L84 34" stroke="#e0a83c" strokeWidth="4" />
+    </g>
+  ),
+  bow: (
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M30 6 Q34 20 54 26 Q72 32 78 50 Q80 62 92 66" stroke="#8a5d38" strokeWidth="6" />
+      <path d="M30 6 L92 66" stroke="#efe6d2" strokeWidth="1.5" />
+      <path d="M44 54 L76 20" stroke="#c9a566" strokeWidth="3" />
+      <path d="M69 18 L82 13 L78 27 Z" fill="#dfe4ec" />
+      <path d="M44 54 L34 56 M44 54 L43 64 M48 50 L38 52 M48 50 L47 60" stroke="#cf3b35" strokeWidth="2.5" />
+    </g>
+  ),
   book: (
     <g>
       <path d="M14 56 L50 63 L86 56 V28 L50 35 L14 28 Z" fill="#5a2f96" />

@@ -9,8 +9,8 @@ export interface Goal {
   grab?(r: Rider): void;
   /** For the players to see: how far along (0..1), and a count out of so many. */
   score(): { part: number; n?: number; of?: number };
-  /** Why the stage is lost if what they look after is broken. */
-  broken?: string;
+  /** Why the stage is lost, if it is. */
+  lost?(): string | false;
 }
 
 export type MakeGoal = (f: Fight) => Goal;

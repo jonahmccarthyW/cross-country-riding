@@ -6,6 +6,7 @@ import { fitter } from '../../soften';
 import { flap, topple } from '../../tumble';
 import { SHIRT_COLOURS, SKIN_COLOURS } from '../props';
 import { addSign, moveSign } from './signs';
+import { soldierLooks } from './soldiers';
 import type { AnimalLook } from './types';
 
 /** Repaint in one colour, keeping the light and dark of the original. */
@@ -156,6 +157,17 @@ function limbsOf(model: THREE.Object3D): { bone: THREE.Object3D; rest: THREE.Qua
   return model.userData.limbs;
 }
 
+/** Knocked down: over backwards about their middle, limbs flying, to end up flat on their back. */
+function fallen(model: THREE.Object3D, a: Animal): void {
+  if (a.mode !== 'dead') return;
+  const since = -a.timer;
+  const t = topple(model, a.heading, since);
+  limbsOf(model).forEach(({ bone, rest }, i) => {
+    const loose = 0.25 * Math.sin(a.id + i * 2.4) * t.down;
+    bone.quaternion.copy(rest).multiply(_turn.setFromEuler(_angles.set(flap(since, i, t.flail) + loose, 0, flap(since, i + 3, t.flail) * 0.7 + loose)));
+  });
+}
+
 /** What to colour their shirt and skin instead of. */
 const [SHIRT, SKIN] = [SHIRT_MARK, SKIN_MARK].map((c) => new THREE.Color(c));
 
@@ -171,15 +183,7 @@ const person = (model: string, size: number): AnimalLook => ({
   clip: (a) => ((a.mode === 'cheer' || a.sign !== undefined) && a.speed < 0.2 ? 'cheer' : null),
   dress: (m, a, racers) => void (a.sign !== undefined && addSign(m, a.sign, racers)),
   pose(model, a) {
-    if (a.mode === 'dead') {
-      // Over backwards about their middle, limbs flying, to end up flat on their back.
-      const since = -a.timer;
-      const t = topple(model, a.heading, since);
-      limbsOf(model).forEach(({ bone, rest }, i) => {
-        const loose = 0.25 * Math.sin(a.id + i * 2.4) * t.down;
-        bone.quaternion.copy(rest).multiply(_turn.setFromEuler(_angles.set(flap(since, i, t.flail) + loose, 0, flap(since, i + 3, t.flail) * 0.7 + loose)));
-      });
-    }
+    fallen(model, a);
     moveSign(model);
   },
   recolour(c, _x, _y, _z, variant) {
@@ -290,6 +294,7 @@ export const ANIMAL_LOOKS: Record<string, AnimalLook> = {
   duck: ducks,
   man: person('man', 1.78),
   woman: person('woman', 1.68),
+  ...soldierLooks(fallen),
   frog: {
     model: 'frog',
     size: 0.17,

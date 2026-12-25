@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase, Spot } from '../shared/protocol.ts';
-import { COOP_LENGTH, type Stage } from '../shared/coop.ts';
+import { COOP_LENGTH, MISSIONS, stageAt, type StageAt } from '../shared/coop.ts';
 import { DAILY_RACES, dayOf, type DailyRace, type DailyRide } from '../shared/daily.ts';
 import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
@@ -354,6 +354,8 @@ interface Room {
   /** The mission, if one is on, and who has left it for the lobby. */
   coop: Coop | null;
   coopLeft: Set<number>;
+  /** Which mission the host picked. */
+  mission: number;
   /** Network of whoever made it, for MAX_ROOMS_PER_NET. */
   net: string;
   players: Player[];
@@ -392,6 +394,7 @@ function createRoom(net: string, game: RoomGame): Room {
     joust: null,
     coop: null,
     coopLeft: new Set(),
+    mission: 0,
     net,
     players: [],
     phase: 'lobby',
@@ -518,7 +521,7 @@ function sendLobbyNow(room: Room): void {
   const hostId = host(room)?.id ?? null;
   const tally = voteTally(room);
   for (const p of room.players) {
-    send(p.ws, { t: 'lobby', game: room.game, code: room.code, players: list, hostId, phase: room.phase, settings: room.settings, vote: hostVoteFor(room, p, tally) });
+    send(p.ws, { t: 'lobby', game: room.game, code: room.code, players: list, hostId, phase: room.phase, settings: room.settings, mission: room.mission, vote: hostVoteFor(room, p, tally) });
   }
 }
 
@@ -594,11 +597,12 @@ function beginCoop(room: Room): void {
       const data = JSON.stringify(msg);
       for (const p of riding()) sendRaw(p.ws, data);
     },
-    begin: (stage: number, { biome, sky }: Stage) => {
+    begin: (at: StageAt) => {
+      const { biome, sky } = stageAt(at);
       room.raceStartedAt = performance.now();
       room.racers = lineUp(riding());
       const settings: CourseSettings = { kind: 'xc', length: COOP_LENGTH, obstacles: 1, curves: 0, hills: 1, biome, sky };
-      const data = JSON.stringify({ t: 'countdown', seed: Math.floor(Math.random() * 2 ** 31), settings, racers: racerInfo(room), stage } satisfies ServerMsg);
+      const data = JSON.stringify({ t: 'countdown', seed: Math.floor(Math.random() * 2 ** 31), settings, racers: racerInfo(room), coop: at } satisfies ServerMsg);
       for (const p of riding()) sendRaw(p.ws, data);
       return room.racers.map((r) => ({ id: r.id, name: r.name, weapon: r.kit.weapon }));
     },
@@ -606,9 +610,9 @@ function beginCoop(room: Room): void {
       room.racers = [];
       stopRace(room, null);
     },
-  });
+  }, room.mission);
   broadcastLobby(room);
-  console.log(`Room ${room.code}: mission started with ${room.players.length} riders`);
+  console.log(`Room ${room.code}: mission ${room.mission + 1} started with ${room.players.length} riders`);
 }
 
 /** This player is out of the mission; it ends when nobody's left on it. */
@@ -1054,6 +1058,11 @@ function playRace(ws: WebSocket, link: Link): void {
         broadcastLobby(room);
         break;
       }
+      case 'mission':
+        if (room.phase !== 'lobby' || !isHost || !withinSettingsRate() || !Number.isInteger(msg.mission) || !MISSIONS[msg.mission] || msg.mission === room.mission) break;
+        room.mission = msg.mission;
+        broadcastLobby(room);
+        break;
       case 'code': {
         if (room.phase !== 'lobby' || !isHost || !withinLobbyRate() || !isRoomCode(msg.code) || msg.code === room.code) break;
         // Asking which codes are taken is as good as guessing them.
@@ -1151,6 +1160,9 @@ function playRace(ws: WebSocket, link: Link): void {
       }
       case 'grab':
         room.coop?.fight()?.grab(me.id);
+        break;
+      case 'jumped':
+        room.coop?.fight()?.jumped(me.id);
         break;
       case 'fell':
         room.coop?.fight()?.fell(me.id);

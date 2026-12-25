@@ -44,6 +44,8 @@ export const WEAPONS = {
   sword: { name: 'Sword', verb: 'SWORD', how: 'Hits a rider beside you. Two quick hits knock them off.', reach: 3.6, ahead: -1, cooldown: 1.5, delay: 0.2, flies: Infinity, damage: 50, done: 'HIT' },
   book: { name: 'Magic book', verb: 'FIREBALL', how: 'Throws a fireball a long way. Two quick hits knock them off.', reach: 32, ahead: 0.9, cooldown: 3.5, delay: 0.3, flies: 26, damage: 50, done: 'BURNED' },
   lance: { name: 'Lance', verb: 'LANCE', how: 'Knocks off a rider just in front of you.', reach: 5, ahead: 0.75, cooldown: 5, delay: 0.25, flies: Infinity, damage: 100, done: 'JOUSTED' },
+  hammer: { name: 'War hammer', verb: 'HAMMER', how: 'Knocks off a rider beside you. Slow.', reach: 3.4, ahead: -1, cooldown: 6, delay: 0.32, flies: Infinity, damage: 100, done: 'HAMMERED' },
+  bow: { name: 'Bow', verb: 'SHOOT', how: 'Shoots furthest, straight ahead. Two quick hits knock them off.', reach: 42, ahead: 0.96, cooldown: 3.5, delay: 0.3, flies: 55, damage: 50, done: 'SHOT' },
 } as const satisfies Record<string, Weapon>;
 export type WeaponId = keyof typeof WEAPONS;
 

@@ -8,6 +8,7 @@ export const bear: MobDef = {
   room: 1.8,
   push: 0,
   recover: 1.3,
+  big: true,
   guards: (m, by) => facing(m, by) > 0.2,
   act(f, m, dt) {
     // It changes its mind now and then, so everyone gets a turn.

@@ -10,8 +10,9 @@ export const crocodile: MobDef = {
   recover: 0.9,
   act(f, m, dt) {
     // Half of them want what the riders are looking after.
-    const r = f.ward && m.id % 2 === 0 ? null : f.quarry(m);
-    const prey = r ?? f.ward;
+    const wagon = f.wards[0];
+    const r = m.id % 2 === 0 ? null : f.quarry(m);
+    const prey = r ?? wagon;
     if (!prey) return;
     const d = away(m, prey);
     if (m.mode === 'windup') {
@@ -24,7 +25,7 @@ export const crocodile: MobDef = {
       f.fly(m, dt);
       if (r ? d < 2 && !r.air : d < 2.4) {
         if (r) f.hurt(r, 22, m);
-        else if (f.ward) f.ward.health -= 7;
+        else wagon.health -= 0.07;
         f.rest(m);
       } else if (m.t > 0.4) f.rest(m);
       return;

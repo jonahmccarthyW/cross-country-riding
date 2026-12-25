@@ -9,7 +9,6 @@ export const bull: MobDef = {
   push: 0,
   recover: 1.6,
   ropable: true,
-  guards: (m) => m.mode !== 'held',
   act(f, m, dt) {
     const r = f.quarry(m);
     if (!r) return;

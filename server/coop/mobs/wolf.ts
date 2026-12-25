@@ -1,5 +1,4 @@
 // Wolves circle, then crouch and spring two at a time. One that lands pins its rider until a friend hits it.
-import { OK, PINNED } from '../../../shared/coop.ts';
 import { away } from '../fight.ts';
 import type { MobDef } from './types.ts';
 
@@ -9,15 +8,9 @@ export const wolf: MobDef = {
   room: 0.75,
   push: 9,
   recover: 0.9,
+  kicked: true,
   act(f, m, dt) {
-    if (m.mode === 'pin') {
-      const r = f.rider(m.target);
-      if (r?.state !== PINNED || r.on !== m.id) return f.turn(m, 'recover');
-      m.x = r.x + 0.9;
-      m.z = r.z;
-      m.speed = 0;
-      return;
-    }
+    if (m.mode === 'pin') return f.cling(m);
     const r = f.quarry(m);
     if (!r) {
       m.speed = 0;
@@ -37,14 +30,8 @@ export const wolf: MobDef = {
     if (m.mode === 'leap') {
       f.fly(m, dt);
       if (d < 1.8 && !r.air) {
-        const others = f.standing().some((o) => o !== r && o.state !== PINNED);
         f.hurt(r, 10, m);
-        // `hurt` may have made them let go, or put them down.
-        if (r.state === OK && f.time > r.pinSafe && (others || f.alone)) {
-          r.state = PINNED;
-          r.on = m.id;
-          f.turn(m, 'pin');
-        } else f.rest(m);
+        if (!f.pin(m, r)) f.rest(m);
       } else if (m.t > 0.45) f.rest(m);
       return;
     }

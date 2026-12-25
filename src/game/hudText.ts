@@ -60,11 +60,11 @@ function statusText(race: RaceState, session: OnlineSession | null): string {
   if (race.mode === 'ride' && (race.coop ? race.lastThrownTime > 0 && race.pace === 0 && !race.coop.held : race.time - race.lastThrownTime < 4.5)) return 'BACK ON: TAP ▲ TO GO';
   if (!race.coop && pastFinish(race)) return 'MISSED THE FINISH: GO BACK THROUGH IT';
   if (race.time - race.lastRearTime < 1.5) return `${race.rearCause}: THE HORSE REARS!`;
-  if (race.time - race.lastBiteTime < 1.2) return 'BITTEN!';
+  if (race.time - race.lastBiteTime < 1.2) return race.coop ? 'HIT!' : 'BITTEN!';
   if (race.spook > 0) return 'SPOOKED!';
   if (race.time - race.alertTime < 2.5) return race.alert;
   if (race.time - race.lastKickedTime < 1.5) return `${by(race.kickedHow, session)}!`;
-  if (race.time - race.lastMissTime < 1.5) return `MISSED FENCE! +${PENALTY_MISSED} s`;
+  if (!race.coop && race.time - race.lastMissTime < 1.5) return `MISSED FENCE! +${PENALTY_MISSED} s`;
   if (race.circle) return race.time - race.lastRefusalTime < 6 ? 'REFUSED: CIRCLING BACK' : 'TOO SLOW: CIRCLING BACK';
   if (race.inDitch) return 'IN THE DITCH!';
   if (race.stumble > 0) return race.time - race.lastJumpTime < 1.5 && race.lastHitTime < race.lastJumpTime ? 'ROUGH LANDING' : 'HIT!';
@@ -90,6 +90,7 @@ const CAPTION_FROM = 50;
 
 /** The number and name of the fence coming up: at a route choice, the way over it you're nearest to. */
 function fenceCaption(race: RaceState): string {
+  if (race.coop) return ''; // the job's title is there
   if (race.finished || race.circle || race.thrown > 0 || race.time - race.lastJumpTime < 1) return '';
   const cards = fenceCards(race.course);
   let best = -1;
