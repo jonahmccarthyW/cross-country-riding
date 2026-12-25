@@ -85,6 +85,11 @@ function popUp(v: CoopView, pop: string, popKind: CoopView['popKind']): void {
   Object.assign(v, { pop, popKind, popAt: clock() });
 }
 
+/** Someone came or went. */
+export function tellOf(v: CoopView, who: string, what: 'JOINED' | 'LEFT'): void {
+  popUp(v, `${who.toUpperCase()} ${what}`, 'good');
+}
+
 export const needsHelp = (r: CoopRiderView | undefined) => r?.state === PINNED || r?.state === DOWN;
 
 /** A friend is in trouble: said so nobody misses it, wherever they're looking. */
@@ -235,9 +240,10 @@ export function findTarget(v: CoopView, race: RaceState, weapon: WeaponId): void
   const w = COOP_WEAPONS[weapon];
   let best = Infinity;
   v.target = null;
+  const { toRope } = GOAL_WORDS[v.stage.goal];
   for (const a of race.animals) {
     if (!a.remote) break;
-    if (a.hidden || a.mode === 'dead') continue;
+    if (a.hidden || a.mode === 'dead' || a.type === toRope) continue;
     const dx = a.x - race.x;
     const dz = a.z - race.z;
     const d = Math.hypot(dx, dz);
@@ -292,12 +298,13 @@ export function coopStatus(v: CoopView, race: RaceState, me: number, name: (id: 
   if (mine?.state === PINNED) return 'PINNED: A FRIEND MUST HIT IT!';
   const inNeed = [...v.riders].find(([id, r]) => id !== me && (r.state === DOWN || r.state === PINNED));
   if (inNeed) return `${inNeed[1].state === DOWN ? 'GET' : 'FREE'} ${name(inNeed[0]).toUpperCase()}${inNeed[1].state === DOWN ? ' UP: RIDE BESIDE THEM' : ': HIT WHAT’S ON THEM!'}`;
-  if (mine?.state === PULL) return 'PULL: RIDE ON!';
+  if (mine?.state === PULL) return GOAL_WORDS[v.stage.goal].pulling ?? '';
   if (mine?.state === HOLD) return v.riders.size > 1 ? 'HOLD IT WHILE A FRIEND HITS IT!' : 'YOU’VE GOT IT: NOW HIT IT!';
   if (race.nearCliff) return 'CLIFF EDGE!';
   if (v.goal.open) return race.z < BARRIER ? 'RIDE THROUGH THE GATE' : 'RIDE ON TOGETHER';
-  if (race.z < FIGHT_FROM) return '';
-  return GOAL_WORDS[v.stage.goal].todo?.((state) => [...v.riders.values()].some((r) => r.state === state), v.goal) ?? '';
+  const { steps, goal } = v.stage;
+  if (race.z < FIGHT_FROM) return steps[Math.max(0, Math.floor((race.z / FIGHT_FROM) * steps.length))];
+  return GOAL_WORDS[goal].todo((state) => [...v.riders.values()].some((r) => r.state === state), v.goal);
 }
 
 /** The job, and how far it's got. */

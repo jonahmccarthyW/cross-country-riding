@@ -18,7 +18,7 @@ npm start
 `npm start` builds the game and serves it at http://localhost:8080, on this computer only. To play with
 friends, use the online address (see below).
 
-**Test:** `npm test` has computer riders play every stage of Ride Together with 2, 4 and 8 of them.
+**Test:** `npm test` has computer riders play every stage of Ride Together with 2, 4 and 8 of them. Clumsy ones play too: how hard it all is is set at the top of `server/coop/fight.ts`.
 
 **Develop:** run `npm run server` in one window and `npm run dev` in another. Vite (port 5173)
 forwards the game connection to the server.
@@ -57,16 +57,19 @@ npx gltfpack@1.3.0 -i in.glb -o out.glb -cc -kn -km -kv -vpf -vtf -vc 16
   - **Joust a friend:** tap Joust, then Play a friend, and send them the room code. They join the same way as
     for a race. Each player's own game rides their knight; the server judges the blows (`server/joust.ts`).
 - **Ride Together:** missions for 2 to 8 friends, each of five stages of a minute or two. Nobody can do one alone.
-  The host picks the mission in the lobby. There are fences to jump on the way in and out of every stage.
+  The host picks the mission in the lobby, and taps the stage to start at. Friends can leave, and jump in from
+  the lobby, at any time: how many enemies there are and how tough they are follows how many of you are riding. Every stage starts and ends with a ride together over some fences, with what
+  to do shown on the way. Lose a stage and it's a bit easier the next time.
   - **The Wild Ride**
     - **The Pack:** beat the wolves. A pinned rider is only freed by a friend hitting the wolf.
-    - **The Gate:** hit the winch on each side to wind it up. Left alone they slip back, so split up.
+    - **The Gate:** hit the winch on each side to wind it up.
     - **The Wagon:** one pulls it and can't fight; the others keep the crocodiles off.
     - **The Cliff:** a bull can only be hurt while someone holds it.
     - **The Great Bear:** its front can't be hurt. One draws it, the others get behind.
   - **The Siege**
     - **The Raid:** keep torches off three houses at once. Lose two and it's over.
-    - **The Catapults:** smash three of them before your wall falls. Rocks land where you bunch together.
+    - **The Catapults:** rope one and drag it till it falls apart, while friends guard you. Rocks land where you bunch
+      together.
     - **The Ram:** it only rolls while one of you is beside it; the others clear its road.
     - **The Two Champions:** nothing hurts them near each other. Lead them apart.
     - **The Black Knight:** dodge his charge and hit him while he's dazed. When he shields, smash both banners together.

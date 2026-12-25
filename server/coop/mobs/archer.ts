@@ -27,7 +27,7 @@ export const archer: MobDef = {
     if (m.mode === 'roam' && m.wait <= 0) f.turn(m, 'windup');
     if (m.mode !== 'windup' || m.t < AIMS) return;
     const lead = r ? r.speed * FLIES : 0;
-    f.drop('arrows', m, at.x + (r ? Math.sin(r.heading) * lead : 0), at.z + (r ? Math.cos(r.heading) * lead : 0), SPREAD, 11, FLIES, ward ? 0.03 : 0);
+    f.drop('arrows', m, at.x + (r ? Math.sin(r.heading) * lead : 0), at.z + (r ? Math.cos(r.heading) * lead : 0), SPREAD, 11, FLIES, ward ? 0.018 : 0);
     f.turn(m, 'roam');
     m.wait = 2.4 + f.random() * 1.5;
     m.target = -1;

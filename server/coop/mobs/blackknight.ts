@@ -13,7 +13,7 @@ const SLAM = 8; // m round him
 const SLAM_WARNS = 1; // s
 
 export const blackknight: MobDef = {
-  health: (riders) => 30 + 24 * riders,
+  health: (riders) => 16 + 24 * riders,
   radius: 1,
   room: 1.8,
   push: 0,

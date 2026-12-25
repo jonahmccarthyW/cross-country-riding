@@ -113,7 +113,11 @@ export function StageBreak({ at, kit, onKit, onLeave }: { at: Break; kit: Kit; o
         <h2>
           {at.stage + 1} of {mission.stages.length}: {stage.name}
         </h2>
-        <p>{stage.how}</p>
+        <ol className="steps">
+          {stage.steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
         <WeaponPick kit={kit} onKit={onKit} />
       </div>
       <p className="coop-in">{left > 0 ? `Starts in ${left}` : 'Get ready…'}</p>

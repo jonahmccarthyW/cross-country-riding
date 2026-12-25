@@ -15,11 +15,11 @@ import { connect, type Connection } from './net/connection';
 import { isRoomCode } from '../shared/roomCode';
 import { codeFromUrl } from './net/roomCode';
 import { dailyBest, dailyBoard, keepBest } from './net/daily';
-import { addSnapshot, aimAt, clock, createSession, lineUp, type OnlineSession } from './net/session';
-import { BARRIER, stageAt } from '../shared/coop';
+import { addRider, addSnapshot, aimAt, clock, createSession, lineUp, stand, type OnlineSession } from './net/session';
+import { BARRIER, stageAt, type StageAt } from '../shared/coop';
 import { CoopHud, MissionEnd, StageBreak, type Break, type Ending } from './coop/CoopUi';
 import { stageCourse } from './coop/course';
-import { createCoopView, hearCoop } from './coop/view';
+import { createCoopView, hearCoop, tellOf } from './coop/view';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
 import { createInput, createRace, GAITS, joinDouble, kicked, leaveDouble, loseHorse, sendBlow, takeHorse } from './sim/race';
 import { aimAtAnimal, use } from './game/Weapon';
@@ -90,8 +90,8 @@ interface LobbyState {
   hostId: number | null;
   phase: ServerPhase;
   settings: CourseSettings;
-  /** Ride Together: which mission. */
-  mission: number;
+  /** Ride Together: where it starts. */
+  from: StageAt;
   vote: HostVote | null;
 }
 
@@ -148,7 +148,7 @@ export function App() {
   const myIdRef = useRef<number | null>(null);
   const sessionRef = useRef<OnlineSession | null>(null);
   const [session, setSession] = useState<OnlineSession | null>(null);
-  const [lobby, setLobby] = useState<LobbyState>({ game: 'race', code: '', players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, mission: 0, vote: null });
+  const [lobby, setLobby] = useState<LobbyState>({ game: 'race', code: '', players: [], hostId: null, phase: 'lobby', settings: DEFAULT_SETTINGS, from: { mission: 0, stage: 0 }, vote: null });
   /** A joust against another player. */
   const duelRef = useRef<Duel | null>(null);
   const [duel, setDuel] = useState<Duel | null>(null);
@@ -253,7 +253,7 @@ export function App() {
       case 'lobby':
         // The address bar shows this room's join link, so it can be copied from there too.
         history.replaceState(null, '', `/j/${msg.code}`);
-        setLobby({ game: msg.game, code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, mission: msg.mission, vote: msg.vote });
+        setLobby({ game: msg.game, code: msg.code, players: msg.players, hostId: msg.hostId, phase: msg.phase, settings: msg.settings, from: msg.from, vote: msg.vote });
         break;
       case 'countdown': {
         const conn = connRef.current;
@@ -266,6 +266,16 @@ export function App() {
         const c = at ? stageCourse(msg.seed, stageAt(at)) : generateCourse(msg.seed, msg.settings);
         beginRace(c, lineUp(s, c));
         if (at) raceRef.current.coop = { down: false, held: false, pulling: false, barrier: BARRIER, fell: false };
+        break;
+      }
+      case 'joined': {
+        const s = sessionRef.current;
+        if (!s?.coop) break;
+        const { course } = raceRef.current;
+        addRider(s, course.kind, msg.racer);
+        stand(s, course, msg.racer.id);
+        tellOf(s.coop, msg.racer.name, 'JOINED');
+        redraw();
         break;
       }
       case 'joust': {
@@ -360,7 +370,7 @@ export function App() {
       case 'results':
         if (!sessionRef.current) break;
         // Anyone who left (or was removed) is gone from the course too.
-        for (const r of msg.results) if (r.left) sessionRef.current.opponents.delete(r.id);
+        for (const r of msg.results) if (r.left && sessionRef.current.opponents.delete(r.id) && sessionRef.current.coop) tellOf(sessionRef.current.coop, r.name, 'LEFT');
         setResults(msg.results);
         break;
       case 'coop-break':
@@ -670,8 +680,9 @@ export function App() {
           onKit={changeKit}
           notice={notice}
           onPlay={() => connRef.current?.send({ t: 'start' })}
-          mission={lobby.mission}
-          onMission={(mission) => connRef.current?.send({ t: 'mission', mission })}
+          from={lobby.from}
+          onFrom={(from) => connRef.current?.send({ t: 'mission', ...from })}
+          onJumpIn={() => connRef.current?.send({ t: 'jump-in' })}
           vote={lobby.vote}
           onVoteHost={() => connRef.current?.send({ t: 'vote-host' })}
           onRemove={removePlayer}

@@ -3,7 +3,7 @@ import { away } from '../fight.ts';
 import { footman } from './soldier.ts';
 import type { MobDef } from './types.ts';
 
-const BURNS = 0.032; // of its health, with each go of the torch
+const BURNS = 0.024; // of its health, with each go of the torch
 const REACH = 5; // m from the middle of it
 
 export const raider: MobDef = {
@@ -28,7 +28,7 @@ export const raider: MobDef = {
     m.heading = Math.atan2(prey.x - m.x, prey.z - m.z);
     if (m.mode === 'roam') return f.turn(m, 'windup');
     if (m.mode === 'windup' && m.t > 1.1) {
-      prey.health = Math.max(0, prey.health - (f.alone ? BURNS / 2 : BURNS));
+      f.wear(prey, BURNS);
       f.turn(m, 'leap');
     } else if (m.mode === 'leap' && m.t > 0.4) f.turn(m, 'roam');
   },

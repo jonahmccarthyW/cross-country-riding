@@ -2,7 +2,7 @@
 //   npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BARRIER, COOP_WEAPONS, DOWN, FIGHT_FROM, HOLD, MISSIONS, OK, PINNED, PULL, WAGON_START, type CoopServerMsg, type StageAt } from '../../shared/coop.ts';
+import { BARRIER, COOP_LENGTH, COOP_WEAPONS, DOWN, FIGHT_FROM, HOLD, MISSIONS, OK, PINNED, PULL, WAGON_START, type CoopServerMsg, type StageAt } from '../../shared/coop.ts';
 import type { WeaponId } from '../../shared/kit.ts';
 import { awards } from './mission.ts';
 import { facing, Fight, newRider, newScore, type Mob, type Rider } from './fight.ts';
@@ -27,13 +27,13 @@ function rideTo(f: Fight, r: Rider, x: number, z: number, near: number): void {
   const d = Math.hypot(x - r.x, z - r.z);
   const speed = d <= near ? 0 : r.state === PULL ? 4.5 : 11;
   const h = d <= near ? r.heading : Math.atan2(x - r.x, z - r.z);
-  f.move(r.id, r.x + Math.sin(h) * speed * DT, Math.min(f.open ? 640 : BARRIER, r.z + Math.cos(h) * speed * DT), h, speed, false);
+  f.move(r.id, r.x + Math.sin(h) * speed * DT, Math.min(f.open ? COOP_LENGTH + 40 : BARRIER, r.z + Math.cos(h) * speed * DT), h, speed, false);
 }
 
 const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** What each kind of job needs of rider number `i`: something to do now, or somewhere to be, or nothing special. */
-type Plan = { hit?: Mob; go?: { x: number; z: number; near: number } } | null;
+type Plan = { hit?: Mob; rope?: Mob; go?: { x: number; z: number; near: number } } | null;
 function plan(f: Fight, goal: string, r: Rider, i: number, split: boolean): Plan {
   const by = (list: Mob[]) => [...list].sort((a, b) => gap(a, r) - gap(b, r));
   /** Each their own, or all the same one. */
@@ -51,7 +51,7 @@ function plan(f: Fight, goal: string, r: Rider, i: number, split: boolean): Plan
     case 'catapults': {
       const c = share(f.alive('catapult'));
       const guard = by([...f.alive('shieldman'), ...f.alive('archer')])[0];
-      return guard && gap(guard, r) < 9 ? { hit: guard } : c ? { hit: c } : null;
+      return guard && gap(guard, r) < 9 ? { hit: guard } : c ? { rope: c } : null;
     }
     case 'ram': {
       const [w] = f.wards;
@@ -64,7 +64,7 @@ function plan(f: Fight, goal: string, r: Rider, i: number, split: boolean): Plan
       if (!all.length) return null;
       const m = share(all);
       // Hit him so he follows, then off to your own end.
-      if (split && m.safe && m.target === r.id) return { go: { x: 0, z: i % 2 ? 150 : 310, near: 3 } };
+      if (split && m.safe && m.target === r.id) return { go: { x: 0, z: FIGHT_FROM + (i % 2 ? 40 : 200), near: 3 } };
       return { hit: m };
     }
     case 'blackknight': {
@@ -75,25 +75,38 @@ function plan(f: Fight, goal: string, r: Rider, i: number, split: boolean): Plan
   return null;
 }
 
-/** `help`: do they get each other up, free each other and share the job? `split`: do they take different parts of it? */
-function play(f: Fight, goal: string, { help = true, split = true } = {}): void {
+/**
+ * `help`: do they get each other up, free each other and share the job? `split`: do they take different parts of it?
+ * `clumsy`: do they play like people new to it: ride about for a third of the time, and hit half as often, not always hard? `until`: stop here (s).
+ */
+function play(f: Fight, goal: string, { help = true, split = true, clumsy = false, until = Infinity } = {}): void {
   const next = new Map(f.riders.map((r) => [r.id, 0]));
-  while (!f.over) {
+  const chance = dice(99);
+  const dithers = new Map(f.riders.map((r) => [r.id, { on: false, till: 0 }]));
+  while (!f.over && f.time < until) {
     const pic = f.picture();
     assert.equal(pic.t, 'coop');
     if (pic.t !== 'coop') return;
     for (const [i, r] of [...f.riders].entries()) {
       if (r.state === DOWN || r.state === PINNED || (f.riders.length > 1 && r.state === HOLD)) continue;
       if (f.open) {
-        rideTo(f, r, 0, 640, 0);
+        rideTo(f, r, 0, COOP_LENGTH + 40, 0);
         continue;
       }
       if (r.state === PULL) {
-        rideTo(f, r, 0, BARRIER, 0);
+        // The wagon to the gate; a catapult the long way down the field.
+        if (goal === 'wagon') rideTo(f, r, 0, BARRIER, 0);
+        else rideTo(f, r, 0, f.mobs[r.on].homeZ < FIGHT_FROM + 110 ? BARRIER : FIGHT_FROM, 0);
         continue;
       }
-      if (f.time < 12 && r.z < FIGHT_FROM + 20) {
+      if (f.fought < 1 && r.z < FIGHT_FROM + 20) {
         rideTo(f, r, r.x, FIGHT_FROM + 25, 0);
+        continue;
+      }
+      const mind = dithers.get(r.id)!;
+      if (clumsy && f.time > mind.till) Object.assign(mind, { on: chance() < 1 / 3, till: f.time + 1.5 + chance() * 1.5 });
+      if (clumsy && mind.on && r.state !== PULL) {
+        rideTo(f, r, r.x * 0.5, r.z + (r.id % 2 ? 20 : -20), 0);
         continue;
       }
       const roped = r.state === HOLD; // alone: fighting with the rope in hand
@@ -112,6 +125,10 @@ function play(f: Fight, goal: string, { help = true, split = true } = {}): void 
         rideTo(f, r, x, z, 5);
         f.grab(r.id);
         continue;
+      } else if (job?.rope && !pin) {
+        rideTo(f, r, job.rope.x, job.rope.z, 5);
+        if (gap(job.rope, r) < 8) f.grab(r.id);
+        continue;
       } else if (job?.go && !pin) rideTo(f, r, job.go.x, job.go.z, job.go.near);
       else if (m) {
         const reach = COOP_WEAPONS[r.weapon].reach;
@@ -119,10 +136,10 @@ function play(f: Fight, goal: string, { help = true, split = true } = {}): void 
         if (m.def.guards && f.riders.length > 1 && m.target !== r.id) rideTo(f, r, m.x - Math.sin(m.heading) * 4, m.z - Math.cos(m.heading) * 4, 1);
         else rideTo(f, r, m.x, m.z, Math.min(reach - 1, 6));
         if (goal === 'bulls' && !held && help) f.grab(r.id);
-      } else rideTo(f, r, r.x, 220, 5);
+      } else rideTo(f, r, r.x, FIGHT_FROM + 110, 5);
       if (m && f.time >= next.get(r.id)! && (!m.safe || m.target !== r.id)) {
-        next.set(r.id, f.time + (r.weapon === 'hammer' ? 1.6 : 1));
-        f.swing(r.id, true, false, m.id);
+        next.set(r.id, f.time + (r.weapon === 'hammer' ? 1.6 : 1) * (clumsy ? 2 : 1));
+        f.swing(r.id, !clumsy || chance() < 0.5, false, m.id);
       }
     }
     f.step(DT);
@@ -151,6 +168,9 @@ for (const { at, name, goal } of STAGES) {
       t.diagnostic(tell(all));
       if (at.mission || goal === 'gate') t.diagnostic(`all in one bunch: ${tell(runs(count, { split: false }))}`);
       assert.ok(all.filter((f) => f.over === 'clear').length >= 5, 'too few won');
+      const clumsy = runs(count, { clumsy: true });
+      t.diagnostic(`clumsy: ${tell(clumsy)}`);
+      assert.ok(clumsy.filter((f) => f.over === 'clear').length >= 7, 'too hard for clumsy riders');
     });
   }
   test(`${name}: standing about loses`, () => {
@@ -213,10 +233,10 @@ test('a bull is only hurt while a friend holds it, and a bear only from behind',
 function facingOne(kind: 'shieldman' | 'archer', weapons: WeaponId[]) {
   const { fight, said } = begin({ mission: 1, stage: 1 }, 2, 1, weapons);
   const [a, b] = fight.riders;
-  const m = fight.spawn(kind, 0, 220)!;
+  const m = fight.spawn(kind, 0, FIGHT_FROM + 110)!;
   m.heading = Math.PI;
-  fight.move(a.id, 0, 216, 0, 0, false);
-  fight.move(b.id, 0, 224, Math.PI, 0, false);
+  fight.move(a.id, 0, FIGHT_FROM + 106, 0, 0, false);
+  fight.move(b.id, 0, FIGHT_FROM + 114, Math.PI, 0, false);
   assert.ok(facing(m, a) > 0.9 && facing(m, b) < -0.9);
   return { fight, said, a, b, m };
 }
@@ -254,14 +274,45 @@ test('a roped enemy is held, and a friend hits it twice as hard', () => {
 
 test('a blow on the ground can be jumped, a rock can’t', () => {
   const { fight, a, b } = facingOne('archer', ['sword', 'sword']);
-  fight.move(a.id, 0, 216, 0, 0, true);
-  fight.move(b.id, 0, 217, 0, 0, false);
-  fight.drop('slam', a, 0, 216, 5, 20, 0.1);
+  fight.move(a.id, 0, FIGHT_FROM + 106, 0, 0, true);
+  fight.move(b.id, 0, FIGHT_FROM + 107, 0, 0, false);
+  fight.drop('slam', a, 0, FIGHT_FROM + 106, 5, 20, 0.1);
   fight.step(0.11);
-  assert.deepEqual([a.health, b.health], [100, 80]);
-  fight.drop('rock', a, 0, 216, 5, 20, 0.1);
+  assert.deepEqual([a.health, b.health], [100, 88]);
+  fight.drop('rock', a, 0, FIGHT_FROM + 106, 5, 20, 0.1);
   fight.step(0.11);
-  assert.deepEqual([a.health, b.health], [80, 60]);
+  assert.deepEqual([a.health, b.health], [88, 76]);
+});
+
+test('friends can come and go mid-fight, and it stays as hard as there are riders', () => {
+  for (const { at, goal } of STAGES) {
+    const { fight } = begin(at, 2, 3);
+    play(fight, goal, { until: 45 });
+    const big = fight.mobs.filter((m) => m.mode !== 'gone');
+    const before = big.map((m) => ({ m, most: m.most, share: m.health / m.most }));
+    for (const id of [7, 8]) fight.join(newRider(id, 'Late', 'sword', 0, 0, newScore()));
+    for (const { m, most, share } of before) {
+      assert.ok(m.most >= most);
+      assert.ok(Math.abs(m.health / m.most - share) < 1e-9);
+    }
+    play(fight, goal, { until: 60 });
+    fight.leave(1);
+    fight.leave(7);
+    play(fight, goal, { until: 75 });
+    fight.leave(2);
+    play(fight, goal);
+    assert.equal(fight.over, 'clear', `${goal}: ${fight.note}`);
+  }
+});
+
+test('each time a stage is lost it hits less hard', () => {
+  const left = [0, 1, 2, 9].map((losses) => {
+    const rider = newRider(1, 'A', 'sword', 0, 0, newScore());
+    const fight = new Fight(MISSIONS[0].stages[0], [rider, newRider(2, 'B', 'sword', 0, 0, newScore())], () => {}, dice(1), losses);
+    fight.hurt(rider, 50, { x: 0, z: 0 });
+    return rider.health;
+  });
+  assert.ok(left[0] < left[1] && left[1] < left[2] && left[2] < left[3] && left[3] < 100);
 });
 
 test('prizes go to the best, and only if they did something', () => {

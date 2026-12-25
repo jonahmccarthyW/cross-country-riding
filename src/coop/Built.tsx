@@ -15,7 +15,7 @@ import type { CoopView } from './view';
 
 /** The gate is this far past where riders are stopped (m), and the castle's yard starts this far before it. */
 const GATE_AT = BARRIER + 2;
-const YARD = 352;
+const YARD = GATE_AT + 20;
 
 /** What there is to look after, by the job. */
 const KEPT: Partial<Record<GoalKind, () => Thing>> = { wagon: buildWagon, raid: buildHouse, ram: buildRam };
@@ -97,8 +97,7 @@ export function Built({ view, course, raceRef, shadows }: { view: CoopView; cour
       root.position.x += (x - root.position.x) * k;
       root.position.z += (z - root.position.z) * k;
       root.position.y = groundY(course, root.position.x, root.position.z);
-      // The winches face the way they came; catapults, the wall they throw at.
-      root.rotation.y = mob ? (mob.type === 'catapult' ? 0 : heading) : heading;
+      root.rotation.y = heading;
       const rolled = first ? 0 : root.position.z - p.z;
       p.z = root.position.z;
       p.thing.show({ health, broken, since: broken ? now - p.brokenAt : 0, sinceThrow: now - p.struckAt, rolled: Math.abs(rolled) < 1e-3 ? 0 : rolled, now }, dt);

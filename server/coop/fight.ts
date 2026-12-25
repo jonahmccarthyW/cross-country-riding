@@ -12,17 +12,26 @@ import type { MobDef } from './mobs/types.ts';
 
 export const LAG_REACH = 3; // m past a weapon's reach, for lag both ways
 const LAG_TIME = 0.15; // s hits may arrive closer together than they were made
-const STAGE_TIME = 300; // s; the players' games can't tell of a longer ride
-const LEAVE_TIME = 45; // s to ride out once the way is open...
+// How hard it all is. fight.test.ts tells how clumsy riders get on.
+const FIERCE = 0.6; // how hard everything hits riders, and what they look after...
+const TOUGH = 0.7; // how much of its health each mob has
+const EASIER = 0.8; // both times this for each time they've lost the stage...
+const EASIEST = 0.4; // ...down to this
+const WARNS = 0.75; // how fast they wind up to strike
+
+const STAGE_TIME = 540; // s of fighting, so nobody's stuck for ever: nothing on the screen tells of it
+const LEAVE_TIME = 60; // s to ride out once the way is open...
 const WAIT_TIME = 20; // ...and to wait for the others once one has
+/** No ride of a stage is longer than this (s), the way in and out and all. */
+export const STAGE_MAX = 2 * STAGE_TIME;
 const EDGE = 4; // m mobs keep from the field's edge
 const FULL = 100;
-const HEAL_AFTER = 5; // s unhurt
-const HEAL = 4; // health a second...
-const HEAL_NEAR = 10; // ...and with a friend this near...
+const HEAL_AFTER = 3.5; // s unhurt
+const HEAL = 6; // health a second...
+const HEAL_NEAR = 14; // ...and with a friend this near...
 const NEAR = 12; // m
-const HELP_TIME = 1.2; // s beside a friend to get them up
-const HELPED = 50; // health they get up with
+const HELP_TIME = 1; // s beside a friend to get them up
+const HELPED = 75; // health they get up with
 const PIN_HURT = 5; // health a second
 const PIN_SAFE = 9; // s before the same rider can be pinned again
 const ALONE_PIN = 3; // s before you shake one off by yourself, with nobody to help
@@ -170,7 +179,10 @@ export class Fight {
   private readonly stage: Stage;
   private readonly say: (msg: CoopServerMsg) => void;
   readonly random: () => number;
-  private started = false;
+  private readonly fierce: number;
+  private readonly toughness: number;
+  /** When the first rider got to the fight. */
+  private startedAt = Infinity;
   private swings: Swing[] = [];
   private drops: Drop[] = [];
   private spawnIn = 0;
@@ -180,7 +192,11 @@ export class Fight {
   private openAt = 0;
   private firstOut = Infinity;
 
-  constructor(stage: Stage, riders: Rider[], say: (msg: CoopServerMsg) => void, random: () => number = Math.random) {
+  /** `losses`: how often they've lost this stage. */
+  constructor(stage: Stage, riders: Rider[], say: (msg: CoopServerMsg) => void, random: () => number = Math.random, losses = 0) {
+    const ease = Math.max(EASIEST, EASIER ** losses);
+    this.fierce = FIERCE * ease;
+    this.toughness = TOUGH * ease;
     this.stage = stage;
     this.riders = riders;
     this.say = say;
@@ -194,6 +210,11 @@ export class Fight {
   /** Playing alone (the others left): nobody can help, so nothing needs help. */
   get alone(): boolean {
     return this.riders.length < 2;
+  }
+
+  /** How long they've been fighting (s); 0 or less: not yet. */
+  get fought(): number {
+    return this.time + 1e-9 - this.startedAt;
   }
 
   rider(id: number): Rider | undefined {
@@ -306,18 +327,29 @@ export class Fight {
     if (r && r.state !== DOWN) this.down(r);
   }
 
-  /** This rider has gone: whatever had them, or they had, is free, and the job is smaller. */
+  /** One more: they're in it from here, and the job grows. */
+  join(r: Rider): void {
+    this.riders.push(r);
+    this.resize();
+  }
+
+  /** This rider has gone: whatever had them, or they had, is free, and the job shrinks. */
   leave(id: number): void {
     const r = this.rider(id);
     if (!r) return;
     this.free(r);
-    const before = this.riders.length;
     this.riders.splice(this.riders.indexOf(r), 1);
     this.swings = this.swings.filter((s) => s.by !== r);
+    for (const m of this.mobs) if (m.target === id) m.target = -1;
+    this.resize();
+  }
+
+  /** Everything has as much health as this many riders need, with the same share of it left. How many come follows by itself (goals/). */
+  private resize(): void {
     for (const m of this.mobs) {
-      if (m.target === id) m.target = -1;
-      m.most = m.def.health(this.riders.length);
-      m.health *= m.most / m.def.health(before);
+      const was = m.most;
+      m.most = this.tough(m);
+      m.health *= m.most / was;
     }
   }
 
@@ -343,7 +375,7 @@ export class Fight {
 
   hurt(r: Rider, amount: number, from: { x: number; z: number }, shove = false): void {
     if (r.state === DOWN || this.open) return;
-    r.health -= this.alone ? amount * ALONE_HURT : amount;
+    r.health -= amount * this.fierce * (this.alone ? ALONE_HURT : 1);
     r.hurtAt = this.time;
     // A knock makes them let go (not alone: nobody could keep the mobs off them), but not for long.
     if (!this.alone && (r.state === PULL || r.state === HOLD)) {
@@ -352,6 +384,20 @@ export class Fight {
     }
     this.say({ t: 'coop-hurt', id: r.id, x: from.x, z: from.z, shove });
     if (r.health <= 0) this.down(r);
+  }
+
+  /** Broken for good, by this rider: whoever has a rope on it is loose. */
+  wreck(m: Mob, by: Rider): void {
+    m.health = 0;
+    this.turn(m, 'dead');
+    by.score.hits++;
+    for (const r of this.riders) if (r.state === PULL && r.on === m.id) this.letGo(r);
+    this.say({ t: 'coop-hit', by: by.id, mob: m.id, how: 'kill', team: false, counter: false, perfect: false });
+  }
+
+  /** Damage what they look after. */
+  wear(w: Ward, amount: number): void {
+    w.health = Math.max(0, w.health - amount * this.fierce * (this.alone ? 0.5 : 1));
   }
 
   /** Hold onto this rider till a friend hits it off them, if there's anyone to. False: it can't now. */
@@ -383,7 +429,7 @@ export class Fight {
 
   private land(d: Drop): void {
     for (const r of this.standing()) if (away(r, d) <= d.r && !(d.what === 'slam' && r.air)) this.hurt(r, d.hurt, d, d.what !== 'arrows');
-    if (d.harm) for (const w of this.wards) if (away(w, d) <= d.r) w.health = Math.max(0, w.health - d.harm);
+    if (d.harm) for (const w of this.wards) if (away(w, d) <= d.r) this.wear(w, d.harm);
   }
 
   private strike(m: Mob, by: Rider, hurt: number, perfect: boolean, breaks = false): void {
@@ -431,7 +477,7 @@ export class Fight {
   step(dt: number): void {
     if (this.over) return;
     this.time += dt;
-    if (this.riders.some((r) => r.z > FIGHT_FROM)) this.started = true;
+    if (this.startedAt === Infinity && this.riders.some((r) => r.z > FIGHT_FROM)) this.startedAt = this.time;
     for (const s of this.swings.filter((s) => s.at <= this.time)) {
       const { ropes, breaks } = COOP_WEAPONS[s.by.weapon];
       if (s.spread) for (const m of this.alive()) if (m !== s.mob && away(m, s.mob) <= s.spread) this.strike(m, s.by, s.hurt / 2, false);
@@ -443,7 +489,7 @@ export class Fight {
     for (const d of this.drops.filter((d) => d.at <= this.time)) this.land(d);
     this.drops = this.drops.filter((d) => d.at > this.time);
     for (const r of this.riders) this.look(r, dt);
-    if (this.started && !this.open) this.goal.step(dt);
+    if (this.fought > 0 && !this.open) this.goal.step(dt);
     for (const m of this.mobs) this.act(m, dt);
     this.spread();
     this.judge();
@@ -463,7 +509,7 @@ export class Fight {
     const lost = this.goal.lost?.();
     if (this.standing().length === 0) lose('Everyone was knocked off.');
     else if (lost) lose(lost);
-    else if (this.time > STAGE_TIME) lose('Time ran out.');
+    else if (Math.max(this.fought, this.time - STAGE_TIME) > STAGE_TIME) lose('Time ran out.');
   }
 
   private look(r: Rider, dt: number): void {
@@ -477,7 +523,7 @@ export class Fight {
       return;
     }
     if (r.state === PINNED) {
-      r.health -= PIN_HURT * dt;
+      r.health -= PIN_HURT * this.fierce * dt;
       r.hurtAt = this.time;
       if (r.health <= 0) this.down(r);
       else if (this.standing().every((o) => o.state === PINNED) && this.mobs[r.on].t > ALONE_PIN) this.free(r);
@@ -514,6 +560,10 @@ export class Fight {
   // ---------- The job ----------
 
   /** Bring one of these on, at the edge of the field near the riders (or here). */
+  private tough(m: Mob): number {
+    return Math.max(1, Math.round(m.def.health(this.riders.length) * this.toughness));
+  }
+
   spawn(kind: MobKind, x?: number, z?: number): Mob | null {
     const m = this.mobs.find((m) => m.kind === kind && m.mode === 'gone');
     if (!m) return null;
@@ -522,7 +572,7 @@ export class Fight {
     m.x = x ?? (this.random() < 0.5 ? -1 : 1) * (this.stage.halfWidth - EDGE);
     m.z = clamp(z ?? middle + (this.random() - 0.35) * 50, FIGHT_FROM + 5, BARRIER - 5);
     m.heading = m.x > 0 ? -Math.PI / 2 : Math.PI / 2;
-    m.health = m.most = m.def.health(this.riders.length);
+    m.health = m.most = this.tough(m);
     m.wait = 0.5 + this.random() * 2;
     m.target = -1;
     m.lastBy = -1;
@@ -580,7 +630,7 @@ export class Fight {
 
   private act(m: Mob, dt: number): void {
     if (m.mode === 'gone') return;
-    m.t += dt;
+    m.t += m.mode === 'windup' ? dt * WARNS : dt;
     m.wait -= dt;
     if (!m.def.fixed) {
       m.x += m.kx * dt;

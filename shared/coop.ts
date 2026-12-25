@@ -19,8 +19,8 @@ export interface Stage {
   sky: SkyId;
   /** Half the field's width (m). */
   halfWidth: number;
-  /** One line for the screen before it. */
-  how: string;
+  /** What to do, in a few short steps: on the screen before it, and one by one on the ride in. */
+  steps: string[];
   /** The most of each kind there can be at once. */
   pool: Partial<Record<MobKind, number>>;
   /** What's built there: a palisade across the way, a castle wall across it, or the castle's walls all round. */
@@ -41,21 +41,21 @@ export const MISSIONS: Mission[] = [
   {
     name: 'The Wild Ride',
     stages: [
-      { name: 'The Pack', goal: 'pack', biome: 'meadow', sky: 'day', halfWidth: 28, how: 'Beat the wolves. If one pins a friend, hit it off them.', pool: { wolf: 16 }, built: 'palisade', jumps: FARM_JUMPS },
-      { name: 'The Gate', goal: 'gate', biome: 'forest', sky: 'fog', halfWidth: 26, how: 'Hit both winches to wind up the gate. One slips back if the other is slow, so split up.', pool: { wolf: 12, winch: 2 }, built: 'palisade', jumps: FARM_JUMPS },
-      { name: 'The Wagon', goal: 'wagon', biome: 'swamp', sky: 'rain', halfWidth: 26, how: 'One pulls the wagon and can’t fight. The rest keep the crocodiles off it.', pool: { crocodile: 10 }, built: 'palisade', jumps: FARM_JUMPS },
-      { name: 'The Cliff', goal: 'bulls', biome: 'mountain', sky: 'sunset', halfWidth: 18, how: 'One ropes a bull, another hits it while it’s held. Mind the edge.', pool: { bull: 5 }, built: 'palisade', jumps: FARM_JUMPS },
-      { name: 'The Great Bear', goal: 'boss', biome: 'snow', sky: 'night', halfWidth: 28, how: 'Its front can’t be hurt. One draws it away, the others hit its back.', pool: { bear: 1, wolf: 10 }, built: 'palisade', jumps: FARM_JUMPS },
+      { name: 'The Pack', goal: 'pack', biome: 'meadow', sky: 'day', halfWidth: 28, steps: ['Tap your weapon button to hit the wolves.', 'Wolf on a friend? Hit it off them.', 'Beat 3 waves of wolves.'], pool: { wolf: 16 }, built: 'palisade', jumps: FARM_JUMPS },
+      { name: 'The Gate', goal: 'gate', biome: 'forest', sky: 'fog', halfWidth: 26, steps: ['There’s a winch on each side. Split up, one side each.', 'Keep hitting it to wind up the gate.', 'Wolves on a friend? Go and help.'], pool: { wolf: 12, winch: 2 }, built: 'palisade', jumps: FARM_JUMPS },
+      { name: 'The Wagon', goal: 'wagon', biome: 'swamp', sky: 'rain', halfWidth: 26, steps: ['One of you: ride to the wagon and tap GRAB ROPE.', 'That rider pulls it to the gate.', 'Everyone else: hit the crocodiles.'], pool: { crocodile: 10 }, built: 'palisade', jumps: FARM_JUMPS },
+      { name: 'The Cliff', goal: 'bulls', biome: 'mountain', sky: 'sunset', halfWidth: 18, steps: ['One of you: ride to a bull and tap GRAB ROPE.', 'Everyone else: hit that bull.', 'Stay away from the cliff edge.'], pool: { bull: 5 }, built: 'palisade', jumps: FARM_JUMPS },
+      { name: 'The Great Bear', goal: 'boss', biome: 'snow', sky: 'night', halfWidth: 28, steps: ['One of you: stay in front, so it chases you.', 'Everyone else: hit its back.', 'Red mark? Get away from it.'], pool: { bear: 1, wolf: 10 }, built: 'palisade', jumps: FARM_JUMPS },
     ],
   },
   {
     name: 'The Siege',
     stages: [
-      { name: 'The Raid', goal: 'raid', biome: 'meadow', sky: 'sunset', halfWidth: 28, how: 'Three houses, torches coming for all of them. Split up. Lose two and it’s over.', pool: { raider: 14, soldier: 8 }, built: 'palisade', jumps: CASTLE_JUMPS },
-      { name: 'The Catapults', goal: 'catapults', biome: 'meadow', sky: 'rain', halfWidth: 28, how: 'Three catapults are smashing your castle. Split up: their rocks fall where you bunch together.', pool: { catapult: 3, shieldman: 6, archer: 6 }, built: 'wall', jumps: CASTLE_JUMPS },
-      { name: 'The Ram', goal: 'ram', biome: 'forest', sky: 'fog', halfWidth: 24, how: 'The ram rolls while one of you is by it. The rest clear the road and hunt the archers.', pool: { raider: 8, shieldman: 5, archer: 6 }, built: 'wall', jumps: CASTLE_JUMPS },
-      { name: 'The Two Champions', goal: 'champions', biome: 'meadow', sky: 'day', halfWidth: 26, how: 'Near each other, nothing hurts them. Hit one to make him chase you, and lead him away.', pool: { champion: 2, soldier: 8 }, built: 'castle', jumps: CASTLE_JUMPS },
-      { name: 'The Black Knight', goal: 'blackknight', biome: 'snow', sky: 'night', halfWidth: 28, how: 'Dodge his charge, then hit him while he’s dazed. When he shields, smash both banners together.', pool: { blackknight: 1, banner: 2, soldier: 8 }, built: 'castle', jumps: CASTLE_JUMPS },
+      { name: 'The Raid', goal: 'raid', biome: 'meadow', sky: 'sunset', halfWidth: 28, steps: ['Men with torches want to burn the 3 houses.', 'Split up, and guard a house each.', 'Hit the torch men. Don’t lose 2 houses.'], pool: { raider: 14, soldier: 8 }, built: 'palisade', jumps: CASTLE_JUMPS },
+      { name: 'The Catapults', goal: 'catapults', biome: 'meadow', sky: 'rain', halfWidth: 28, steps: ['Ride up to a catapult and tap GRAB ROPE.', 'Ride away and drag it till it falls apart.', 'Friends: guard the one pulling. Dodge the red circles.'], pool: { catapult: 3, shieldman: 6, archer: 6 }, built: 'wall', jumps: CASTLE_JUMPS },
+      { name: 'The Ram', goal: 'ram', biome: 'forest', sky: 'fog', halfWidth: 24, steps: ['One of you: stay next to the ram, so it rolls.', 'Everyone else: hit anyone who comes near it.', 'Get it to the castle gate.'], pool: { raider: 8, shieldman: 5, archer: 6 }, built: 'wall', jumps: CASTLE_JUMPS },
+      { name: 'The Two Champions', goal: 'champions', biome: 'meadow', sky: 'day', halfWidth: 26, steps: ['Two knights. Close together, nothing hurts them.', 'Hit one each, then ride away. He’ll follow you.', 'Once they’re far apart, hit them.'], pool: { champion: 2, soldier: 8 }, built: 'castle', jumps: CASTLE_JUMPS },
+      { name: 'The Black Knight', goal: 'blackknight', biome: 'snow', sky: 'night', halfWidth: 28, steps: ['Red mark? He’s about to charge. Get out of his way.', 'Then hit him while he’s dizzy.', 'Glowing shield? Break both banners, one each side.'], pool: { blackknight: 1, banner: 2, soldier: 8 }, built: 'castle', jumps: CASTLE_JUMPS },
     ],
   },
 ];
@@ -65,6 +65,8 @@ export interface StageAt {
   mission: number;
   stage: number;
 }
+/** Is there such a stage? (`at` may be anything a client sent.) */
+export const isStage = ({ mission, stage }: StageAt) => Number.isInteger(mission) && Number.isInteger(stage) && !!MISSIONS[mission]?.stages[stage];
 export const stageAt = ({ mission, stage }: StageAt): Stage => MISSIONS[mission].stages[stage];
 
 /** The kind in each place of a stage's pool: a mob's id is its place in this list. */
@@ -72,18 +74,18 @@ export const poolOf = (stage: Stage): MobKind[] => (Object.entries(stage.pool) a
 
 // ---------- Where things are (m along the course, which is straight) ----------
 
-export const COOP_LENGTH = 600;
-/** The fight starts as the first rider gets here. */
-export const FIGHT_FROM = 110;
+export const COOP_LENGTH = 800;
+/** The fight starts as the first rider gets here: till then it's a ride together. */
+export const FIGHT_FROM = 260;
 /** Nobody gets past here until the job is done. */
-export const BARRIER = 330;
+export const BARRIER = FIGHT_FROM + 220;
 /** Then there's a way through the middle, this far each side. */
 export const GATE_HALF = 5;
-export const WAGON_START = 140;
+export const WAGON_START = FIGHT_FROM + 30;
 /** Where the fences are: clear of the fight, which a horse won't jump in. */
-export const JUMPS_AT = [48, 82, 385, 435, 485, 535];
+export const JUMPS_AT = [45, 85, 125, 165, 205, 535, 585, 635, 685, 735];
 /** Everyone past here: on to the next stage. */
-export const STAGE_END = 590;
+export const STAGE_END = COOP_LENGTH - 10;
 
 // ---------- Fighting ----------
 
@@ -190,7 +192,9 @@ export type CoopClientMsg =
   | { t: 'grab' }
   /** A fence jumped well. */
   | { t: 'jumped' }
-  /** Host only, in the lobby: which mission. */
-  | { t: 'mission'; mission: number }
+  /** Host only, in the lobby: which mission, and the stage to start at. */
+  | ({ t: 'mission' } & StageAt)
+  /** From the lobby into the mission that's on, or back into it. */
+  | { t: 'jump-in' }
   /** Over the cliff. */
   | { t: 'fell' };

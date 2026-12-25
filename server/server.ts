@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase, Spot } from '../shared/protocol.ts';
-import { COOP_LENGTH, MISSIONS, stageAt, type StageAt } from '../shared/coop.ts';
+import { COOP_LENGTH, isStage, stageAt, type StageAt } from '../shared/coop.ts';
 import { DAILY_RACES, dayOf, type DailyRace, type DailyRide } from '../shared/daily.ts';
 import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
@@ -22,6 +22,7 @@ import { clampKit, type Kit, WEAPONS, weaponIn } from '../shared/kit.ts';
 import { clampRider, type RiderId } from '../shared/riders.ts';
 import { CODE_LENGTH, isRoomCode } from '../shared/roomCode.ts';
 import { clampSettings, DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings.ts';
+import { STAGE_MAX } from './coop/fight.ts';
 import { startCoop, type Coop } from './coop/mission.ts';
 import { DailyBoards } from './daily.ts';
 import { readRiding, startJoust, type Joust } from './joust.ts';
@@ -351,11 +352,13 @@ interface Room {
   game: RoomGame;
   /** The bout, if this is a joust and one is on. */
   joust: Joust | null;
-  /** The mission, if one is on, and who has left it for the lobby. */
+  /** The mission, if one is on, and who's on it: the rest are in the lobby. */
   coop: Coop | null;
-  coopLeft: Set<number>;
-  /** Which mission the host picked. */
-  mission: number;
+  onMission: Set<number>;
+  /** The course they're riding, to send to a friend who jumps in. */
+  stageStart: Extract<ServerMsg, { t: 'countdown' }> | null;
+  /** Which mission the host picked, and the stage to start at. */
+  from: StageAt;
   /** Network of whoever made it, for MAX_ROOMS_PER_NET. */
   net: string;
   players: Player[];
@@ -393,8 +396,9 @@ function createRoom(net: string, game: RoomGame): Room {
     game,
     joust: null,
     coop: null,
-    coopLeft: new Set(),
-    mission: 0,
+    onMission: new Set(),
+    stageStart: null,
+    from: { mission: 0, stage: 0 },
     net,
     players: [],
     phase: 'lobby',
@@ -521,7 +525,7 @@ function sendLobbyNow(room: Room): void {
   const hostId = host(room)?.id ?? null;
   const tally = voteTally(room);
   for (const p of room.players) {
-    send(p.ws, { t: 'lobby', game: room.game, code: room.code, players: list, hostId, phase: room.phase, settings: room.settings, mission: room.mission, vote: hostVoteFor(room, p, tally) });
+    send(p.ws, { t: 'lobby', game: room.game, code: room.code, players: list, hostId, phase: room.phase, settings: room.settings, from: room.from, vote: hostVoteFor(room, p, tally) });
   }
 }
 
@@ -585,13 +589,13 @@ function beginJoust(room: Room): void {
   console.log(`Room ${room.code}: joust started`);
 }
 
-/** Ride Together: a mission of several stages, each a course of its own. Anyone who joins the room rides from the next stage. */
+/** Ride Together: a mission of several stages, each a course of its own. */
 function beginCoop(room: Room): void {
   room.phase = 'racing';
   room.lastStartOrCancelAt = room.raceStartedAt = performance.now();
   room.racers = [];
-  room.coopLeft = new Set();
-  const riding = () => room.players.filter((p) => !room.coopLeft.has(p.id));
+  room.onMission = new Set(room.players.map((p) => p.id));
+  const riding = () => room.players.filter((p) => room.onMission.has(p.id));
   room.coop = startCoop({
     say: (msg) => {
       const data = JSON.stringify(msg);
@@ -602,25 +606,40 @@ function beginCoop(room: Room): void {
       room.raceStartedAt = performance.now();
       room.racers = lineUp(riding());
       const settings: CourseSettings = { kind: 'xc', length: COOP_LENGTH, obstacles: 1, curves: 0, hills: 1, biome, sky };
-      const data = JSON.stringify({ t: 'countdown', seed: Math.floor(Math.random() * 2 ** 31), settings, racers: racerInfo(room), coop: at } satisfies ServerMsg);
+      room.stageStart = { t: 'countdown', seed: Math.floor(Math.random() * 2 ** 31), settings, racers: racerInfo(room), coop: at };
+      const data = JSON.stringify(room.stageStart);
       for (const p of riding()) sendRaw(p.ws, data);
       return room.racers.map((r) => ({ id: r.id, name: r.name, weapon: r.kit.weapon }));
+    },
+    tell: (id, msg) => {
+      const p = room.players.find((p) => p.id === id);
+      if (p) send(p.ws, msg);
     },
     end: () => {
       room.racers = [];
       stopRace(room, null);
     },
-  }, room.mission);
+  }, room.from);
   broadcastLobby(room);
-  console.log(`Room ${room.code}: mission ${room.mission + 1} started with ${room.players.length} riders`);
+  console.log(`Room ${room.code}: mission ${room.from.mission + 1} started from stage ${room.from.stage + 1} with ${room.players.length} riders`);
+}
+
+/** This player joins the mission from the lobby: into the stage that's being ridden, or the next one. */
+function jumpIn(room: Room, p: Player): void {
+  if (!room.coop || room.onMission.has(p.id)) return;
+  room.onMission.add(p.id);
+  if (!room.coop.join({ id: p.id, name: p.name, weapon: p.kit.weapon }) || !room.stageStart) return;
+  room.racers = [...room.racers.filter((r) => r.id !== p.id && !r.left), ...lineUp([p])];
+  const racers = racerInfo(room);
+  send(p.ws, { ...room.stageStart, racers });
+  broadcast(room, { t: 'joined', racer: racers[racers.length - 1] }, p.id);
 }
 
 /** This player is out of the mission; it ends when nobody's left on it. */
 function leaveCoop(room: Room, id: number): void {
-  if (!room.coop || room.coopLeft.has(id)) return;
-  room.coopLeft.add(id);
+  if (!room.coop || !room.onMission.delete(id)) return;
   room.coop.leave(id);
-  if (room.players.some((p) => !room.coopLeft.has(p.id))) return;
+  if (room.onMission.size) return;
   room.racers = [];
   stopRace(room, null);
 }
@@ -1059,8 +1078,8 @@ function playRace(ws: WebSocket, link: Link): void {
         break;
       }
       case 'mission':
-        if (room.phase !== 'lobby' || !isHost || !withinSettingsRate() || !Number.isInteger(msg.mission) || !MISSIONS[msg.mission] || msg.mission === room.mission) break;
-        room.mission = msg.mission;
+        if (room.phase !== 'lobby' || !isHost || !withinSettingsRate() || !isStage(msg) || (msg.mission === room.from.mission && msg.stage === room.from.stage)) break;
+        room.from = { mission: msg.mission, stage: msg.stage };
         broadcastLobby(room);
         break;
       case 'code': {
@@ -1092,6 +1111,9 @@ function playRace(ws: WebSocket, link: Link): void {
         if (riding) room.joust?.ride(me.id, msg.pass, riding, msg.t === 'strike');
         break;
       }
+      case 'jump-in':
+        if (withinLobbyRate()) jumpIn(room, me);
+        break;
       case 'withdraw':
         room.joust?.leave(me.id);
         leaveCoop(room, me.id);
@@ -1121,7 +1143,7 @@ function playRace(ws: WebSocket, link: Link): void {
         // Between stages, late news of the last one would have them standing where they were.
         if (room.coop && now - room.raceStartedAt < COUNTDOWN_MS - 500) break;
         if (
-          !inRange(msg.rt, 0, MAX_RACE_SECONDS) ||
+          !inRange(msg.rt, 0, room.coop ? STAGE_MAX : MAX_RACE_SECONDS) ||
           ![msg.x, msg.y, msg.z, msg.h, msg.s].every((v) => inRange(v, -MAX_COORD, MAX_COORD)) ||
           !inRange(msg.p, 0, MAX_PENALTY) ||
           !(msg.m === undefined || msg.m === 0 || msg.m === 1 || msg.m === 2 || msg.m === 3)

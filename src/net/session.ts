@@ -82,38 +82,47 @@ export function silksFor(id: number): string {
 }
 
 export function createSession(myId: number, kind: CourseKind, racers: PlayerInfo[], send: OnlineSession['send'], coop: CoopView | null = null): OnlineSession {
-  const opponents = new Map<number, Opponent>();
-  for (const r of racers) {
-    if (r.id !== myId) opponents.set(r.id, {
-        id: r.id,
-        name: r.name,
-        color: silksFor(r.id),
-        horse: r.horse,
-        rider: lookOf(r.rider),
-        kit: r.kit,
-        weapon: weaponIn(kind, r.kit),
-        strike: null,
-        snaps: [],
-        offset: NaN,
-        progress: [],
-        kickAt: -Infinity,
-        hitAt: -Infinity,
-        thrownAt: -Infinity,
-        lastMode: 0,
-      });
-  }
-  return { myId, opponents, racers, mine: [], lastSent: -Infinity, kickedBy: '', doubles: new Map(), rigs: new Map(), coop, send };
+  const session: OnlineSession = { myId, opponents: new Map(), racers: [], mine: [], lastSent: -Infinity, kickedBy: '', doubles: new Map(), rigs: new Map(), coop, send };
+  for (const r of racers) addRider(session, kind, r);
+  return session;
+}
+
+/** One more in this ride (or one who left, back again). */
+export function addRider(session: OnlineSession, kind: CourseKind, r: PlayerInfo): void {
+  session.racers = [...session.racers.filter((o) => o.id !== r.id), r];
+  if (r.id === session.myId) return;
+  session.opponents.set(r.id, {
+    id: r.id,
+    name: r.name,
+    color: silksFor(r.id),
+    horse: r.horse,
+    rider: lookOf(r.rider),
+    kit: r.kit,
+    weapon: weaponIn(kind, r.kit),
+    strike: null,
+    snaps: [],
+    offset: NaN,
+    progress: [],
+    kickAt: -Infinity,
+    hitAt: -Infinity,
+    thrownAt: -Infinity,
+    lastMode: 0,
+  });
 }
 
 /** Put everyone in their place on the start line, to be seen from the countdown on. Returns mine. */
 export function lineUp(session: OnlineSession, course: Course): { x: number; z: number } {
-  const spots = session.racers.map((_, i) => startSpot(course, i, session.racers.length));
-  session.racers.forEach((r, i) => {
-    const { x, z } = spots[i];
-    // Before the race's first moment, so whatever they send first comes after it.
-    session.opponents.get(r.id)?.snaps.push({ rt: -1, x, y: groundY(course, x, z), z, h: 0, s: 0, p: 0 });
-  });
-  return spots[session.racers.findIndex((r) => r.id === session.myId)] ?? startSpot(course, 0, 1);
+  for (const r of session.racers) stand(session, course, r.id);
+  return spotOf(session, course, session.myId);
+}
+
+const spotOf = (session: OnlineSession, course: Course, id: number) => startSpot(course, Math.max(0, session.racers.findIndex((r) => r.id === id)), Math.max(1, session.racers.length));
+
+/** Stand this opponent on the start line, till they're heard from. */
+export function stand(session: OnlineSession, course: Course, id: number): void {
+  const { x, z } = spotOf(session, course, id);
+  // Before the race's first moment, so whatever they send first comes after it.
+  session.opponents.get(id)?.snaps.push({ rt: -1, x, y: groundY(course, x, z), z, h: 0, s: 0, p: 0 });
 }
 
 /** Samples kept per horse: a few seconds is plenty to draw from (the gap uses `progress`). */

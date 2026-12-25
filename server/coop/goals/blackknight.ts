@@ -1,11 +1,12 @@
 // Beat the Black Knight. At two thirds and one third of his health two banners go up at the ends of the field, and
 // nothing hurts him till both are down together. From then on he calls fire down, too.
+import { FIGHT_FROM } from '../../../shared/coop.ts';
 import type { MakeGoal } from './types.ts';
 import { together } from './together.ts';
 
-const BANNERS = [{ x: -18, z: 160 }, { x: 18, z: 285 }];
-const WAITS = 8; // s a banner stays down for the other
-const STUNNED = 4.5; // s once his shield breaks
+const BANNERS = [{ x: -18, z: FIGHT_FROM + 60 }, { x: 18, z: FIGHT_FROM + 165 }];
+const WAITS = 14; // s a banner stays down for the other
+const STUNNED = 6; // s once his shield breaks
 const FIRE_EVERY = 7; // s
 const THIRDS = 3;
 
@@ -15,7 +16,7 @@ export const blackknight: MakeGoal = (f) => {
   let fire = FIRE_EVERY;
   return {
     step(dt) {
-      if (!here) here = f.spawn('blackknight', 0, 270) !== null;
+      if (!here) here = f.spawn('blackknight', 0, FIGHT_FROM + 160) !== null;
       const knight = f.alive('blackknight')[0];
       if (!knight) return f.done();
       const floor = 1 - (knight.rage + 1) / THIRDS;

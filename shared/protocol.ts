@@ -123,8 +123,10 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; code: string }
-  | { t: 'lobby'; game: RoomGame; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; /** Ride Together: which mission. */ mission: number; vote: HostVote }
+  | { t: 'lobby'; game: RoomGame; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; /** Ride Together: where it starts. */ from: StageAt; vote: HostVote }
   | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[]; /** Ride Together: which stage. */ coop?: StageAt }
+  /** Ride Together: a friend has jumped in, from the start line. */
+  | { t: 'joined'; racer: PlayerInfo }
   | ({ t: 'state'; id: number } & Snapshot)
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
   | { t: 'kick'; by: number; target: number; x: number; z: number }

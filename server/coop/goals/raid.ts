@@ -1,7 +1,8 @@
 // Keep the houses from burning: raiders come for all of them at once, in waves.
+import { FIGHT_FROM } from '../../../shared/coop.ts';
 import type { MakeGoal } from './types.ts';
 
-const HOUSES = [{ x: -15, z: 150 }, { x: 14, z: 220 }, { x: -14, z: 290 }];
+const HOUSES = [{ x: -15, z: FIGHT_FROM + 40 }, { x: 14, z: FIGHT_FROM + 110 }, { x: -14, z: FIGHT_FROM + 180 }];
 const WAVES = 3;
 const LOSE = 2; // houses
 
@@ -25,7 +26,7 @@ export const raid: MakeGoal = (f) => {
       } else if (f.alive('raider').length === 0) {
         if (wave === WAVES) return f.done();
         wave++;
-        toCome = Math.min(14, 2 + wave + f.riders.length);
+        toCome = Math.min(14, 1 + wave + f.riders.length);
       }
     },
     score: () => ({ part: f.wards.reduce((s, w) => s + w.health, 0) / HOUSES.length, n: wave, of: WAVES }),

@@ -25,7 +25,7 @@ export const crocodile: MobDef = {
       f.fly(m, dt);
       if (r ? d < 2 && !r.air : d < 2.4) {
         if (r) f.hurt(r, 22, m);
-        else wagon.health -= 0.07;
+        else f.wear(wagon, 0.07);
         f.rest(m);
       } else if (m.t > 0.4) f.rest(m);
       return;

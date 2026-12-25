@@ -1,6 +1,6 @@
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
-import { COOP_WEAPONS, MISSIONS } from '../../shared/coop';
+import { COOP_WEAPONS, MISSIONS, type StageAt } from '../../shared/coop';
 import { breedOf, coatOf } from '../../shared/horses';
 import { lookOf, RIDER_COLOURS } from '../../shared/riders';
 import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerPhase } from '../../shared/protocol';
@@ -334,9 +334,10 @@ export function Lobby(props: CharacterProps & {
   onSettings: (s: CourseSettings) => void;
   notice: string;
   onPlay: () => void;
-  /** Ride Together: which one, and picking it (host only). */
-  mission: number;
-  onMission: (mission: number) => void;
+  /** Ride Together: the mission and the stage to start at, picking them (host only), and joining one that's on. */
+  from: StageAt;
+  onFrom: (from: StageAt) => void;
+  onJumpIn: () => void;
   /** The vote for a new host; null until the server has answered. */
   vote: HostVote | null;
   onVoteHost: () => void;
@@ -355,11 +356,15 @@ export function Lobby(props: CharacterProps & {
       <div className="lobby-body">
         <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={isHost ? props.onRemove : undefined} />
         <CharacterPicker {...props} gear={joust ? 'armour' : 'weapon'} kind={coop ? 'xc' : props.settings.kind} how={coop ? COOP_WEAPONS[props.kit.weapon].how : undefined} />
-        {coop ? <MissionPicker mission={props.mission} onPick={isHost && props.phase === 'lobby' ? props.onMission : undefined} /> : joust ? null : isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
+        {coop ? <MissionPicker from={props.from} onPick={isHost && props.phase === 'lobby' ? props.onFrom : undefined} /> : joust ? null : isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
         {props.code && <JoinQr code={props.code} />}
       </div>
-      {props.phase === 'racing' ? (
-        <p>{joust ? 'Finishing the last joust…' : coop ? "They're riding now. You'll join at the next stage." : "Race in progress. You'll be in the next one."}</p>
+      {coop && props.phase === 'racing' ? (
+        <button className="big" onClick={props.onJumpIn}>
+          Jump in
+        </button>
+      ) : props.phase === 'racing' ? (
+        <p>{joust ? 'Finishing the last joust…' : "Race in progress. You'll be in the next one."}</p>
       ) : (joust || coop) && props.players.length < 2 ? (
         <p>Send your friend the room code. You can start once they're here.</p>
       ) : isHost ? (
@@ -380,17 +385,20 @@ export function Lobby(props: CharacterProps & {
 const MISSION_IDS = MISSIONS.map((_, i) => String(i));
 const MISSION_NAMES = Object.fromEntries(MISSIONS.map(({ name }, i) => [i, name]));
 
-/** Which mission, and what it holds. `onPick`: only for the host. */
-function MissionPicker({ mission, onPick }: { mission: number; onPick?: (mission: number) => void }) {
+/** Which mission, and its stages: tap one to start there. `onPick`: only for the host. */
+function MissionPicker({ from: { mission, stage }, onPick }: { from: StageAt; onPick?: (from: StageAt) => void }) {
   return (
     <div className="panel">
       <h2>{onPick ? 'Pick a mission' : MISSIONS[mission].name}</h2>
-      {onPick && (
-        <Choice ids={MISSION_IDS} names={MISSION_NAMES} value={String(mission)} onPick={(id) => onPick(Number(id))} />
-      )}
+      {onPick && <Choice ids={MISSION_IDS} names={MISSION_NAMES} value={String(mission)} onPick={(id) => onPick({ mission: Number(id), stage: 0 })} />}
       <ol className="mission">
-        {MISSIONS[mission].stages.map((s) => (
-          <li key={s.name}>{s.name}</li>
+        {MISSIONS[mission].stages.map((s, i) => (
+          <li key={s.name}>
+            <button className={i === stage ? 'active' : undefined} aria-pressed={i === stage} disabled={!onPick} onClick={() => onPick?.({ mission, stage: i })}>
+              {s.name}
+              {i === stage && <span className="tag">start here</span>}
+            </button>
+          </li>
         ))}
       </ol>
       <p>You all make it, or nobody does.</p>

@@ -158,8 +158,8 @@ function Marks({ view, session, course, raceRef }: Props) {
 
     each(made.ropes, riders.filter((r) => r.state === PULL || r.state === HOLD), (o, r) => {
       _a.set(r.at.x, r.at.y + 1.9, r.at.z);
-      const bull = r.state === HOLD ? race.animals[r.on] : null;
-      if (bull) _b.set(bull.x, ground(bull.x, bull.z) + 1.4, bull.z);
+      const mob = r.on >= 0 ? race.animals[r.on] : null; // or it's the wagon
+      if (mob) _b.set(mob.x, ground(mob.x, mob.z) + 1.4, mob.z);
       else {
         const [x, z] = view.goal.wards?.[0] ?? [r.at.x, r.at.z];
         _b.set(x, ground(x, z) + 0.9, z);

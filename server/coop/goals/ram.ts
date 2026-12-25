@@ -5,7 +5,7 @@ import type { MakeGoal } from './types.ts';
 
 const NEAR = 10; // m
 const IN_THE_WAY = 8; // m
-const ROLLS = 3.4; // m/s with one rider by it...
+const ROLLS = 4.4; // m/s with one rider by it...
 const EACH = 0.5; // ...and this much more with each other, up to three
 const GATE = BARRIER - 7;
 const BLOWS = 3;
@@ -22,9 +22,9 @@ export const ram: MakeGoal = (f) => {
   return {
     lost: () => w.health <= 0 && 'They burnt the ram.',
     step(dt) {
-      f.keep('raider', 1 + Math.ceil(f.riders.length / 2), 4, dt);
+      f.keep('raider', Math.ceil(f.riders.length / 2), 5, dt);
       archers -= dt;
-      if (archers <= 0 && f.alive('archer').length < 2 + Math.floor(f.riders.length / 3)) {
+      if (archers <= 0 && f.alive('archer').length < 1 + Math.floor(f.riders.length / 3)) {
         archers = 7;
         // Up ahead, on one side and then the other.
         const m = f.spawn('archer', (f.random() < 0.5 ? -1 : 1) * 19, Math.min(w.z + 25 + f.random() * 25, BARRIER - 8));
