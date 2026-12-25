@@ -129,11 +129,6 @@ body,
   background: #ff5a4e;
 }
 
-/* Health: only while you're hurt */
-.meter-row:has(.unhurt) {
-  display: none;
-}
-
 .hud-status {
   min-height: 1.2em;
   margin-top: 4px;
@@ -362,7 +357,7 @@ body,
 /* Pictures to pick from, --across in a row (the weapons, a course's place and weather), and what the picked one does */
 .picks {
   display: grid;
-  grid-template-columns: repeat(var(--across, 4), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
   gap: 6px;
 }
 

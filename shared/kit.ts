@@ -29,17 +29,17 @@ export interface Weapon {
   /** Seconds before it leaves your hand, and how fast it flies then (m/s). */
   delay: number;
   flies: number;
-  /** Knocks them off at the first hit; if not, a second hit soon after does. */
-  unseats: boolean;
+  /** Health it takes off a rider, out of 100: at none they come off. */
+  damage: number;
   /** What the rider it hits is told. */
   done: string;
 }
 
 export const WEAPONS = {
-  lasso: { name: 'Lasso', verb: 'LASSO', how: 'Ropes a rider ahead of you and pulls them off.', reach: 13, ahead: 0.7, cooldown: 7, delay: 0.4, flies: 24, unseats: true, done: 'LASSOED' },
-  sword: { name: 'Sword', verb: 'SWORD', how: 'Hits a rider beside you. Two quick hits knock them off.', reach: 3.6, ahead: -1, cooldown: 1.5, delay: 0.2, flies: Infinity, unseats: false, done: 'HIT' },
-  book: { name: 'Magic book', verb: 'FIREBALL', how: 'Throws a fireball a long way. Two quick hits knock them off.', reach: 32, ahead: 0.9, cooldown: 3.5, delay: 0.3, flies: 26, unseats: false, done: 'BURNED' },
-  lance: { name: 'Lance', verb: 'LANCE', how: 'Knocks off a rider just in front of you.', reach: 5, ahead: 0.75, cooldown: 5, delay: 0.25, flies: Infinity, unseats: true, done: 'JOUSTED' },
+  lasso: { name: 'Lasso', verb: 'LASSO', how: 'Ropes a rider ahead of you and pulls them off.', reach: 13, ahead: 0.7, cooldown: 7, delay: 0.4, flies: 24, damage: 100, done: 'LASSOED' },
+  sword: { name: 'Sword', verb: 'SWORD', how: 'Hits a rider beside you. Two quick hits knock them off.', reach: 3.6, ahead: -1, cooldown: 1.5, delay: 0.2, flies: Infinity, damage: 50, done: 'HIT' },
+  book: { name: 'Magic book', verb: 'FIREBALL', how: 'Throws a fireball a long way. Two quick hits knock them off.', reach: 32, ahead: 0.9, cooldown: 3.5, delay: 0.3, flies: 26, damage: 50, done: 'BURNED' },
+  lance: { name: 'Lance', verb: 'LANCE', how: 'Knocks off a rider just in front of you.', reach: 5, ahead: 0.75, cooldown: 5, delay: 0.25, flies: Infinity, damage: 100, done: 'JOUSTED' },
 } as const satisfies Record<string, Weapon>;
 export type WeaponId = keyof typeof WEAPONS;
 

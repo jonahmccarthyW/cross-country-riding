@@ -18,6 +18,7 @@ export type Gait = (typeof GAITS)[number];
 export const SPEED: Record<Gait, number> = { halt: 0, walk: 2, trot: 4.5, canter: 11, gallop: 16 };
 /** Stamina per second at each pace (negative = drain). */
 export const STAMINA_RATE: Record<Gait, number> = { halt: 20, walk: 15, trot: 10, canter: 3, gallop: -3 };
+export const HEALTH_MAX = 100;
 export const STAMINA_MAX = 100;
 export const BLOWN_RECOVER = 30;
 export const GRAVITY = 15;
@@ -190,7 +191,8 @@ export interface RaceState {
   spookRate: number;
   lastSpookTime: number;
   lastBiteTime: number;
-  /** Of the bites that can throw you: a second soon after does. */
+  /** 0..HEALTH_MAX: none left, and the rider's off. */
+  health: number;
   lastWoundTime: number;
   lastRearTime: number;
   rearCause: string;
@@ -296,6 +298,7 @@ export function createRace(course: Course, start = startSpot(course, 0, 1)): Rac
     spookRate: 1,
     lastSpookTime: -Infinity,
     lastBiteTime: -Infinity,
+    health: HEALTH_MAX,
     lastWoundTime: -Infinity,
     lastRearTime: -Infinity,
     rearCause: '',

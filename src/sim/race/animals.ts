@@ -3,7 +3,7 @@ import { ANIMALS, type AnimalWorld } from '../content/animals';
 import { lie } from '../content/animals/behaviour';
 import { centerX, groundHit, groundY, routeHeading } from '../course';
 import { range } from '../rng';
-import { MODE_DOUBLE, MODE_THROWN, type RaceState, STUMBLE_TIME } from './state';
+import { HEALTH_MAX, MODE_DOUBLE, MODE_THROWN, type RaceState, STUMBLE_TIME } from './state';
 
 // Animals
 /** After you're back on, animals within this distance (m, along the course) leave you alone for CALM_TIME s. */
@@ -11,11 +11,12 @@ const CALM_RANGE = 350;
 const CALM_TIME = 10;
 const CALM_PACE = 7; // m/s
 const THROWN_TIME = 2.5; // s on the ground after being thrown, then back at the last checkpoint
-export const SPOOK_TIME = 1.5; // s the horse won't slow below a canter or jump
-export const SPOOK_VEER = 0.6; // s of that it veers away
-const SPOOK_COOLDOWN = 5;
+export const SPOOK_TIME = 1.1; // s the horse won't slow below a canter or jump
+export const SPOOK_VEER = 0.5; // s of that it veers away
+const SPOOK_COOLDOWN = 7;
 const BITE_SLOW = 0.6; // speed kept when bitten
-const BITE_THROW_WINDOW = 4; // a second throwing bite within this many seconds throws the rider
+const HEAL_AFTER = 4; // s without a wound before you start to heal
+const HEAL_RATE = 12; // health back a second
 /** Animals this close to a horse, along the course, are alive (and drawn). */
 export const ANIMAL_RANGE = 170; // m
 const REAR_TIME = 1; // s the horse stands rearing
@@ -37,7 +38,6 @@ export function remount(s: RaceState): void {
   s.speed = 0;
   s.pace = 0;
   s.stumble = 0;
-  s.lastWoundTime = -Infinity;
   s.pulledOff = false;
   s.refusal = 0;
   s.spook = 0;
@@ -62,20 +62,23 @@ export function remount(s: RaceState): void {
   }
 }
 
-/** Bitten just now: another bite like it throws the rider. */
-export const wounded = (s: RaceState) => s.time - s.lastWoundTime < BITE_THROW_WINDOW;
-
-/** A wound: true if there was another just before, so the rider comes off. */
-export function wound(s: RaceState): boolean {
-  const again = wounded(s);
+/** Hurt by this much: true if that was the last of your health, so the rider comes off. */
+export function wound(s: RaceState, damage: number): boolean {
+  s.health = Math.max(0, s.health - damage);
   s.lastWoundTime = s.time;
-  return again;
+  return s.health === 0;
+}
+
+/** Health comes back once you've been left alone for a while. */
+export function heal(s: RaceState, dt: number): void {
+  if (s.thrown <= 0 && s.time - s.lastWoundTime >= HEAL_AFTER) s.health = Math.min(HEALTH_MAX, s.health + HEAL_RATE * dt);
 }
 
 /** Thrown off: the rider falls, and starts again from the last checkpoint. */
 export function throwOff(s: RaceState, cause: string): void {
   if (s.thrown > 0 || s.finished) return;
   s.thrown = THROWN_TIME;
+  s.health = 0;
   s.thrownCause = cause;
   s.lastThrownTime = s.time;
   s.speed = 0;
@@ -100,17 +103,16 @@ export function animalWorld(s: RaceState): AnimalWorld {
     time: 0,
     inWater: false,
     hunts: (a) => !!ANIMALS[a.type].hunts,
-    bite(_a, throws) {
+    bite(_a, damage) {
       if (s.thrown > 0 || s.finished) return;
       if (s.mode === 'foot') {
         throwOff(s, 'BITTEN'); // no horse to carry you away: back to the checkpoint
         return;
       }
       s.lastBiteTime = s.time;
-      const again = throws && wound(s);
       s.speed *= BITE_SLOW;
       s.stumble = STUMBLE_TIME;
-      if (again) throwOff(s, 'BITTEN');
+      if (wound(s, damage)) throwOff(s, 'BITTEN');
     },
     throwOff: (cause) => throwOff(s, cause),
     spook(a) {
@@ -120,7 +122,7 @@ export function animalWorld(s: RaceState): AnimalWorld {
       // Veer away from the animal (which side is it on?), a random amount.
       const side = (a.x - s.x) * Math.cos(s.heading) - (a.z - s.z) * Math.sin(s.heading);
       s.spookDir = side > 0 ? -1 : 1;
-      s.spookRate = range(s.rng, 0.9, 1.7);
+      s.spookRate = range(s.rng, 0.6, 1.1);
       s.circle = null;
     },
     rear(cause) {

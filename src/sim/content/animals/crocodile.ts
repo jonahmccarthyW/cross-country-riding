@@ -37,7 +37,7 @@ export const crocodile: AnimalDef = {
       a.z += Math.cos(a.heading) * a.speed * dt;
       a.timer -= dt;
       const caught = !me.down && me.air < 0.5 && d < crocodile.radius + 0.8;
-      if (caught) w.bite(a, true);
+      if (caught) w.bite(a, 50);
       const edge = keepInWater(a);
       if (caught || edge || a.timer <= 0) {
         a.mode = 'idle';

@@ -247,9 +247,9 @@ export function takeBlows(s: RaceState): void {
       if (animal.mode !== 'dead') knockOver(animal, x, z);
     }
     else if (s.mode === 'ride' && s.thrown <= 0 && s.time - s.lastThrownTime > SAFE_TIME) {
-      const { unseats, done } = WEAPONS[weapon];
+      const { damage, done } = WEAPONS[weapon];
       kicked(s, x, z, done);
-      if (wound(s) || unseats) {
+      if (wound(s, damage)) {
         throwOff(s, done);
         s.pulledOff = true;
       }

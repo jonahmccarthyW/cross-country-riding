@@ -14,8 +14,8 @@ export interface HunterOptions {
   speed: number;
   /** Gives up after chasing this long (s). */
   giveUp: number;
-  /** Two quick bites throw the rider. */
-  throws: boolean;
+  /** Health a bite takes, out of 100. */
+  damage: number;
   /** HUD warning when they come for you. */
   alert: string;
   pack: [number, number];
@@ -89,7 +89,7 @@ export function hunter(o: HunterOptions): AnimalDef {
             // The rest of the pack hangs back a moment: time to gallop clear, or for the horse to kick.
             for (const m of w.animals) if (m.group === a.group) m.cooldown = Math.max(m.cooldown, PACK_WAIT);
             a.cooldown = BITE_COOLDOWN;
-            w.bite(a, o.throws);
+            w.bite(a, o.damage);
           }
         }
         if ((a.mode === 'chase' && a.timer <= 0) || far > 70) rest(a);

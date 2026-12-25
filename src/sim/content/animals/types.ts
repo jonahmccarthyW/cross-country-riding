@@ -78,8 +78,8 @@ export interface AnimalWorld {
   inWater: boolean;
   /** Is this a kind that hunts? */
   hunts(a: Animal): boolean;
-  /** Bitten: a stumble and lost speed; `throws`: a second bite soon after throws the rider. */
-  bite(a: Animal, throws: boolean): void;
+  /** Bitten: a stumble, lost speed and this much health (out of 100). */
+  bite(a: Animal, damage: number): void;
   /** The rider is thrown off (back to the last checkpoint). */
   throwOff(cause: string): void;
   /** The horse shies away from this animal. */

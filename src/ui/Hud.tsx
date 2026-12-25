@@ -9,9 +9,8 @@ export interface HudRefs {
   gait: HTMLElement | null;
   stamina: HTMLElement | null;
   staminaPct: HTMLElement | null;
-  /** Shown while you're hurt. */
   health: HTMLElement | null;
-  healthNote: HTMLElement | null;
+  healthPct: HTMLElement | null;
   status: HTMLElement | null;
   penalty: HTMLElement | null;
   gap: HTMLElement | null;
@@ -31,7 +30,7 @@ export function createHudRefs(): HudRefs {
     stamina: null,
     staminaPct: null,
     health: null,
-    healthNote: null,
+    healthPct: null,
     status: null,
     penalty: null,
     gap: null,
@@ -68,7 +67,7 @@ export function Hud({ refs }: { refs: HudRefs }) {
         <span className="meter-note" ref={(e) => { refs.staminaPct = e; }} />
       </Meter>
       <Meter label="❤ HEALTH" fill={(e) => { refs.health = e; }}>
-        <span className="meter-note" ref={(e) => { refs.healthNote = e; }} />
+        <span className="meter-note" ref={(e) => { refs.healthPct = e; }} />
       </Meter>
       <div className="hud-gap" ref={(e) => { refs.gap = e; }} />
       <div className="hud-status" ref={(e) => { refs.status = e; }} />

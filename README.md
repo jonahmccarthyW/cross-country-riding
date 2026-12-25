@@ -110,7 +110,7 @@ forwards the game connection to the server.
   - **Wolves** roam in packs beside the lane. Come near and they run alongside, then go in one after
     another: faster than a canter, slower than a gallop. A bite slows you and makes the horse stumble;
     two bites close together throw you off. **Coyotes** (desert) are the same but smaller and slower,
-    and never throw you.
+    and their bites do less harm.
   - **Bears** forage near the lane, often by the quick route of a route choice. Get within 15 m and
     one rears up, then charges: if it reaches you, you're thrown. Bears are solid and your
     horse can't kick them: give them room.
@@ -123,6 +123,8 @@ forwards the game connection to the server.
   - **Rattlesnakes** lie on the lane and rattle as you come near. Ride too close to one and the horse
     rears and stops for a second.
   - The **crowd** at the finish cheers you in, and gets out of your way if you ride at it.
+  - **Health:** a wolf's or crocodile's bite, a sword or a fireball takes half, a coyote's bite a fifth. It comes
+    back after 4 seconds without being hurt. At 0% you're thrown off; a bear, a bull or a cliff does that at once.
   - A **spooked** horse shies to one side and bolts at a canter for a moment, and won't jump.
   - Your horse **kicks** by itself, about once a second, and kills any animal or person that close. Not
     bears, bulls, crocodiles or snakes.

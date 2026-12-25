@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
 import { breedOf, coatOf } from '../../shared/horses';
 import { lookOf, RIDER_COLOURS } from '../../shared/riders';
@@ -26,9 +26,9 @@ import { isRoomCode } from '../../shared/roomCode';
 import { JoinQr } from './JoinQr';
 import { HowToPlay } from './HowToPlay';
 import { JoinRow, RoomCode } from './JoinRow';
+import { PicturePick } from './PicturePick';
 import { ScenePicture } from './ScenePicture';
 import { Silk } from './Silk';
-import { Tile } from './Tile';
 
 const SETTING_ROWS: {
   key: keyof typeof SETTING_LIMITS;
@@ -67,22 +67,6 @@ function CourseFacts({ settings }: { settings: CourseSettings }) {
   );
 }
 
-/** Pictures to pick one of, `across` in a row, under a heading. */
-function PicturePick<T extends string>({ title, across, ids, names, value, onPick, picture }: ComponentProps<typeof Choice<T>> & { title: string; across: number; picture: (id: T) => ReactNode }) {
-  return (
-    <>
-      <h2>{title}</h2>
-      <div className="picks" style={{ '--across': across } as CSSProperties}>
-        {ids.map((id) => (
-          <Tile key={id} name={names[id]} active={id === value} onPick={() => onPick(id)}>
-            {picture(id)}
-          </Tile>
-        ))}
-      </div>
-    </>
-  );
-}
-
 /** Choose the course: the main things at the top, the rest (and `children`) under More options. */
 function CoursePicker({ settings, onChange, children }: { settings: CourseSettings; onChange: (s: CourseSettings) => void; children?: ReactNode }) {
   const xc = settings.kind === 'xc';
@@ -91,9 +75,13 @@ function CoursePicker({ settings, onChange, children }: { settings: CourseSettin
       <h2>Race</h2>
       <Choice ids={KIND_IDS} names={KIND_LABELS} value={settings.kind} onPick={(kind) => onChange({ ...settings, kind })} />
       {xc && (
-        <PicturePick title="Place" across={3} ids={BIOME_IDS} names={BIOME_LABELS} value={settings.biome} onPick={(biome) => onChange({ ...settings, biome })} picture={(biome) => <ScenePicture biome={biome} sky="day" />} />
+        <>
+          <h2>Place</h2>
+          <PicturePick across={3} ids={BIOME_IDS} names={BIOME_LABELS} value={settings.biome} onPick={(biome) => onChange({ ...settings, biome })} picture={(biome) => <ScenePicture biome={biome} sky="day" />} />
+        </>
       )}
-      <PicturePick title="Weather" across={5} ids={SKY_IDS} names={SKY_LABELS} value={settings.sky} onPick={(sky) => onChange({ ...settings, sky })} picture={(sky) => <ScenePicture biome={xc ? settings.biome : 'meadow'} sky={sky} />} />
+      <h2>Weather</h2>
+      <PicturePick across={5} ids={SKY_IDS} names={SKY_LABELS} value={settings.sky} onPick={(sky) => onChange({ ...settings, sky })} picture={(sky) => <ScenePicture biome={xc ? settings.biome : 'meadow'} sky={sky} />} />
       <details className="more">
         <summary>More options</summary>
         {SETTING_ROWS.filter((r) => !r.xcOnly || xc).map(({ key, label, show }) => (

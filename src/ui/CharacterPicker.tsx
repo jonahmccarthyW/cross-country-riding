@@ -13,7 +13,10 @@ import { bard } from '../joust/barding';
 import { useWarmUp, WarmUp } from '../game/WarmUp';
 import { WeaponPicture } from './Gear';
 import { HorseMenu } from './HorseMenu';
-import { Tile } from './Tile';
+import { PicturePick } from './PicturePick';
+
+const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+const WEAPON_NAMES = Object.fromEntries(WEAPON_IDS.map((id) => [id, WEAPONS[id].name])) as Record<WeaponId, string>;
 
 const PREVIEW_SPEED = 9; // canter on the spot
 
@@ -112,14 +115,9 @@ export function CharacterPicker({ preview = true, ...character }: CharacterProps
         <b>Change</b>
       </button>
       {gear === 'weapon' && (
-        <div className="picks">
-          {(Object.keys(WEAPONS) as WeaponId[]).map((id) => (
-            <Tile key={id} name={WEAPONS[id].name} active={armed && id === kit.weapon} disabled={!armed} onPick={() => onKit({ ...kit, weapon: id })}>
-              <WeaponPicture weapon={id} />
-            </Tile>
-          ))}
+        <PicturePick across={4} ids={WEAPON_IDS} names={WEAPON_NAMES} value={kit.weapon} disabled={!armed} onPick={(weapon) => onKit({ ...kit, weapon })} picture={(id) => <WeaponPicture weapon={id} />}>
           <p>{armed ? WEAPONS[kit.weapon].how : 'No weapons in a steeplechase.'}</p>
-        </div>
+        </PicturePick>
       )}
       {choosing && <HorseMenu {...character} onClose={() => setChoosing(false)} />}
     </div>

@@ -1,7 +1,7 @@
 // Writes the race into the HUD every frame (straight to the page, no React state).
 import { liveGap, type OnlineSession } from '../net/session';
 import { acrossFence, alongFence, type Obstacle } from '../sim/course';
-import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, type JumpTiming, type RaceState, wounded } from '../sim/race';
+import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, type JumpTiming, type RaceState } from '../sim/race';
 import { ANIMALS } from '../sim/content/animals';
 import { PATCHES } from '../sim/content/patches';
 import { fenceCards } from './content/obstacles';
@@ -118,11 +118,8 @@ export function updateHud(hud: HudRefs, race: RaceState, session: OnlineSession 
   setText(hud.gait, race.mode === 'foot' ? `ON FOOT: ${FOOT_NAMES[Math.min(race.pace, FOOT_SPEED.length - 1)]}` : race.mode === 'double' ? 'RIDING DOUBLE' : race.gait.toUpperCase());
   setText(hud.penalty, race.penalty === 0 ? 'Clear' : `+${race.penalty} s`);
   setMeter(hud.stamina, race.stamina, race.blown ? 'blown' : race.stamina < 30 ? 'low' : '');
-  // One bite takes half, a second soon after throws you; a bear's charge or a cliff does at once.
-  const down = race.thrown > 0;
-  const hurt = down || wounded(race);
-  setMeter(hud.health, down ? 0 : hurt ? 50 : 100, hurt ? 'blown' : 'unhurt');
-  setText(hud.healthNote, down ? '' : '1 bite left');
+  setMeter(hud.health, race.health, race.health <= 25 ? 'blown' : race.health <= 50 ? 'low' : '');
+  setText(hud.healthPct, `${Math.round(race.health)}%`);
   setText(hud.staminaPct, `${Math.round(race.stamina)}%`);
   setText(hud.status, statusText(race, session));
   setText(hud.fence, fenceCaption(race));
