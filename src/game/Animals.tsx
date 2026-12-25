@@ -161,9 +161,9 @@ function place(actor: Actor, look: AnimalLook, course: Course, close: boolean, t
   model.rotation.set(actor.pitch, a.heading, 0);
   look.pose?.(model, a, time);
   if (a.mode === 'dead' && !ANIMALS[a.type].staysDown) {
-    // Bowled over onto its side (belly up in the water), and back up as it comes round.
+    // Bowled over onto its side (belly up in the water), and back up if it comes round.
     const since = -a.timer;
-    const over = Math.min(1, since / 0.45, Math.max(0, OUT_FOR - since) / 0.6);
+    const over = Math.min(1, since / 0.45, a.killed ? 1 : Math.max(0, OUT_FOR - since) / 0.6);
     model.rotation.z = (a.id % 2 ? 1 : -1) * over * (a.water ? Math.PI : Math.PI / 2);
     model.position.y += actor.side * over + 0.5 * Math.sin(Math.PI * Math.min(1, since / 0.45));
   }

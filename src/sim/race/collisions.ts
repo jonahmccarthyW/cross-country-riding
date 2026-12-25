@@ -133,8 +133,8 @@ function animalTarget(s: RaceState, reach: number, ahead: number, will: (def: An
 export function autoKick(s: RaceState): OtherHorse | null {
   if (!canKick(s)) return null;
   const a = animalTarget(s, KICK_REACH, -1, (def, a) => !def.tough && a.alt < KICK_HIGH);
-  // From the start line you get as long to spread out.
-  const horse = a || s.time - Math.max(0, s.lastKickTime) < RIDER_KICK_EVERY ? null : kickTarget(s, s.others);
+  // From the start line you get as long to spread out. Riding double, it's the other rider's horse that kicks.
+  const horse = a || s.mode !== 'ride' || s.time - Math.max(0, s.lastKickTime) < RIDER_KICK_EVERY ? null : kickTarget(s, s.others);
   if (a) {
     knockOver(a, s.x, s.z);
     a.killed = true;
