@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { dailyCourse, dayOf, total, type DailyBoard, type DailyRace } from '../shared/daily';
 import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase } from '../shared/protocol';
 import { clampHorse, type HorseChoice } from '../shared/horses';
-import { clampKit, type Kit } from '../shared/kit';
+import { clampKit, type Kit, weaponIn } from '../shared/kit';
 import { clampRider, lookOf, RIDER_COLOURS, type RiderId } from '../shared/riders';
 import { DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings';
 import type { Racer } from './game/content/animals';
@@ -200,7 +200,7 @@ export function App() {
   }, [phase, count]);
 
   /** As the server knows it, in a race with others. */
-  const weapon = session?.racers.find((r) => r.id === session.myId)?.kit.weapon ?? kit.weapon;
+  const weapon = weaponIn(course.kind, session?.racers.find((r) => r.id === session.myId)?.kit ?? kit);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const clearSession = () => {
@@ -225,7 +225,7 @@ export function App() {
       case 'countdown': {
         const conn = connRef.current;
         if (!conn || myIdRef.current === null) break;
-        const s = createSession(myIdRef.current, msg.racers, conn.send);
+        const s = createSession(myIdRef.current, msg.settings.kind, msg.racers, conn.send);
         sessionRef.current = s;
         setSession(s);
         setResults(msg.racers.map((r) => ({ id: r.id, name: r.name, time: null, penalty: 0, left: false })));
@@ -286,7 +286,7 @@ export function App() {
       case 'attack': {
         const s = sessionRef.current;
         const by = s?.opponents.get(msg.by);
-        if (!s || !by) break;
+        if (!s || !by?.weapon) break;
         const at = by.snaps[by.snaps.length - 1];
         const race = raceRef.current;
         const animal = race.animals.find((a) => a.id === msg.animal) ?? null;
@@ -480,10 +480,10 @@ export function App() {
   const exitRace = session ? withdraw : () => setPhase('menu');
   useEffect(() => {
     if (!inRace) return;
-    const key = (e: KeyboardEvent) => e.code === 'Escape' && exitRace();
+    const key = (e: KeyboardEvent) => e.code === 'Escape' && !e.repeat && (menuOpen ? setMenuOpen(false) : openRaceMenu());
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [inRace, session]);
+  }, [inRace, menuOpen]);
   // Worked out as a race starts, not while a name is being typed.
   const riding = inRace || phase === 'finished';
   // Making the course takes a phone a while, so the menu comes up first.
@@ -517,7 +517,7 @@ export function App() {
         riderHolder={riderHolder}
         hud={hud}
         running={phase === 'racing' && !(menuOpen && !session)}
-        still={phase === 'soloSetup' || phase === 'lobby'}
+        still={phase === 'soloSetup' || phase === 'daily' || phase === 'lobby'}
         quality={quality}
         onFinish={onFinish}
       />}
@@ -579,7 +579,7 @@ export function App() {
         />
       )}
       {phase === 'daily' && (
-        <DailySetup race={dailyRace} onRace={openDaily} settings={dailyCourse(day, dailyRace).settings} board={board} best={best && total(best)} name={name} onName={setName} onStart={startDaily} onBack={() => setPhase('menu')} />
+        <DailySetup horse={horse} onHorse={changeHorse} rider={rider} onRider={changeRider} kit={kit} onKit={changeKit} race={dailyRace} onRace={openDaily} settings={dailyCourse(day, dailyRace).settings} board={board} best={best && total(best)} name={name} onName={setName} onStart={startDaily} onBack={() => setPhase('menu')} />
       )}
       {phase === 'lobby' && (
         <Lobby

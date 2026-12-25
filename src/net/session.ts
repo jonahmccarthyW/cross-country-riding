@@ -2,8 +2,9 @@
 // distance history (for the live time gap) and the state send timer.
 // Plain mutable objects, never React state.
 import type { HorseChoice } from '../../shared/horses';
-import type { WeaponId } from '../../shared/kit';
+import { weaponIn, type WeaponId } from '../../shared/kit';
 import { lookOf, type RiderChoice } from '../../shared/riders';
+import type { CourseKind } from '../../shared/settings';
 import type { HorseRig } from '../game/Horse';
 import type { Strike } from '../game/Weapon';
 import type { Vector3 } from 'three';
@@ -32,7 +33,8 @@ export interface Opponent {
   color: string;
   horse: HorseChoice;
   rider: RiderChoice;
-  weapon: WeaponId;
+  /** None in a steeplechase. */
+  weapon: WeaponId | null;
   strike: Strike | null;
   snaps: Snapshot[];
   /**
@@ -74,7 +76,7 @@ export function silksFor(id: number): string {
   return SILKS[id % SILKS.length];
 }
 
-export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSession['send']): OnlineSession {
+export function createSession(myId: number, kind: CourseKind, racers: PlayerInfo[], send: OnlineSession['send']): OnlineSession {
   const opponents = new Map<number, Opponent>();
   for (const r of racers) {
     if (r.id !== myId) opponents.set(r.id, {
@@ -83,7 +85,7 @@ export function createSession(myId: number, racers: PlayerInfo[], send: OnlineSe
         color: silksFor(r.id),
         horse: r.horse,
         rider: lookOf(r.rider),
-        weapon: r.kit.weapon,
+        weapon: weaponIn(kind, r.kit),
         strike: null,
         snaps: [],
         offset: NaN,

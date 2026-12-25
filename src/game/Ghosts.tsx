@@ -105,7 +105,7 @@ function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course
     <>
       <Horse fine={fine} rig={rig} horse={opponent.horse} cloth={RIDER_COLOURS[opponent.rider.cloth]} />
       <Rider holder={rider} rider={opponent.rider} />
-      <Weapon holder={rider} weapon={opponent.weapon} rider={opponent.rider} striker={opponent} />
+      {opponent.weapon && <Weapon holder={rider} weapon={opponent.weapon} rider={opponent.rider} striker={opponent} />}
       <group ref={tag}>
         <Html center zIndexRange={[10, 0]}>
           <div className="name-tag" style={{ borderColor: RIDER_COLOURS[opponent.rider.silks] }}>

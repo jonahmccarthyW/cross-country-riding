@@ -1,5 +1,6 @@
 // What a player carries: a weapon for races, and the colour of their armour for jousting. Shared by client and server
-// (runtime code, no imports, erasable TypeScript only).
+// (runtime code, only type imports, erasable TypeScript only).
+import type { CourseKind } from './settings.ts';
 
 export const ARMOURS = {
   steel: 'Steel',
@@ -51,6 +52,9 @@ export interface Kit {
 }
 
 export const DEFAULT_KIT: Kit = { weapon: 'lasso', armour: 'steel' };
+
+/** The weapon carried in this kind of race: none in a steeplechase. */
+export const weaponIn = (kind: CourseKind, kit: Kit): WeaponId | null => (kind === 'steeplechase' ? null : kit.weapon);
 
 /** A kit there is, from anything. */
 export function clampKit(raw: unknown): Kit {

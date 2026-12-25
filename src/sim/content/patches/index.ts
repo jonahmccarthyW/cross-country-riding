@@ -7,8 +7,9 @@ export interface PatchDef {
   maxSpeed?: number;
   /** Ice: the horse turns less sharply, slides (speeds up and slows down slowly), and its pace can't be changed. */
   slippery?: boolean;
-  /** HUD note while on it. */
+  /** HUD notes while on it, and with it coming up. */
   label: string;
+  ahead: string;
 }
 
 export interface Patch {
@@ -19,8 +20,8 @@ export interface Patch {
 }
 
 const ALL: PatchDef[] = [
-  { id: 'ice', slippery: true, label: 'ON ICE!' },
-  { id: 'mud', maxSpeed: 7, label: 'DEEP MUD' },
+  { id: 'ice', slippery: true, label: 'ON ICE!', ahead: 'ICE AHEAD' },
+  { id: 'mud', maxSpeed: 7, label: 'DEEP MUD', ahead: 'MUD AHEAD' },
 ];
 
 export const PATCHES: Record<string, PatchDef> = Object.fromEntries(ALL.map((d) => [d.id, d]));

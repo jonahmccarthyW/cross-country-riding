@@ -129,9 +129,10 @@ function typesFor(kind: CourseKind): string[] {
   return OBSTACLE_LIST.filter((d) => d.kinds.includes(kind)).map((d) => d.type);
 }
 
-const STEEPLE_HALF_WIDTH = 5;
 /** The finish line reaches this far each side of the middle (m), with a post just outside each end. You have to go between them. */
-export const FINISH_HALF_WIDTH = 5;
+export const FINISH_HALF_WIDTH = 6.5;
+/** A steeplechase is as wide as its finish. */
+const STEEPLE_HALF_WIDTH = FINISH_HALF_WIDTH;
 
 export const DEFAULT_SEED = 1337;
 
@@ -269,6 +270,11 @@ function addRivers(course: Course, count: number, rng: Rng): void {
     const river: Obstacle = { type: 'river', z, depth, height: 0, cx, width: (course.halfWidth * 2 + 30) / Math.cos(turn), turn, base: rawTerrainY(course, cx, mid) };
     course.obstacles = [...fences.filter((f) => f.z < z), river, ...fences.filter((f) => f.z >= z)];
   }
+}
+
+/** The ice or mud patch within `room` m of (x, z), if any. */
+export function nearPatch(course: Course, x: number, z: number, room = 0): Patch | undefined {
+  return course.patches.find((p) => Math.abs(p.z - z) < p.r + room && Math.hypot(p.x - x, p.z - z) < p.r + room);
 }
 
 /** Ice and mud patches, kept off the fences and the start. */

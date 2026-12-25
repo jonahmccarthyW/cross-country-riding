@@ -1,7 +1,7 @@
 // One fixed step of the race, riding your own horse (on foot and riding double are in foot.ts).
 import { OBSTACLES } from '../content/obstacles';
 import { type PatchDef, PATCHES } from '../content/patches';
-import { alongFence, centerX, type Course, groundHit, groundY, terrainY } from '../course';
+import { alongFence, centerX, type Course, groundHit, groundY, nearPatch, terrainY } from '../course';
 import { remount, SPOOK_TIME, SPOOK_VEER, stepAnimals, throwOff } from './animals';
 import { collideAnimals, collideProps, takeBlows } from './collisions';
 import { between, CANTER, CHEST, CIRCLE_SPEED, fenceAhead, fenceContact, hit, judgeJump, missedFence, refuse, REFUSE_SPEED, solidPart, steerCircle } from './fences';
@@ -12,6 +12,9 @@ import { BLOWN_RECOVER, CLIFF_WARN, DROP_OFF, GAITS, GRAVITY, HORSE_HALF_WIDTH, 
 /** Fastest pace a blown or stumbling horse can go. */
 const TIRED_PACE = GAITS.indexOf('trot');
 const ACCEL = 6;
+// Off the start line: at a gallop in half a second
+const START_TIME = 1;
+const START_ACCEL = 32;
 const DECEL = 10;
 const TURN_RATE = 1.4; // rad/s at canter and gallop; no limit, the horse can turn right round
 const SLOW_TURN_BONUS = 1; // up to +100% turn rate, so slow paces turn tighter...
@@ -45,10 +48,8 @@ const PART_GROUND = 2;
 
 /** The ice or mud patch at (x, z), or null. */
 function patchAt(course: Course, x: number, z: number): PatchDef | null {
-  for (const p of course.patches) {
-    if (Math.abs(p.z - z) < p.r && Math.hypot(p.x - x, p.z - z) < p.r) return PATCHES[p.type] ?? null;
-  }
-  return null;
+  const p = nearPatch(course, x, z);
+  return p ? (PATCHES[p.type] ?? null) : null;
 }
 
 export function step(s: RaceState, input: RaceInput, dt = STEP): void {
@@ -117,7 +118,7 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   target = Math.min(target, s.propCap, s.patch?.maxSpeed ?? Infinity);
   if (s.grounded) target *= Math.min(1.2, Math.max(0.65, 1 - SLOPE_SPEED * s.slope));
   const grip = ice ? ICE_GRIP : 1;
-  if (s.speed < target) s.speed = Math.min(target, s.speed + ACCEL * grip * dt);
+  if (s.speed < target) s.speed = Math.min(target, s.speed + (s.time < START_TIME ? START_ACCEL : ACCEL) * grip * dt);
   else s.speed = Math.max(target, s.speed - DECEL * grip * dt);
 
   // Steering: tighter at slow paces

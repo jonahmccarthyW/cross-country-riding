@@ -359,6 +359,19 @@ body,
   color: var(--cream);
 }
 
+/* Pictures to pick from, --across in a row (the weapons, a course's place and weather), and what the picked one does */
+.picks {
+  display: grid;
+  grid-template-columns: repeat(var(--across, 4), minmax(0, 1fr));
+  gap: 6px;
+}
+
+.picks p {
+  grid-column: 1 / -1;
+  min-height: 2lh; /* the longest: picking another moves nothing */
+  margin: 0;
+}
+
 /* The stable: a big live horse, with pictures of the rest below it, or beside it where there's width */
 .stable {
   width: 100vw;
@@ -441,6 +454,10 @@ body,
   color: var(--cream);
   font: 700 13px/1.2 system-ui, sans-serif;
   overflow: hidden;
+}
+
+.tile:disabled {
+  opacity: 0.4;
 }
 
 .tile.active {

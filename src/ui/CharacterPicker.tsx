@@ -2,7 +2,8 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { breedOf, coatOf, type HorseChoice } from '../../shared/horses';
-import { ARMOURS, WEAPONS, type ArmourId, type Kit } from '../../shared/kit';
+import { ARMOURS, WEAPONS, type ArmourId, type Kit, weaponIn, type WeaponId } from '../../shared/kit';
+import type { CourseKind } from '../../shared/settings';
 import { lookOf, RIDER_COLOURS, riderOf, type RiderChoice, type RiderId } from '../../shared/riders';
 import { animateHorse, createHorseRig, Horse, STANDING, type HorsePose } from '../game/Horse';
 import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from '../game/Rider';
@@ -10,7 +11,9 @@ import { Weapon, type Striker } from '../game/Weapon';
 import { buildKnight } from '../joust/armour';
 import { bard } from '../joust/barding';
 import { useWarmUp, WarmUp } from '../game/WarmUp';
+import { WeaponPicture } from './Gear';
 import { HorseMenu } from './HorseMenu';
+import { Tile } from './Tile';
 
 const PREVIEW_SPEED = 9; // canter on the spot
 
@@ -26,7 +29,8 @@ function Knight({ holder, rider, armour }: { holder: RiderHolder; rider: RiderCh
 
 const IDLE: Striker = { strike: null };
 
-function Turntable({ horse, rider, kit, gear }: { horse: HorseChoice; rider: RiderChoice; kit: Kit; gear: Gear }) {
+function Turntable({ horse, rider, kit, gear, kind }: { horse: HorseChoice; rider: RiderChoice; kit: Kit; gear: Gear; kind: CourseKind }) {
+  const weapon = gear === 'armour' ? null : weaponIn(kind, kit);
   const armoured = gear === 'armour';
   const dress = useMemo(() => (armoured ? bard(rider, kit.armour, false) : undefined), [armoured, rider, kit.armour]);
   const rig = useMemo(createHorseRig, []);
@@ -40,7 +44,7 @@ function Turntable({ horse, rider, kit, gear }: { horse: HorseChoice; rider: Rid
     p.heading += dt * 0.5;
     animateHorse(rig, p, dt);
     at.speed = p.speed;
-    at.weapon = armoured ? null : kit.weapon;
+    at.weapon = weapon;
     if (holder.rig) placeRider(holder.rig, riderPose, at, rig, null, dt);
   });
   return (
@@ -51,7 +55,7 @@ function Turntable({ horse, rider, kit, gear }: { horse: HorseChoice; rider: Rid
       ) : (
         <>
           <Rider holder={holder} rider={rider} />
-          <Weapon holder={holder} weapon={kit.weapon} rider={rider} striker={IDLE} />
+          {weapon && <Weapon holder={holder} weapon={weapon} rider={rider} striker={IDLE} />}
         </>
       )}
     </>
@@ -59,7 +63,7 @@ function Turntable({ horse, rider, kit, gear }: { horse: HorseChoice; rider: Rid
 }
 
 /** `children`: more to go in its Canvas. */
-export function HorsePreview({ horse, rider, kit, gear, children }: { horse: HorseChoice; rider: RiderId; kit: Kit; gear: Gear; children?: ReactNode }) {
+export function HorsePreview({ horse, rider, kit, gear, kind = 'xc', children }: { horse: HorseChoice; rider: RiderId; kit: Kit; gear: Gear; kind?: CourseKind; children?: ReactNode }) {
   const { frameloop, onReady } = useWarmUp();
   return (
     <Canvas className="horse-preview" frameloop={frameloop} dpr={[1, 2]} camera={{ fov: 35, position: [0, 1.9, 6] }} onCreated={({ camera }) => camera.lookAt(0, 1.3, 0)}>
@@ -69,14 +73,14 @@ export function HorsePreview({ horse, rider, kit, gear, children }: { horse: Hor
         <circleGeometry args={[2.2, 32]} />
         <meshLambertMaterial color="#5f9e45" />
       </mesh>
-      <Turntable horse={horse} rider={lookOf(rider)} kit={kit} gear={gear} />
+      <Turntable horse={horse} rider={lookOf(rider)} kit={kit} gear={gear} kind={kind} />
       {children}
       <WarmUp onReady={onReady} />
     </Canvas>
   );
 }
 
-export type Gear = keyof Kit;
+export type Gear = keyof Kit; // weapons are picked right here, armour in the stable
 
 export interface CharacterProps {
   horse: HorseChoice;
@@ -87,22 +91,36 @@ export interface CharacterProps {
   onKit: (k: Kit) => void;
   /** Which of the kit is used here. */
   gear?: Gear;
+  /** The race this is for: there are no weapons in a steeplechase. */
+  kind?: CourseKind;
 }
 
 /** What you ride and who you are, with the way to change them. `preview`: false where the horse can be seen already. */
 export function CharacterPicker({ preview = true, ...character }: CharacterProps & { preview?: boolean }) {
-  const { horse, rider, kit, gear = 'weapon' } = character;
+  const { horse, rider, kit, onKit, gear = 'weapon', kind = 'xc' } = character;
+  const armed = weaponIn(kind, kit) !== null;
   const [choosing, setChoosing] = useState(false);
   return (
     <div className="panel character">
-      {preview && (choosing ? <div className="horse-preview" /> : <HorsePreview horse={horse} rider={rider} kit={kit} gear={gear} />)}
+      {preview && (choosing ? <div className="horse-preview" /> : <HorsePreview horse={horse} rider={rider} kit={kit} gear={gear} kind={kind} />)}
       <button className="yours" onClick={() => setChoosing(true)}>
         <span>
           <strong>{breedOf(horse.breed).name}</strong>
-          {coatOf(horse.coat).name}, {riderOf(rider).name} rider, {gear === 'weapon' ? WEAPONS[kit.weapon].name.toLowerCase() : `${ARMOURS[kit.armour].toLowerCase()} armour`}
+          {coatOf(horse.coat).name}, {riderOf(rider).name} rider
+          {gear === 'armour' && `, ${ARMOURS[kit.armour].toLowerCase()} armour`}
         </span>
         <b>Change</b>
       </button>
+      {gear === 'weapon' && (
+        <div className="picks">
+          {(Object.keys(WEAPONS) as WeaponId[]).map((id) => (
+            <Tile key={id} name={WEAPONS[id].name} active={armed && id === kit.weapon} disabled={!armed} onPick={() => onKit({ ...kit, weapon: id })}>
+              <WeaponPicture weapon={id} />
+            </Tile>
+          ))}
+          <p>{armed ? WEAPONS[kit.weapon].how : 'No weapons in a steeplechase.'}</p>
+        </div>
+      )}
       {choosing && <HorseMenu {...character} onClose={() => setChoosing(false)} />}
     </div>
   );

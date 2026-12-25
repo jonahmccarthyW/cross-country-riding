@@ -2,6 +2,8 @@
 import { liveGap, type OnlineSession } from '../net/session';
 import { acrossFence, alongFence, type Obstacle } from '../sim/course';
 import { FOOT_SPEED, isWrongWay, pastFinish, PENALTY_MISSED, type JumpTiming, type RaceState, wounded } from '../sim/race';
+import { ANIMALS } from '../sim/content/animals';
+import { PATCHES } from '../sim/content/patches';
 import { fenceCards } from './content/obstacles';
 import { formatTime, type HudRefs } from '../ui/Hud';
 
@@ -29,6 +31,28 @@ function showJump(el: HTMLElement, race: RaceState): void {
 
 const by = (what: string, session: OnlineSession | null) => (session?.kickedBy ? `${what} BY ${session.kickedBy.toUpperCase()}` : what);
 
+/** Mud, ice and charging animals are called out from this far off (m): about 4 s at a gallop. */
+const WARN_FROM = 65;
+/** Either side of the way you're going (m): a patch is only in the way if you'd ride onto it, but a bear comes for you. */
+const PATCH_ROOM = 2;
+const ANIMAL_ROOM = 22;
+
+/** What to steer clear of up ahead. */
+function comingUp(race: RaceState): string {
+  const sin = Math.sin(race.heading);
+  const cos = Math.cos(race.heading);
+  const inWay = (at: { x: number; z: number }, room: number) => {
+    const dx = at.x - race.x;
+    const dz = at.z - race.z;
+    const ahead = dx * sin + dz * cos;
+    return ahead > 0 && ahead < WARN_FROM && Math.abs(dx * cos - dz * sin) < room;
+  };
+  const animal = race.animals.find((a) => ANIMALS[a.type].ahead && a.mode !== 'dead' && inWay(a, ANIMAL_ROOM));
+  if (animal) return ANIMALS[animal.type].ahead!;
+  const patch = race.course.patches.find((p) => inWay(p, p.r + PATCH_ROOM));
+  return patch ? (PATCHES[patch.type]?.ahead ?? '') : '';
+}
+
 /** The one line that matters most right now. */
 function statusText(race: RaceState, session: OnlineSession | null): string {
   if (race.thrown > 0) return race.pulledOff ? `${by(race.thrownCause, session)}: KNOCKED OFF!` : `${race.thrownCause}: THROWN OFF! BACK TO THE CHECKPOINT`;
@@ -53,12 +77,11 @@ function statusText(race: RaceState, session: OnlineSession | null): string {
     return away > 6 ? `YOUR HORSE IS ${Math.round(away)} m ${race.horseZ > race.z ? 'AHEAD' : 'BACK'}` : '';
   }
   if (race.loaded) return 'CARRYING A PASSENGER';
-  if (race.time < 4 && race.pace === 0) return 'TAP ▲ TO GO';
   if (race.nearCliff) return 'CLIFF EDGE!';
   if (race.patch) return race.patch.label;
   if (race.scraping) return race.course.kind === 'xc' ? 'FIELD EDGE' : 'RAIL';
   if (race.inWater) return 'SPLASH';
-  return '';
+  return comingUp(race);
 }
 
 /** The fence is named from this far off (m). */

@@ -56,7 +56,7 @@ export const surface = (name: GroundName, quality: QualitySettings, rx = 1, ry =
 
 /** For a surface lying on `layer` others: drawn as if a touch nearer than them, or from further off they'd show through it. */
 export const over = (layer: number) => ({ polygonOffset: layer > 0, polygonOffsetFactor: -layer, polygonOffsetUnits: -layer * 4 });
-/** Water lies over every kind of ground (whose layers go up to 3), and its bed under it. */
+/** Water lies over every kind of ground (whose layers go up to 3), and its bed under it. Ice and mud lie as the bed does. */
 export const BED = over(4);
 export const SURFACE = over(5);
 
@@ -272,7 +272,7 @@ function StartFinish({ course, shadows }: { course: Course; shadows: boolean }) 
  * course, if it isn't round, which way it's turned. Its vertex colours fade out at the edge, for materials that use them.
  */
 export function patchGeometry(course: Course, cx: number, cz: number, r: number, rz = r, turn = 0, height = terrainY): THREE.BufferGeometry {
-  const RINGS = 4;
+  const RINGS = Math.max(4, Math.ceil(Math.max(r, rz))); // a metre apart, as the ground's bumps are, or they'd come through
   const SEGS = 20;
   const positions: number[] = [cx, height(course, cx, cz) + 0.05, cz];
   const colors: number[] = [1, 1, 1, 1];
@@ -314,7 +314,7 @@ function Patches({ course }: { course: Course }) {
         if (!look) return null;
         return (
           <mesh key={i} geometry={geo} receiveShadow>
-            <meshPhongMaterial color={look.colour} shininess={look.shininess} transparent opacity={look.opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-8} />
+            <meshPhongMaterial color={look.colour} shininess={look.shininess} transparent opacity={look.opacity} depthWrite={false} {...BED} />
           </mesh>
         );
       })}

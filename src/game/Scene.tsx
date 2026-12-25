@@ -34,7 +34,7 @@ interface Props {
   rig: HorseRig;
   horse: HorseChoice;
   rider: RiderChoice;
-  weapon: WeaponId;
+  weapon: WeaponId | null;
   /** Everyone in this race, for the crowd's signs. */
   racers: Racer[];
   riderHolder: RiderHolder;
@@ -68,7 +68,7 @@ function World({ course, raceRef, inputRef, session, rig, horse, rider, weapon, 
       <Animals course={course} raceRef={raceRef} racers={racers} quality={q} />
       <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.cloth]} />
       <Rider holder={riderHolder} rider={rider} shadows={q.shadows} />
-      <Weapon holder={riderHolder} weapon={weapon} rider={rider} striker={me} />
+      {weapon && <Weapon holder={riderHolder} weapon={weapon} rider={rider} striker={me} />}
       {session && <Ghosts session={session} course={course} fine={q.detail} />}
       <Effects raceRef={raceRef} course={course} quality={q} />
       {look.rain && <Rain drops={q.particles * 4} />}

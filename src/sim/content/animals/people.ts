@@ -96,7 +96,7 @@ function spawn(course: Course, rng: Rng): SpawnSpot[] {
   for (let k = 0; k < SPECTATORS / 2; k++) {
     const z = course.length - range(rng, 2, RUN_IN);
     const side = rng() < 0.5 ? -1 : 1;
-    const x = centerX(course, z) + side * range(rng, 6.5, 10);
+    const x = centerX(course, z) + side * range(rng, 8, 10);
     if (inFinishArea(course, x, z) || nearFence(course, x, z, 2)) continue;
     out.push({ x, z, heading: Math.atan2(-side, 0), group: 0 });
   }
@@ -112,7 +112,8 @@ export function signHolders(course: Course, rng: Rng): (SpawnSpot & { type: stri
       const z = Math.min(course.length - 3, at + range(rng, 0, SIGN_EVERY * 0.7));
       const side = rng() < 0.5 ? -1 : 1;
       // Beside the lane or the rails; along the run-in, behind the crowd.
-      const near = z > course.length - RUN_IN - 5 ? (course.kind === 'xc' ? 10.6 : 8.7) : 6.8;
+      const runIn = z > course.length - RUN_IN - 5;
+      const near = course.kind === 'xc' ? (runIn ? 10.6 : 6.8) : course.halfWidth + (runIn ? 3.7 : 1.8);
       const x = centerX(course, z) + side * (near + range(rng, 0, 1.2));
       if (inFinishArea(course, x, z) || nearFence(course, x, z, 3) || course.props.some((p) => distTo(p, { x, z }) < p.r + 1.2)) continue;
       out.push({ type: rng() < 0.5 ? 'man' : 'woman', x, z, heading: Math.atan2(-side, 0), group: 0, sign: out.length });

@@ -107,6 +107,8 @@ export interface AnimalDef {
   spawn(course: Course, rng: Rng, perKm: number): SpawnSpot[];
   /** Hunts: other animals run from it when it's on the move. */
   hunts?: boolean;
+  /** HUD note with one coming up, for those to keep well clear of. */
+  ahead?: string;
   /** One sim step. */
   update(a: Animal, w: AnimalWorld, dt: number): void;
   /** You're back on after being thrown: settle down (default: back to its spot, idle). */

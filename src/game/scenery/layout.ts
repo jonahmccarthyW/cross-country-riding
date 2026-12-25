@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { PROPS } from '../../sim/content/props';
 import { OBSTACLES } from '../../sim/content/obstacles';
-import { centerX, fencePoint, groundY, routeHeading, terrainY, type Course } from '../../sim/course';
+import { centerX, fencePoint, FINISH_HALF_WIDTH, groundY, nearPatch, routeHeading, terrainY, type Course } from '../../sim/course';
 import { inFinishArea, marqueeSpots, nearFence, standSpot } from '../../sim/props';
 import { createRng, range, type Rng } from '../../sim/rng';
 import { landY } from '../land';
@@ -199,7 +199,7 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
       for (let k = 4 + Math.floor(rng() * 9); k > 0 && n < want; k--, n++) {
         const x = cx + range(rng, -2.6, 2.6);
         const z = cz + range(rng, -2.6, 2.6);
-        if (Math.abs(x - centerX(course, z)) > (xc ? 4.6 : hw + 0.45) && !nearFence(course, x, z, 1.5)) put(x, z);
+        if (Math.abs(x - centerX(course, z)) > (xc ? 4.6 : hw + 0.45) && !nearFence(course, x, z, 1.5) && !nearPatch(course, x, z, 1)) put(x, z); // nothing grows on ice or mud: it would hide them
       }
     }
   };
@@ -239,7 +239,7 @@ export function layout(course: Course, q: QualitySettings, look: BiomeLook): Lay
   for (let i = 0; i < 9; i++) {
     for (const s of [-1, 1]) {
       const z = course.length - 6 - i * 8;
-      const x = centerX(course, z) + s * (xc ? 5.5 : hw + 0.6);
+      const x = centerX(course, z) + s * (xc ? FINISH_HALF_WIDTH + 0.5 : hw + 0.6);
       if (inFinishArea(course, x, z)) continue;
       out.flags.push({ x, y: terrainY(course, x, z), z, rot: Math.PI / 2 + s * 0.3, color: SHIRT_COLOURS[(i * 3 + (s > 0 ? 1 : 0)) % SHIRT_COLOURS.length] });
     }

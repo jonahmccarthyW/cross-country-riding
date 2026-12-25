@@ -256,7 +256,7 @@ export function createRace(course: Course, start = startSpot(course, 0, 1)): Rac
     speed: 0,
     stamina: STAMINA_MAX,
     blown: false,
-    pace: 0,
+    pace: GAITS.length - 1, // stands till GO, then it's off at a gallop
     gait: 'halt',
     grounded: true,
     scraping: false,

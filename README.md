@@ -52,7 +52,7 @@ forwards the game connection to the server.
 - **Horse and rider:** press **Change** to pick one of the 21 breeds, 27 coats and 6 riders from
   their pictures. They only look different:
   every horse rides the same. Your choice is saved on your phone, and online everyone sees it.
-- **Paces:** the horse starts standing still and goes halt, walk, trot, canter, gallop. It keeps
+- **Paces:** halt, walk, trot, canter, gallop. The horse stands at the start and is off at a gallop on GO. It keeps
   its pace until you change it.
 - **Controls:** pace on your left thumb: the up arrow names the next pace (say ▲ GALLOP) and the
   down arrow the one below, with your current pace in between. At a gallop there's no up arrow, and

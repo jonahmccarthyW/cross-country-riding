@@ -54,10 +54,10 @@ interface ControlState {
 const sameControls = (a: ControlState, b: ControlState) => a.pace === b.pace && a.foot === b.foot && a.mount === b.mount && a.mountName === b.mountName && a.ready === b.ready;
 
 /** Pace, on foot or not, and the get off / on action, read from the race each frame (re-renders only when they change). */
-function useControlState(raceRef: RefObject<RaceState>, weapon: WeaponId): ControlState {
+function useControlState(raceRef: RefObject<RaceState>, weapon: WeaponId | null): ControlState {
   const read = (): ControlState => {
     const r = raceRef.current;
-    return { pace: r.pace, foot: r.mode === 'foot', mount: r.mountAction, mountName: r.mountName, ready: canAttack(r, weapon) };
+    return { pace: r.pace, foot: r.mode === 'foot', mount: r.mountAction, mountName: r.mountName, ready: !!weapon && canAttack(r, weapon) };
   };
   const [state, setState] = useState(read);
   useEffect(() => {
@@ -80,7 +80,7 @@ const MOUNT_LABELS: Record<Exclude<RaceState['mountAction'], ''>, string> = { of
  * no down arrow. Right thumb: steering and jump (and kick, online or with animals about), so you can keep a
  * pace and jump at once.
  */
-export function Controls({ input, raceRef, weapon, online }: { input: RaceInput; raceRef: RefObject<RaceState>; weapon: WeaponId; online: boolean }) {
+export function Controls({ input, raceRef, weapon, online }: { input: RaceInput; raceRef: RefObject<RaceState>; weapon: WeaponId | null; online: boolean }) {
   useKeyboard(input);
   const { pace, foot, mount, mountName, ready } = useControlState(raceRef, weapon);
   const names = foot ? FOOT_NAMES : PACE_NAMES;
@@ -112,7 +112,7 @@ export function Controls({ input, raceRef, weapon, online }: { input: RaceInput;
           <TapButton input={input} k="jump" keyName="Space" className="ctl-jump">
             JUMP
           </TapButton>
-          {!foot && (
+          {weapon && !foot && (
             <TapButton input={input} k="attack" keyName="R" className={ready ? 'ctl-small ctl-weapon' : 'ctl-small ctl-weapon used'}>
               {WEAPONS[weapon].verb}
             </TapButton>

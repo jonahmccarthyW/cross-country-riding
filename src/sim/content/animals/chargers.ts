@@ -31,6 +31,7 @@ function charger(o: ChargerOptions): AnimalDef {
     radius: o.radius,
     solid: true,
     hunts: o.hunts,
+    ahead: `${cause} AHEAD`,
     spawn: o.spawn,
     update(a, w, dt) {
       a.cooldown = Math.max(0, a.cooldown - dt);

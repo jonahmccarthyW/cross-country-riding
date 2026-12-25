@@ -17,7 +17,7 @@ import type { ClientMsg, HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, S
 import { DAILY_RACES, dayOf, type DailyRace, type DailyRide } from '../shared/daily.ts';
 import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
-import { clampKit, type Kit, WEAPONS } from '../shared/kit.ts';
+import { clampKit, type Kit, WEAPONS, weaponIn } from '../shared/kit.ts';
 import { clampRider, type RiderId } from '../shared/riders.ts';
 import { CODE_LENGTH, isRoomCode } from '../shared/roomCode.ts';
 import { clampSettings, DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings.ts';
@@ -1126,7 +1126,9 @@ function playRace(ws: WebSocket, link: Link): void {
       }
       case 'attack': {
         if (!racer || racer.time !== null || racer.mode === MODE_FOOT) break;
-        const { reach, cooldown } = WEAPONS[racer.kit.weapon];
+        const weapon = weaponIn(room.settings.kind, racer.kit);
+        if (!weapon) break;
+        const { reach, cooldown } = WEAPONS[weapon];
         if (now - racer.lastAttackAt < cooldown * 1000 - KICK_LAG_MS) break;
         const target = rival(room, racer, msg.target);
         const hits = target && Math.hypot(target.x - racer.x, target.z - racer.z) <= reach + ATTACK_LAG_DIST;

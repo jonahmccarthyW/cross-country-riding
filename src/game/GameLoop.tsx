@@ -46,7 +46,7 @@ interface Props {
   session: OnlineSession | null;
   rig: HorseRig;
   rider: RiderHolder;
-  weapon: WeaponId;
+  weapon: WeaponId | null;
   /** You, for drawing what your weapon does. */
   me: Striker;
   hud: HudRefs;
@@ -217,7 +217,7 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, weapon, me, h
       }
       if (input.attack) {
         input.attack = false;
-        if (canAttack(race, weapon)) {
+        if (weapon && canAttack(race, weapon)) {
           race.lastAttackTime = race.time;
           const { horse, animal } = attackTarget(race, weapon);
           if (animal) sendBlow(race, weapon, race.x, race.z, animal);

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
 import { breedOf, coatOf } from '../../shared/horses';
 import { lookOf, RIDER_COLOURS } from '../../shared/riders';
@@ -26,7 +26,9 @@ import { isRoomCode } from '../../shared/roomCode';
 import { JoinQr } from './JoinQr';
 import { HowToPlay } from './HowToPlay';
 import { JoinRow, RoomCode } from './JoinRow';
+import { ScenePicture } from './ScenePicture';
 import { Silk } from './Silk';
+import { Tile } from './Tile';
 
 const SETTING_ROWS: {
   key: keyof typeof SETTING_LIMITS;
@@ -65,14 +67,33 @@ function CourseFacts({ settings }: { settings: CourseSettings }) {
   );
 }
 
+/** Pictures to pick one of, `across` in a row, under a heading. */
+function PicturePick<T extends string>({ title, across, ids, names, value, onPick, picture }: ComponentProps<typeof Choice<T>> & { title: string; across: number; picture: (id: T) => ReactNode }) {
+  return (
+    <>
+      <h2>{title}</h2>
+      <div className="picks" style={{ '--across': across } as CSSProperties}>
+        {ids.map((id) => (
+          <Tile key={id} name={names[id]} active={id === value} onPick={() => onPick(id)}>
+            {picture(id)}
+          </Tile>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** Choose the course: the main things at the top, the rest (and `children`) under More options. */
 function CoursePicker({ settings, onChange, children }: { settings: CourseSettings; onChange: (s: CourseSettings) => void; children?: ReactNode }) {
   const xc = settings.kind === 'xc';
   return (
     <div className="panel">
+      <h2>Race</h2>
       <Choice ids={KIND_IDS} names={KIND_LABELS} value={settings.kind} onPick={(kind) => onChange({ ...settings, kind })} />
-      {xc && <Choice ids={BIOME_IDS} names={BIOME_LABELS} value={settings.biome} onPick={(biome) => onChange({ ...settings, biome })} />}
-      <Choice ids={SKY_IDS} names={SKY_LABELS} value={settings.sky} onPick={(sky) => onChange({ ...settings, sky })} />
+      {xc && (
+        <PicturePick title="Place" across={3} ids={BIOME_IDS} names={BIOME_LABELS} value={settings.biome} onPick={(biome) => onChange({ ...settings, biome })} picture={(biome) => <ScenePicture biome={biome} sky="day" />} />
+      )}
+      <PicturePick title="Weather" across={5} ids={SKY_IDS} names={SKY_LABELS} value={settings.sky} onPick={(sky) => onChange({ ...settings, sky })} picture={(sky) => <ScenePicture biome={xc ? settings.biome : 'meadow'} sky={sky} />} />
       <details className="more">
         <summary>More options</summary>
         {SETTING_ROWS.filter((r) => !r.xcOnly || xc).map(({ key, label, show }) => (
@@ -175,7 +196,7 @@ export function SoloSetup(
     <div className="overlay">
       <h1>Ride solo</h1>
       <div className="lobby-body">
-        <CharacterPicker {...props} />
+        <CharacterPicker {...props} kind={props.settings.kind} />
         <CoursePicker settings={props.settings} onChange={props.onSettings}>
           <label className="setting">
             <span className="setting-name">Course number</span>
@@ -206,7 +227,7 @@ export function SoloSetup(
 type Board = DailyBoard | null | undefined;
 
 /** Today's two courses, the same for everyone, and their leaderboards. */
-export function DailySetup(props: {
+export function DailySetup(props: CharacterProps & {
   race: DailyRace;
   onRace: (race: DailyRace) => void;
   settings: CourseSettings;
@@ -224,6 +245,7 @@ export function DailySetup(props: {
       <p>Same courses for everyone. New ones every day.</p>
       <Choice ids={DAILY_RACES} names={DAILY_LABELS} value={props.race} onPick={props.onRace} />
       <div className="lobby-body">
+        <CharacterPicker {...props} kind={props.settings.kind} />
         <CourseFacts settings={props.settings} />
         <Leaderboard board={props.board} />
       </div>
@@ -318,7 +340,7 @@ export function Lobby(props: CharacterProps & {
       {props.notice && <p className="notice">{props.notice}</p>}
       <div className="lobby-body">
         <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={isHost ? props.onRemove : undefined} />
-        <CharacterPicker {...props} gear={joust ? 'armour' : 'weapon'} />
+        <CharacterPicker {...props} gear={joust ? 'armour' : 'weapon'} kind={props.settings.kind} />
         {joust ? null : isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
         {props.code && <JoinQr code={props.code} />}
       </div>
