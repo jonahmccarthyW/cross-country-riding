@@ -17,7 +17,7 @@ import { codeFromUrl } from './net/roomCode';
 import { dailyBest, dailyBoard, keepBest } from './net/daily';
 import { addSnapshot, aimAt, clock, createSession, lineUp, type OnlineSession } from './net/session';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
-import { createInput, createRace, joinDouble, kicked, leaveDouble, loseHorse, sendBlow, takeHorse } from './sim/race';
+import { createInput, createRace, GAITS, joinDouble, kicked, leaveDouble, loseHorse, sendBlow, takeHorse } from './sim/race';
 import { aimAtAnimal, use } from './game/Weapon';
 import { storedJson } from './stored';
 import { createDuel, hear, type Duel } from './joust/duel';
@@ -196,6 +196,22 @@ export function App() {
       }, i * 1000),
     );
     return () => timers.forEach(clearTimeout);
+  }, [phase]);
+
+  // During the 3-2-1, the pace buttons (and keys) pick the pace you set off at. Nothing else does anything yet.
+  useEffect(() => {
+    if (phase !== 'countdown') return;
+    let frame = 0;
+    const pick = () => {
+      const input = inputRef.current;
+      const race = raceRef.current;
+      if (input.faster) race.pace = Math.min(GAITS.length - 1, race.pace + 1);
+      if (input.slower) race.pace = Math.max(0, race.pace - 1);
+      input.faster = input.slower = input.jump = input.attack = input.mount = false;
+      frame = requestAnimationFrame(pick);
+    };
+    frame = requestAnimationFrame(pick);
+    return () => cancelAnimationFrame(frame);
   }, [phase]);
 
   useEffect(() => {
@@ -527,7 +543,7 @@ export function App() {
         onFinish={onFinish}
       />}
       {inRace && <Hud refs={hud} />}
-      {phase === 'racing' && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={weapon} />}
+      {inRace && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={weapon} />}
       {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}
       {inRace && !menuOpen && <RaceMenuButton onOpen={openRaceMenu} />}
       {inRace && menuOpen && (
