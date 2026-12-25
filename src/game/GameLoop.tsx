@@ -36,6 +36,7 @@ import { updateHud } from './hudText';
 import { RaceSounds } from './sound/raceSounds';
 import { createPlacement, createRiderPose, placeRider, type RiderHolder } from './Rider';
 import { fell, nearestBystander } from './scenery/Scatter';
+import { chargeWeapon, findTarget, moveMobs, ropeAction, ruleRider } from '../coop/view';
 import { aimAtAnimal, sinceStrike, use, type Striker } from './Weapon';
 
 interface Props {
@@ -75,7 +76,29 @@ function sendState(session: OnlineSession, race: RaceState): void {
     const [hx, hy, hz, hh] = race.mode === 'ride' ? [race.x, race.ground, race.z, race.heading] : [race.horseX, race.horseY, race.horseZ, race.horseHeading];
     Object.assign(msg, { hx, hy, hz, hh });
   }
+  if (race.coop && race.y - race.ground > 0.3) Object.assign(msg, { j: 1 });
   session.send(msg);
+}
+
+/** Ride Together: use your weapon, the rope, and tell the server if you've gone over the edge. */
+function fight(race: RaceState, session: OnlineSession, input: RaceInput, weapon: WeaponId, me: Striker): void {
+  const view = session.coop!;
+  findTarget(view, race, weapon);
+  const blow = chargeWeapon(view, input.charge, session.myId);
+  if (blow) {
+    const mob = race.animals.find((a) => a.id === view.target && a.remote);
+    session.send({ t: 'swing', ...blow, mob: mob?.id ?? null });
+    use(me, weapon, race.x, race.y, race.z, race.heading, mob ? aimAtAnimal(race.course, mob) : null);
+    // A charge with the lance: a burst of speed too.
+    if (blow.big && weapon === 'lance') race.boost = Math.max(race.boost, 1);
+  }
+  if (input.mount && race.mountAction) session.send({ t: 'grab' });
+  input.mount = input.attack = false;
+  race.mountAction = ropeAction(view, race, session.myId);
+  if (race.coop?.fell) {
+    race.coop.fell = false;
+    session.send({ t: 'fell' });
+  }
 }
 
 /** A ridden horse close enough, and slow enough, to climb on behind its rider (online, on foot). */
@@ -190,21 +213,28 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, weapon, me, h
         session?.send({ t: 'dismount' });
       }
       race.loaded = !!session && [...session.doubles.values()].includes(session.myId);
-      if (inputRef.current.mount) {
+      const coop = session?.coop;
+      if (coop) {
+        ruleRider(coop, race, session.myId);
+        moveMobs(coop, race, dt);
+      }
+      if (!coop && inputRef.current.mount) {
         inputRef.current.mount = false;
         mountPressed(race, session);
       }
-      acc.current += dt;
+      // A blow that lands stops everything for an instant, so it's felt.
+      if (!coop || clock() >= coop.stopTo) acc.current += dt;
       while (acc.current >= STEP && !race.finished) {
         step(race, inputRef.current, STEP);
         acc.current -= STEP;
         if (session) pushProgress(session.mine, race.time, race.z);
       }
       if (session && race.thrown <= 0) bumpHorses(race, race.others);
-      const kickedHorse = autoKick(race);
+      const kickedHorse = coop ? null : autoKick(race);
       if (kickedHorse) session?.send({ t: 'kick', target: kickedHorse.id });
       const input = inputRef.current;
-      if (input.attack) {
+      if (coop && weapon) fight(race, session, input, weapon, me);
+      else if (input.attack) {
         input.attack = false;
         if (weapon && canAttack(race, weapon)) {
           race.lastAttackTime = race.time;
@@ -219,7 +249,7 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, weapon, me, h
         }
       }
       if (session && race.time - session.lastSent >= SEND_INTERVAL) sendState(session, race);
-      mountAction(race, session);
+      if (!coop) mountAction(race, session);
     } else {
       inputRef.current.attack = false;
       inputRef.current.mount = false;
@@ -280,7 +310,7 @@ export function GameLoop({ raceRef, inputRef, session, rig, rider, weapon, me, h
       placeRider(rider.rig, riderPose.current, at, rig, carrier, dt);
     }
 
-    chase.current.update(cam as THREE.PerspectiveCamera, race, dt, snapCamera);
+    chase.current.update(cam as THREE.PerspectiveCamera, race, dt, snapCamera, session?.coop ? clock() - session.coop.hitAt : Infinity);
     updateHud(hud, race, session, running);
     sounds.current.update(race, rig, running && !race.finished, dt);
   });

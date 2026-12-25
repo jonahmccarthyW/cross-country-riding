@@ -1,4 +1,4 @@
-// What a player carries: a weapon for races, and the colour of their armour for jousting. Shared by client and server
+// What a player carries and wears: a weapon and an outfit for races, and the colour of their armour. Shared by client and server
 // (runtime code, only type imports, erasable TypeScript only).
 import type { CourseKind } from './settings.ts';
 
@@ -14,6 +14,10 @@ export const ARMOURS = {
   white: 'White',
 } as const;
 export type ArmourId = keyof typeof ARMOURS;
+
+/** What a rider wears. Looks only: any of them goes with any weapon. */
+export const OUTFITS = { rider: 'Rider', knight: 'Knight', wizard: 'Wizard', cowboy: 'Cowboy' } as const;
+export type OutfitId = keyof typeof OUTFITS;
 
 export interface Weapon {
   name: string;
@@ -49,18 +53,20 @@ export const timeToHit = (id: WeaponId, d: number) => WEAPONS[id].delay + d / WE
 export interface Kit {
   weapon: WeaponId;
   armour: ArmourId;
+  outfit: OutfitId;
 }
 
-export const DEFAULT_KIT: Kit = { weapon: 'lasso', armour: 'steel' };
+export const DEFAULT_KIT: Kit = { weapon: 'lasso', armour: 'steel', outfit: 'rider' };
 
 /** The weapon carried in this kind of race: none in a steeplechase. */
 export const weaponIn = (kind: CourseKind, kit: Kit): WeaponId | null => (kind === 'steeplechase' ? null : kit.weapon);
 
 /** A kit there is, from anything. */
 export function clampKit(raw: unknown): Kit {
-  const { weapon, armour } = (raw && typeof raw === 'object' ? raw : {}) as { weapon?: unknown; armour?: unknown };
+  const { weapon, armour, outfit } = (raw && typeof raw === 'object' ? raw : {}) as { weapon?: unknown; armour?: unknown; outfit?: unknown };
   return {
     weapon: typeof weapon === 'string' && Object.hasOwn(WEAPONS, weapon) ? (weapon as WeaponId) : DEFAULT_KIT.weapon,
     armour: typeof armour === 'string' && Object.hasOwn(ARMOURS, armour) ? (armour as ArmourId) : DEFAULT_KIT.armour,
+    outfit: typeof outfit === 'string' && Object.hasOwn(OUTFITS, outfit) ? (outfit as OutfitId) : DEFAULT_KIT.outfit,
   };
 }

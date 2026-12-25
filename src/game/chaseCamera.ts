@@ -27,8 +27,8 @@ export class ChaseCamera {
   private readonly look = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
 
-  /** Follow the race. `snap`: jump straight there (a new race). */
-  update(cam: THREE.PerspectiveCamera, race: RaceState, dt: number, snap: boolean): void {
+  /** Follow the race. `snap`: jump straight there (a new race). `sinceBlow`: seconds since your blow landed: the view punches in. */
+  update(cam: THREE.PerspectiveCamera, race: RaceState, dt: number, snap: boolean, sinceBlow = Infinity): void {
     if (snap) {
       this.heading = race.heading;
       this.rush = this.lean = this.dip = this.dipSpeed = this.wasFalling = 0;
@@ -73,8 +73,8 @@ export class ChaseCamera {
     cam.rotateZ(this.lean);
 
     // A jump opens the view a little too.
-    const fov = FOV + (FOV_GALLOP - FOV) * this.rush + Math.min(1, air) * 3;
-    cam.fov += (fov - cam.fov) * (snap ? 1 : ease(5, dt));
+    const fov = FOV + (FOV_GALLOP - FOV) * this.rush + Math.min(1, air) * 3 - (sinceBlow < 0.12 ? 7 : 0);
+    cam.fov += (fov - cam.fov) * (snap ? 1 : ease(sinceBlow < 0.12 ? 18 : 5, dt));
     cam.updateProjectionMatrix();
   }
 }

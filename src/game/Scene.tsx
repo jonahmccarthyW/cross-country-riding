@@ -1,7 +1,8 @@
 import { Canvas } from '@react-three/fiber';
 import { useMemo, type RefObject } from 'react';
 import type { HorseChoice } from '../../shared/horses';
-import type { WeaponId } from '../../shared/kit';
+import type { Kit, WeaponId } from '../../shared/kit';
+import { CoopWorld } from '../coop/CoopWorld';
 import { RIDER_COLOURS, type RiderChoice } from '../../shared/riders';
 import type { OnlineSession } from '../net/session';
 import type { Course } from '../sim/course';
@@ -20,7 +21,8 @@ import { Obstacles } from './Obstacles';
 import { QUALITY, type Quality } from './quality';
 import { Rain } from './Rain';
 import { Scenery } from './Scenery';
-import { Rider, type RiderHolder } from './Rider';
+import { DressedRider } from './outfits';
+import type { RiderHolder } from './Rider';
 import { Reflections } from './shine';
 import { Track } from './Track';
 import { Weapon, type Striker } from './Weapon';
@@ -34,6 +36,7 @@ interface Props {
   rig: HorseRig;
   horse: HorseChoice;
   rider: RiderChoice;
+  kit: Kit;
   weapon: WeaponId | null;
   /** Everyone in this race, for the crowd's signs. */
   racers: Racer[];
@@ -49,7 +52,7 @@ interface Props {
 /** Made again when the quality changes, so shadows and materials are set up fresh. */
 export const Scene = (props: Props) => <World key={props.quality} {...props} />;
 
-function World({ course, raceRef, inputRef, session, rig, horse, rider, weapon, racers, riderHolder, hud, running, still, quality, onFinish }: Props) {
+function World({ course, raceRef, inputRef, session, rig, horse, rider, kit, weapon, racers, riderHolder, hud, running, still, quality, onFinish }: Props) {
   const q = QUALITY[quality];
   const look = courseLook(course);
   const { frameloop, onReady } = useWarmUp(still);
@@ -67,9 +70,10 @@ function World({ course, raceRef, inputRef, session, rig, horse, rider, weapon, 
       <Obstacles course={course} quality={q} />
       <Animals course={course} raceRef={raceRef} racers={racers} quality={q} />
       <Horse rig={rig} horse={horse} cloth={RIDER_COLOURS[rider.cloth]} />
-      <Rider holder={riderHolder} rider={rider} shadows={q.shadows} />
+      <DressedRider holder={riderHolder} rider={rider} kit={kit} shadows={q.shadows} />
       {weapon && <Weapon holder={riderHolder} weapon={weapon} rider={rider} striker={me} />}
       {session && <Ghosts session={session} course={course} fine={q.detail} />}
+      {session?.coop && <CoopWorld view={session.coop} session={session} course={course} raceRef={raceRef} />}
       <Effects raceRef={raceRef} course={course} quality={q} />
       {look.rain && <Rain drops={q.particles * 4} />}
       <GameLoop raceRef={raceRef} inputRef={inputRef} session={session} rig={rig} rider={riderHolder} weapon={weapon} me={me} hud={hud} running={running} onFinish={onFinish} />

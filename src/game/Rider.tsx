@@ -2,7 +2,6 @@
 // silks, helmet and breeches. Seated, the rider is placed on the horse's saddle (or behind it, riding
 // double) every frame; on foot it walks and runs by itself; thrown, it falls and lies on the ground.
 // Posed through RiderRig, with no React state per frame.
-import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { WeaponId } from '../../shared/kit';
 import { FALL_OUT } from '../sim/race';
@@ -127,6 +126,8 @@ export interface RiderParts extends Pick<RiderRig, 'torso' | 'head' | 'shoulders
   /** `m`: a colour, for cloth. */
   add: (on: THREE.Object3D, m: THREE.Material | string, geo: THREE.BufferGeometry, at?: [number, number, number]) => THREE.Mesh;
   pivot: (parent: THREE.Object3D, at: [number, number, number]) => THREE.Group;
+  /** Hands in this colour, closed on the reins. */
+  hands: (colour: string) => void;
 }
 
 /** The body protector's outside, over the shirt: padded in bands, each drawn in where it meets the next. */
@@ -238,19 +239,23 @@ export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: Rid
     const el = pivot(sh, [0, -0.27, 0]);
     add(el, main, loft(FOREARM, 2, 14, 1));
     add(el, accent, loft([[-0.178, 0.033, 0.034], [-0.184, 0.04, 0.041], [-0.208, 0.038, 0.039], [-0.214, 0.03, 0.031]], 2, 14, 1)); // cuff
-    // Gloves, closed on the reins: palm, four fingers curled in, and a thumb. (Armour has its own.)
-    if (!dress) {
-      add(el, leather, loft([[-0.2, 0.024, 0.026], [-0.23, 0.025, 0.034], [-0.262, 0.025, 0.04, 0.003], [-0.285, 0.018, 0.036, 0.003]], 2.3, 12, 1));
-      for (let f = 0; f < 4; f++) {
-        const z = 0.031 - f * 0.0185;
-        add(el, leather, egg([0.028, 0.044, 0.0195], 7), [-s * 0.008, -0.287, z]);
-        add(el, leather, egg([0.036, 0.022, 0.0185], 6), [-s * 0.026, -0.297 + f * 0.001, z]);
-      }
-      add(el, leather, egg([0.021, 0.052, 0.022], 8), [-s * 0.024, -0.258, 0.036]).rotation.z = -s * 0.35;
-    }
     shoulders.push(sh);
     elbows.push(el);
   }
+
+  // Closed on the reins: palm, four fingers curled in, and a thumb.
+  const hands = (colour: string) =>
+    elbows.forEach((el, i) => {
+      const s = i === 0 ? 1 : -1;
+      add(el, colour, loft([[-0.2, 0.024, 0.026], [-0.23, 0.025, 0.034], [-0.262, 0.025, 0.04, 0.003], [-0.285, 0.018, 0.036, 0.003]], 2.3, 12, 1));
+      for (let f = 0; f < 4; f++) {
+        const z = 0.031 - f * 0.0185;
+        add(el, colour, egg([0.028, 0.044, 0.0195], 7), [-s * 0.008, -0.287, z]);
+        add(el, colour, egg([0.036, 0.022, 0.0185], 6), [-s * 0.026, -0.297 + f * 0.001, z]);
+      }
+      add(el, colour, egg([0.021, 0.052, 0.022], 8), [-s * 0.024, -0.258, 0.036]).rotation.z = -s * 0.35;
+    });
+  if (!dress) hands(leather); // gloves
 
   const hips: THREE.Group[] = [];
   const knees: THREE.Group[] = [];
@@ -269,7 +274,7 @@ export function buildRider(choice: RiderChoice, shadows = true, dress?: (on: Rid
     hips.push(hip);
     knees.push(knee);
   }
-  dress?.({ add, pivot, torso, head, shoulders, elbows, hips, knees });
+  dress?.({ add, pivot, hands, torso, head, shoulders, elbows, hips, knees });
   joinMeshes(root);
 
   return {
@@ -446,18 +451,6 @@ export function fallSpot(x: number, z: number, heading: number, out: { x: number
 /** Holds the current rig, so the game loop can pose it (rebuilt when the choice changes). */
 export interface RiderHolder {
   rig: RiderRig | null;
-}
-
-export function Rider({ holder, rider, shadows = true }: { holder: RiderHolder; rider: RiderChoice; shadows?: boolean }) {
-  const rig = useMemo(() => buildRider(rider, shadows), [rider, shadows]);
-  useLayoutEffect(() => {
-    holder.rig = rig;
-    return () => {
-      if (holder.rig === rig) holder.rig = null;
-      rig.dispose();
-    };
-  }, [holder, rig]);
-  return <primitive object={rig.root} />;
 }
 
 // ---------- Using a weapon ----------

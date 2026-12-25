@@ -79,7 +79,7 @@ export function collideAnimals(s: RaceState): void {
   const fz = Math.cos(s.heading);
   for (const a of s.animals) {
     const def = ANIMALS[a.type];
-    if (!def.solid || a.mode === 'dead' || Math.abs(a.z - s.z) > 4 || Math.abs(a.x - s.x) > 4) continue;
+    if (!def.solid || a.hidden || a.mode === 'dead' || Math.abs(a.z - s.z) > 4 || Math.abs(a.x - s.x) > 4) continue;
     for (const b of BODY_POINTS) {
       let dx = s.x + fx * b - a.x;
       let dz = s.z + fz * b - a.z;
@@ -97,7 +97,7 @@ export function collideAnimals(s: RaceState): void {
       s.z += dz * (min - d);
       const into = -(fx * dx + fz * dz);
       if (into > 0) s.speed *= 1 - PROP_SLOW * into * into;
-      def.bumped?.(a, animalWorld(s));
+      if (!a.remote) def.bumped?.(a, animalWorld(s));
     }
   }
 }

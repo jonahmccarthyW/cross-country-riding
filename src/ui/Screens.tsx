@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
+import { COOP_WEAPONS, WILD_RIDE } from '../../shared/coop';
 import { breedOf, coatOf } from '../../shared/horses';
 import { lookOf, RIDER_COLOURS } from '../../shared/riders';
 import type { HostVote, PlayerInfo, ResultRow, RoomGame, ServerPhase } from '../../shared/protocol';
@@ -133,6 +134,8 @@ export function Menu(props: {
   onName: (name: string) => void;
   /** Make a room and host it. */
   onHost: () => void;
+  /** Make a room for a mission. */
+  onCoop: () => void;
   joinCode: string;
   onJoinCode: (code: string) => void;
   onJoin: () => void;
@@ -167,6 +170,7 @@ export function Menu(props: {
         <ModeCard pattern="hoops" silks="blue" accent="white" name="Ride solo" about="Any course, any weather" onPick={named(props.onSolo)} disabled={props.connecting} />
         <ModeCard pattern="quartered" silks="red" accent="yellow" name="Daily races" about="Two a day, same for everyone" onPick={named(props.onDaily)} disabled={props.connecting} />
         <ModeCard pattern="diamond" silks="navy" accent="orange" name="Joust" about="Beat four knights, or a friend" onPick={named(props.onJoust)} disabled={props.connecting} />
+<ModeCard pattern="sash" silks="green" accent="yellow" name="Ride Together" about="A mission for 2 to 8 friends" onPick={named(props.onCoop)} disabled={props.connecting} />
         <ModeCard pattern="sash" silks="green" accent="white" name="Host a race" about="Up to 16 friends" onPick={named(props.onHost)} disabled={props.connecting} />
       </div>
       {!invited && join}
@@ -339,20 +343,21 @@ export function Lobby(props: CharacterProps & {
 }) {
   const isHost = props.myId !== null && props.myId === props.hostId;
   const joust = props.game === 'joust';
+  const coop = props.game === 'coop';
   return (
     <div className="overlay">
-      <h1>{joust ? 'Joust a friend' : 'Lobby'}</h1>
+      <h1>{joust ? 'Joust a friend' : coop ? 'Ride Together' : 'Lobby'}</h1>
       {props.code && <RoomCode code={props.code} onChange={isHost && props.phase === 'lobby' ? props.onCode : undefined} />}
       {props.notice && <p className="notice">{props.notice}</p>}
       <div className="lobby-body">
         <PlayerList players={props.players} hostId={props.hostId} myId={props.myId} onRemove={isHost ? props.onRemove : undefined} />
-        <CharacterPicker {...props} gear={joust ? 'armour' : 'weapon'} kind={props.settings.kind} />
-        {joust ? null : isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
+        <CharacterPicker {...props} gear={joust ? 'armour' : 'weapon'} kind={coop ? 'xc' : props.settings.kind} how={coop ? COOP_WEAPONS[props.kit.weapon].how : undefined} />
+        {coop ? <MissionFacts /> : joust ? null : isHost && props.phase === 'lobby' ? <CoursePicker settings={props.settings} onChange={props.onSettings} /> : <CourseFacts settings={props.settings} />}
         {props.code && <JoinQr code={props.code} />}
       </div>
       {props.phase === 'racing' ? (
-        <p>{joust ? 'Finishing the last joust…' : "Race in progress. You'll be in the next one."}</p>
-      ) : joust && props.players.length < 2 ? (
+        <p>{joust ? 'Finishing the last joust…' : coop ? "They're riding now. You'll join at the next stage." : "Race in progress. You'll be in the next one."}</p>
+      ) : (joust || coop) && props.players.length < 2 ? (
         <p>Send your friend the room code. You can start once they're here.</p>
       ) : isHost ? (
         <button className="big" onClick={props.onPlay}>
@@ -365,6 +370,21 @@ export function Lobby(props: CharacterProps & {
       <button className="secondary" onClick={props.onLeave}>
         Leave
       </button>
+    </div>
+  );
+}
+
+/** What a mission holds. */
+function MissionFacts() {
+  return (
+    <div className="panel">
+      <h2>{WILD_RIDE.name}</h2>
+      <ol className="mission">
+        {WILD_RIDE.stages.map((s) => (
+          <li key={s.name}>{s.name}</li>
+        ))}
+      </ol>
+      <p>You all make it, or nobody does.</p>
     </div>
   );
 }

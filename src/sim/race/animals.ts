@@ -76,7 +76,7 @@ export function heal(s: RaceState, dt: number): void {
 
 /** Thrown off: the rider falls, and starts again from the last checkpoint. */
 export function throwOff(s: RaceState, cause: string): void {
-  if (s.thrown > 0 || s.finished) return;
+  if (s.thrown > 0 || s.finished || s.coop) return; // Ride Together: the server says who's off
   s.thrown = THROWN_TIME;
   s.health = 0;
   s.thrownCause = cause;
@@ -155,6 +155,7 @@ export function stepAnimals(s: RaceState, dt: number): void {
   horses.push({ id: 0, x: s.x, z: s.z, heading: s.heading, speed: s.speed, air: s.y - s.ground, down: s.thrown > 0 || s.finished || s.mode === 'double' });
   for (const o of s.others) if (o.mode !== MODE_DOUBLE) horses.push({ id: o.id + 1, x: o.x, z: o.z, heading: o.heading, speed: o.speed, air: 0, down: o.mode === MODE_THROWN });
   for (const a of s.animals) {
+    if (a.remote) continue;
     // Far from every horse nothing happens: skip it.
     if (!horses.some((h) => Math.abs(h.z - a.z) < ANIMAL_RANGE)) continue;
     const def = ANIMALS[a.type];

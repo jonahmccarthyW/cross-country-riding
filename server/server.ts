@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ClientMsg, HostVote, PlayerInfo, ResultRow, RoomGame, ServerMsg, ServerPhase, Spot } from '../shared/protocol.ts';
+import { COOP_LENGTH, type Stage } from '../shared/coop.ts';
 import { DAILY_RACES, dayOf, type DailyRace, type DailyRide } from '../shared/daily.ts';
 import { MANCALA_WS_PATH, type MancalaServerMsg } from '../shared/mancala.ts';
 import { clampHorse, type HorseChoice } from '../shared/horses.ts';
@@ -21,6 +22,7 @@ import { clampKit, type Kit, WEAPONS, weaponIn } from '../shared/kit.ts';
 import { clampRider, type RiderId } from '../shared/riders.ts';
 import { CODE_LENGTH, isRoomCode } from '../shared/roomCode.ts';
 import { clampSettings, DEFAULT_SETTINGS, type CourseSettings } from '../shared/settings.ts';
+import { startCoop, type Coop } from './coop/mission.ts';
 import { DailyBoards } from './daily.ts';
 import { readRiding, startJoust, type Joust } from './joust.ts';
 import { createMancala, type Link } from './mancala.ts';
@@ -34,7 +36,10 @@ const RACE_TIMEOUT_MS = 6 * 60 * 1000;
 const COUNTDOWN_MS = 3000; // the clients' 3-2-1 before GO
 
 // Limits, so nobody on the internet can flood or fill the server.
-const MAX_PLAYERS: Record<RoomGame, number> = { race: 16, joust: 2 }; // in one room
+const MAX_PLAYERS: Record<RoomGame, number> = { race: 16, joust: 2, coop: 8 }; // in one room
+const GAMES: readonly unknown[] = Object.keys(MAX_PLAYERS);
+/** What each is called in messages. */
+const CALLED: Record<RoomGame, string> = { race: 'race', joust: 'joust', coop: 'ride' };
 const MAX_ROOMS = 100; // open at once, of each game
 const MAX_ROOMS_PER_NET = 3; // rooms made from one network that are still open
 const MAX_CONNECTIONS = 200; // open WebSockets, joined or not
@@ -346,6 +351,9 @@ interface Room {
   game: RoomGame;
   /** The bout, if this is a joust and one is on. */
   joust: Joust | null;
+  /** The mission, if one is on, and who has left it for the lobby. */
+  coop: Coop | null;
+  coopLeft: Set<number>;
   /** Network of whoever made it, for MAX_ROOMS_PER_NET. */
   net: string;
   players: Player[];
@@ -382,6 +390,8 @@ function createRoom(net: string, game: RoomGame): Room {
     code: newCode(rooms),
     game,
     joust: null,
+    coop: null,
+    coopLeft: new Set(),
     net,
     players: [],
     phase: 'lobby',
@@ -404,6 +414,7 @@ function dropRoom(room: Room): void {
   if (room.raceTimer) clearTimeout(room.raceTimer);
   if (room.lobbyTimer) clearTimeout(room.lobbyTimer);
   room.joust?.stop();
+  room.coop?.stop();
   rooms.delete(room.code);
   console.log(`Room ${room.code} closed (${rooms.size} open)`);
 }
@@ -517,10 +528,9 @@ function results(room: Room): ResultRow[] {
 
 // ---------- Race ----------
 
-function startRace(room: Room): void {
-  room.phase = 'racing';
-  room.raceStartedAt = room.lastStartOrCancelAt = performance.now();
-  room.racers = room.players.map((p) => ({
+/** Everyone here lines up. */
+function lineUp(players: Player[]): Racer[] {
+  return players.map((p) => ({
     id: p.id,
     name: p.name,
     horse: p.horse,
@@ -540,8 +550,16 @@ function startRace(room: Room): void {
     lastKickAt: -Infinity,
     lastAttackAt: -Infinity,
   }));
+}
+
+const racerInfo = (room: Room): PlayerInfo[] => room.racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse, rider: r.rider, kit: r.kit }));
+
+function startRace(room: Room): void {
+  room.phase = 'racing';
+  room.raceStartedAt = room.lastStartOrCancelAt = performance.now();
+  room.racers = lineUp(room.players);
   const seed = Math.floor(Math.random() * 2 ** 31);
-  broadcast(room, { t: 'countdown', seed, settings: room.settings, racers: room.racers.map((r) => ({ id: r.id, name: r.name, horse: r.horse, rider: r.rider, kit: r.kit })) });
+  broadcast(room, { t: 'countdown', seed, settings: room.settings, racers: racerInfo(room) });
   broadcastLobby(room);
   room.raceTimer = setTimeout(() => endRace(room), RACE_TIMEOUT_MS);
   console.log(`Room ${room.code}: race started (seed ${seed}, ${JSON.stringify(room.settings)}) with ${room.racers.length} riders`);
@@ -564,12 +582,53 @@ function beginJoust(room: Room): void {
   console.log(`Room ${room.code}: joust started`);
 }
 
-/** Everyone back to the lobby, told why. */
-function stopRace(room: Room, why: ServerMsg): void {
+/** Ride Together: a mission of several stages, each a course of its own. Anyone who joins the room rides from the next stage. */
+function beginCoop(room: Room): void {
+  room.phase = 'racing';
+  room.lastStartOrCancelAt = room.raceStartedAt = performance.now();
+  room.racers = [];
+  room.coopLeft = new Set();
+  const riding = () => room.players.filter((p) => !room.coopLeft.has(p.id));
+  room.coop = startCoop({
+    say: (msg) => {
+      const data = JSON.stringify(msg);
+      for (const p of riding()) sendRaw(p.ws, data);
+    },
+    begin: (stage: number, { biome, sky }: Stage) => {
+      room.raceStartedAt = performance.now();
+      room.racers = lineUp(riding());
+      const settings: CourseSettings = { kind: 'xc', length: COOP_LENGTH, obstacles: 1, curves: 0, hills: 1, biome, sky };
+      const data = JSON.stringify({ t: 'countdown', seed: Math.floor(Math.random() * 2 ** 31), settings, racers: racerInfo(room), stage } satisfies ServerMsg);
+      for (const p of riding()) sendRaw(p.ws, data);
+      return room.racers.map((r) => ({ id: r.id, name: r.name, weapon: r.kit.weapon }));
+    },
+    end: () => {
+      room.racers = [];
+      stopRace(room, null);
+    },
+  });
+  broadcastLobby(room);
+  console.log(`Room ${room.code}: mission started with ${room.players.length} riders`);
+}
+
+/** This player is out of the mission; it ends when nobody's left on it. */
+function leaveCoop(room: Room, id: number): void {
+  if (!room.coop || room.coopLeft.has(id)) return;
+  room.coopLeft.add(id);
+  room.coop.leave(id);
+  if (room.players.some((p) => !room.coopLeft.has(p.id))) return;
+  room.racers = [];
+  stopRace(room, null);
+}
+
+/** Everyone back to the lobby, told why (null: they know). */
+function stopRace(room: Room, why: ServerMsg | null): void {
   if (room.raceTimer) clearTimeout(room.raceTimer);
   room.raceTimer = null;
+  room.coop?.stop();
+  room.coop = null;
   room.phase = 'lobby';
-  broadcast(room, why);
+  if (why) broadcast(room, why);
   broadcastLobby(room);
 }
 
@@ -609,6 +668,7 @@ function quitRace(room: Room, r: Racer): void {
 }
 
 function checkRaceOver(room: Room): void {
+  if (room.coop) return; // it ends itself
   if (room.phase === 'racing' && room.racers.every((r) => r.time !== null || r.left)) endRace(room);
 }
 
@@ -627,6 +687,7 @@ function leaveRoom(p: Player): void {
   room.joust?.leave(p.id);
   const racer = stillRiding(room, p.id);
   if (racer) quitRace(room, racer);
+  leaveCoop(room, p.id);
   console.log(`Room ${room.code}: ${p.name} left (${room.players.length} in room)`);
   broadcastLobby(room);
   checkRaceOver(room);
@@ -928,7 +989,7 @@ function playRace(ws: WebSocket, link: Link): void {
       if (me) return;
       const no = whyNoNewRoom(rooms, net);
       if (no) return refuse(no);
-      enter(createRoom(net, msg.game === 'joust' ? 'joust' : 'race'), msg);
+      enter(createRoom(net, GAMES.includes(msg.game) ? msg.game : 'race'), msg);
       return;
     }
     if (msg.t === 'join') {
@@ -936,7 +997,7 @@ function playRace(ws: WebSocket, link: Link): void {
       const room = findRoom(rooms, msg.code, net, 'No game with that code. Check the code on the host\'s screen.');
       if (typeof room === 'string') return refuse(room);
       const most = MAX_PLAYERS[room.game];
-      if (room.players.length >= most) return refuse(`That ${room.game} is full (${most} riders).`);
+      if (room.players.length >= most) return refuse(`That ${CALLED[room.game]} is full (${most} riders).`);
       if (room.players.filter((p) => p.net === net).length >= MAX_PLAYERS_PER_NET) {
         return refuse(`At most ${MAX_PLAYERS_PER_NET} riders can join from one network.`);
       }
@@ -953,11 +1014,13 @@ function playRace(ws: WebSocket, link: Link): void {
         if (room.phase !== 'lobby' || !isHost || !withinLobbyRate()) break;
         if (now - room.lastStartOrCancelAt < START_COOLDOWN_MS) {
           const secs = Math.ceil((START_COOLDOWN_MS - (now - room.lastStartOrCancelAt)) / 1000);
-          send(ws, { t: 'notice', message: `Wait ${secs} s before starting another ${room.game}.` });
+          send(ws, { t: 'notice', message: `Wait ${secs} s before starting another ${CALLED[room.game]}.` });
           break;
         }
         if (room.game === 'race') startRace(room);
-        else if (room.players.length === 2) beginJoust(room);
+        else if (room.game === 'coop') {
+          if (room.players.length >= 2) beginCoop(room);
+        } else if (room.players.length === 2) beginJoust(room);
         break;
       case 'horse': {
         if (!withinHorseRate()) break;
@@ -1022,13 +1085,14 @@ function playRace(ws: WebSocket, link: Link): void {
       }
       case 'withdraw':
         room.joust?.leave(me.id);
+        leaveCoop(room, me.id);
         if (!racer) break;
         quitRace(room, racer);
         checkRaceOver(room);
         break;
       case 'cancel':
         // Not during the countdown, so a host can't throw everyone in and out of races.
-        if (room.game !== 'race' || room.phase !== 'racing' || !isHost || !withinLobbyRate() || now - room.raceStartedAt < COUNTDOWN_MS) break;
+        if (room.game === 'joust' || room.phase !== 'racing' || !isHost || !withinLobbyRate() || now - room.raceStartedAt < COUNTDOWN_MS) break;
         room.lastStartOrCancelAt = now;
         room.racers = [];
         stopRace(room, { t: 'cancelled' });
@@ -1038,13 +1102,15 @@ function playRace(ws: WebSocket, link: Link): void {
         const out = room.players.find((p) => p.id === msg.id);
         if (!out || out === me) break;
         leaveRoom(out); // straight away, whether or not their phone answers the close
-        send(out.ws, { t: 'error', message: `The host removed you from the ${room.game}.` });
+        send(out.ws, { t: 'error', message: `The host removed you from the ${CALLED[room.game]}.` });
         out.ws.close(1000);
         break;
       }
       case 'state':
         if (!racer) break;
         if (now - lastStateAt < STATE_MIN_GAP_MS) break;
+        // Between stages, late news of the last one would have them standing where they were.
+        if (room.coop && now - room.raceStartedAt < COUNTDOWN_MS - 500) break;
         if (
           !inRange(msg.rt, 0, MAX_RACE_SECONDS) ||
           ![msg.x, msg.y, msg.z, msg.h, msg.s].every((v) => inRange(v, -MAX_COORD, MAX_COORD)) ||
@@ -1074,10 +1140,23 @@ function playRace(ws: WebSocket, link: Link): void {
           if (parked && at) Object.assign(out, { hx: at.x, hy: at.y, hz: at.z, hh: at.h });
           if (racer.carrier !== null) out.c = racer.carrier;
           broadcast(room, out, me.id);
+          room.coop?.fight()?.move(me.id, msg.x, msg.z, msg.h, msg.s, msg.j === 1);
         }
         break;
+      case 'swing': {
+        const mob = room.coop?.fight()?.swing(me.id, msg.big === true, msg.perfect === true, isNum(msg.mob) ? msg.mob : null);
+        // Everyone sees it, hit or miss.
+        if (racer && mob !== undefined) broadcast(room, { t: 'attack', by: me.id, target: null, animal: mob?.id ?? null, x: racer.x, z: racer.z }, me.id);
+        break;
+      }
+      case 'grab':
+        room.coop?.fight()?.grab(me.id);
+        break;
+      case 'fell':
+        room.coop?.fight()?.fell(me.id);
+        break;
       case 'mount': {
-        if (!racer) break;
+        if (!racer || room.coop) break;
         if (racer.mode !== MODE_FOOT || racer.carrier !== null || now - racer.lastMountAt < MOUNT_COOLDOWN_MS) break;
         racer.lastMountAt = now;
         const target = rival(room, racer, msg.target);
@@ -1093,7 +1172,7 @@ function playRace(ws: WebSocket, link: Link): void {
         break;
       }
       case 'steal': {
-        if (!racer) break;
+        if (!racer || room.coop) break;
         if (racer.mode !== MODE_FOOT || racer.carrier !== null || now - racer.lastMountAt < MOUNT_COOLDOWN_MS) break;
         const from = rival(room, racer, msg.target);
         if (!from?.horseWaits) break;
@@ -1114,7 +1193,7 @@ function playRace(ws: WebSocket, link: Link): void {
         endDouble(room, racer);
         break;
       case 'kick': {
-        if (!racer) break;
+        if (!racer || room.coop) break;
         if (now - racer.lastKickAt < KICK_COOLDOWN_MS) break;
         const target = rival(room, racer, msg.target);
         if (!target) break;
@@ -1125,7 +1204,7 @@ function playRace(ws: WebSocket, link: Link): void {
         break;
       }
       case 'attack': {
-        if (!racer || racer.time !== null || racer.mode === MODE_FOOT) break;
+        if (!racer || room.coop || racer.time !== null || racer.mode === MODE_FOOT) break;
         const weapon = weaponIn(room.settings.kind, racer.kit);
         if (!weapon) break;
         const { reach, cooldown } = WEAPONS[weapon];
@@ -1137,7 +1216,7 @@ function playRace(ws: WebSocket, link: Link): void {
         break;
       }
       case 'finish':
-        if (!racer) break;
+        if (!racer || room.coop) break;
         if (!inRange(msg.time, 0, MAX_RACE_SECONDS) || !inRange(msg.penalty, 0, MAX_PENALTY)) break;
         racer.time = msg.time;
         racer.penalty = msg.penalty;

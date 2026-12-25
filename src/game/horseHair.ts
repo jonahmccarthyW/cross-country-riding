@@ -118,7 +118,7 @@ function maneAndTail(from: THREE.BufferGeometry, breed: Breed): THREE.BufferGeom
   const sway = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const [down, isMane, isTail] = [lock.getX(i), lock.getY(i), lock.getZ(i)];
-    const long = isMane ? 0.35 + 1.05 * mane : isTail ? 0.92 + 0.14 * mane : 1;
+    const long = isMane ? 0.35 + 1.05 * mane : isTail ? (0.92 + 0.14 * mane) * Math.min(1, breed.build.legLength) : 1; // short legs, short tail: it stays off the ground
     const less = (long - 1) * down;
     // Along the line from the root, the ends most, so the roots stay where they grow.
     pos.setXYZ(i, pos.getX(i) + (pos.getX(i) - root.getX(i)) * less, pos.getY(i) + (pos.getY(i) - root.getY(i)) * less, pos.getZ(i) + (pos.getZ(i) - root.getZ(i)) * less);

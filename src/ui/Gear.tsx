@@ -1,6 +1,6 @@
 // Pictures of what you carry, for the menu it's picked from.
 import type { ReactNode } from 'react';
-import type { ArmourId, WeaponId } from '../../shared/kit';
+import type { ArmourId, OutfitId, WeaponId } from '../../shared/kit';
 import { FINISHES } from '../joust/armour';
 
 const DRAWN: Record<WeaponId, ReactNode> = {
@@ -52,3 +52,44 @@ export function ArmourPicture({ armour }: { armour: ArmourId }) {
     </svg>
   );
 }
+
+/** Their hats tell them apart. */
+const HATS: Record<OutfitId, ReactNode> = {
+  rider: (
+    <g>
+      <path d="M24 46 Q22 14 50 14 Q78 14 76 46 Z" fill="#1d2b55" />
+      <path d="M46 14 H54 V46 H46 Z" fill="#f2f0ea" />
+      <path d="M22 46 Q50 38 78 46 Q92 50 90 56 Q50 48 22 54 Z" fill="#14203f" />
+    </g>
+  ),
+  knight: (
+    <g stroke="#7f8794" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M50 14 Q62 -2 84 12 Q72 10 60 20 Z" fill="#cf3b35" stroke="none" />
+      <path d="M28 40 Q28 13 50 13 Q72 13 72 40 V58 Q50 72 28 58 Z" fill="#d3d8e0" />
+      <path d="M26 36 L50 42 L74 36 V46 L50 60 L26 46 Z" fill="#a4abb6" />
+      <path d="M31 42 L47 46 M69 42 L53 46" stroke="#14171c" strokeWidth="3.5" strokeLinecap="round" />
+    </g>
+  ),
+  wizard: (
+    <g>
+      <path d="M30 54 Q38 24 56 10 Q66 4 80 12 Q68 14 66 26 L72 54 Z" fill="#5a2f96" />
+      <path d="M30 54 L33 44 Q52 50 70 44 L72 54 Q50 60 30 54 Z" fill="#e0a83c" />
+      <ellipse cx="51" cy="57" rx="40" ry="9" fill="#432172" />
+      <path d="M32 52 Q51 59 71 52 L70 47 Q51 54 33 47 Z" fill="#e0a83c" />
+      <path d="M52 22 l2.6 5.6 6 .7 -4.4 4.2 1.1 6 -5.3 -3 -5.3 3 1.1 -6 -4.4 -4.2 6 -.7 Z" fill="#f4e2b0" />
+    </g>
+  ),
+  cowboy: (
+    <g>
+      <path d="M31 48 Q30 16 41 15 Q50 22 59 15 Q70 16 69 48 Z" fill="#8a5f38" />
+      <path d="M31 42 Q50 49 69 42 V50 Q50 57 31 50 Z" fill="#43291a" />
+      <path d="M6 38 Q18 54 50 54 Q82 54 94 38 Q92 66 50 66 Q8 66 6 38 Z" fill="#a0713f" />
+    </g>
+  ),
+};
+
+export const OutfitPicture = ({ outfit }: { outfit: OutfitId }) => (
+  <svg className="gear" viewBox="0 0 100 75" aria-hidden>
+    {HATS[outfit]}
+  </svg>
+);

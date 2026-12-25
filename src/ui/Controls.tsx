@@ -4,7 +4,7 @@ import { canAttack, GAITS, type RaceInput, type RaceState } from '../sim/race';
 import { Icon } from './Icon';
 import { useKeyboard } from './useKeyboard';
 
-type HoldKey = 'left' | 'right';
+type HoldKey = 'left' | 'right' | 'charge';
 
 const PACE_NAMES = ['HALT', 'WALK', 'TROT', 'CANTER', 'GALLOP'];
 const FOOT_NAMES = ['STAND', 'WALK', 'RUN'];
@@ -73,14 +73,14 @@ function useControlState(raceRef: RefObject<RaceState>, weapon: WeaponId | null)
   return state;
 }
 
-const MOUNT_LABELS: Record<Exclude<RaceState['mountAction'], ''>, string> = { off: 'GET OFF', on: 'GET ON', with: 'RIDE WITH', take: 'TAKE HORSE' };
+const MOUNT_LABELS: Record<Exclude<RaceState['mountAction'], ''>, string> = { off: 'GET OFF', on: 'GET ON', with: 'RIDE WITH', take: 'TAKE HORSE', rope: 'GRAB ROPE', 'let go': 'LET GO' };
 
 /**
  * Left thumb: pace. Each arrow names the pace it takes you to; at gallop there's no up arrow, at halt
  * no down arrow. Right thumb: steering and jump, so you can keep a
  * pace and jump at once.
  */
-export function Controls({ input, raceRef, weapon }: { input: RaceInput; raceRef: RefObject<RaceState>; weapon: WeaponId | null }) {
+export function Controls({ input, raceRef, weapon, coop = false }: { input: RaceInput; raceRef: RefObject<RaceState>; weapon: WeaponId | null; coop?: boolean }) {
   useKeyboard(input);
   const { pace, foot, mount, mountName, ready } = useControlState(raceRef, weapon);
   const names = foot ? FOOT_NAMES : PACE_NAMES;
@@ -111,7 +111,13 @@ export function Controls({ input, raceRef, weapon }: { input: RaceInput; raceRef
           <TapButton input={input} k="jump" keyName="Space" className="ctl-jump">
             JUMP
           </TapButton>
-          {weapon && !foot && (
+          {weapon && coop && (
+            <div className="ctl-charge">
+              <HoldButton input={input} k="charge" label={WEAPONS[weapon].verb} keyName="R" className="ctl-weapon" />
+              <i />
+            </div>
+          )}
+          {weapon && !coop && !foot && (
             <TapButton input={input} k="attack" keyName="R" className={ready ? 'ctl-small ctl-weapon' : 'ctl-small ctl-weapon used'}>
               {WEAPONS[weapon].verb}
             </TapButton>

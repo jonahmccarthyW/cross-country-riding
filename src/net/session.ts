@@ -2,9 +2,10 @@
 // distance history (for the live time gap) and the state send timer.
 // Plain mutable objects, never React state.
 import type { HorseChoice } from '../../shared/horses';
-import { weaponIn, type WeaponId } from '../../shared/kit';
+import { type Kit, weaponIn, type WeaponId } from '../../shared/kit';
 import { lookOf, type RiderChoice } from '../../shared/riders';
 import type { CourseKind } from '../../shared/settings';
+import type { CoopView } from '../coop/view';
 import type { HorseRig } from '../game/Horse';
 import type { Strike } from '../game/Weapon';
 import type { Vector3 } from 'three';
@@ -33,6 +34,8 @@ export interface Opponent {
   color: string;
   horse: HorseChoice;
   rider: RiderChoice;
+  /** What they wear, and carry. */
+  kit: Kit;
   /** None in a steeplechase. */
   weapon: WeaponId | null;
   strike: Strike | null;
@@ -67,6 +70,8 @@ export interface OnlineSession {
   doubles: Map<number, number>;
   /** Each player's horse as drawn (mine under myId), so a passenger can be sat on its back. */
   rigs: Map<number, HorseRig>;
+  /** Ride Together: the stage as the server tells it. */
+  coop: CoopView | null;
   send: (msg: ClientMsg) => void;
 }
 
@@ -76,7 +81,7 @@ export function silksFor(id: number): string {
   return SILKS[id % SILKS.length];
 }
 
-export function createSession(myId: number, kind: CourseKind, racers: PlayerInfo[], send: OnlineSession['send']): OnlineSession {
+export function createSession(myId: number, kind: CourseKind, racers: PlayerInfo[], send: OnlineSession['send'], coop: CoopView | null = null): OnlineSession {
   const opponents = new Map<number, Opponent>();
   for (const r of racers) {
     if (r.id !== myId) opponents.set(r.id, {
@@ -85,6 +90,7 @@ export function createSession(myId: number, kind: CourseKind, racers: PlayerInfo
         color: silksFor(r.id),
         horse: r.horse,
         rider: lookOf(r.rider),
+        kit: r.kit,
         weapon: weaponIn(kind, r.kit),
         strike: null,
         snaps: [],
@@ -96,7 +102,7 @@ export function createSession(myId: number, kind: CourseKind, racers: PlayerInfo
         lastMode: 0,
       });
   }
-  return { myId, opponents, racers, mine: [], lastSent: -Infinity, kickedBy: '', doubles: new Map(), rigs: new Map(), send };
+  return { myId, opponents, racers, mine: [], lastSent: -Infinity, kickedBy: '', doubles: new Map(), rigs: new Map(), coop, send };
 }
 
 /** Put everyone in their place on the start line, to be seen from the countdown on. Returns mine. */

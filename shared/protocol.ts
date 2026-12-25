@@ -1,5 +1,6 @@
 // Network messages shared by client and server. Types only (no runtime code),
 // so Node can run the server with native type stripping.
+import type { CoopClientMsg, CoopServerMsg } from './coop.ts';
 import type { HorseChoice } from './horses.ts';
 import type { Blow, Riding } from './joust.ts';
 import type { Kit } from './kit.ts';
@@ -44,6 +45,8 @@ export interface Snapshot {
   hh?: number;
   /** Riding double: whose horse they're on. */
   c?: number;
+  /** In the air (Ride Together: over the top of what's on the ground). */
+  j?: 1;
 }
 
 export interface ResultRow {
@@ -58,7 +61,7 @@ export interface ResultRow {
 }
 
 /** What a room is for. */
-export type RoomGame = 'race' | 'joust';
+export type RoomGame = 'race' | 'joust' | 'coop';
 
 export type ServerPhase = 'lobby' | 'racing';
 
@@ -115,12 +118,13 @@ export type ClientMsg =
   /** Jousting: where my knight is this pass... */
   | ({ t: 'ride'; pass: number } & Riding)
   /** ...and as my lance lands. */
-  | ({ t: 'strike'; pass: number } & Riding);
+  | ({ t: 'strike'; pass: number } & Riding)
+  | CoopClientMsg;
 
 export type ServerMsg =
   | { t: 'welcome'; id: number; code: string }
   | { t: 'lobby'; game: RoomGame; code: string; players: PlayerInfo[]; hostId: number | null; phase: ServerPhase; settings: CourseSettings; vote: HostVote }
-  | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[] }
+  | { t: 'countdown'; seed: number; settings: CourseSettings; racers: PlayerInfo[]; /** Ride Together: which stage. */ stage?: number }
   | ({ t: 'state'; id: number } & Snapshot)
   /** Racer `by`, at (x, z), kicked racer `target`. Everyone sees the kick; the target's game is knocked away. */
   | { t: 'kick'; by: number; target: number; x: number; z: number }
@@ -140,6 +144,7 @@ export type ServerMsg =
   | { t: 'blows'; pass: number; blows: { id: number; points: number; blow: Blow }[] }
   /** `left`: the other player has gone. */
   | { t: 'joust-over'; winner: number; left: boolean }
+  | CoopServerMsg
   /** The host cancelled the race: everyone back to the lobby. */
   | { t: 'cancelled' }
   /** For this player only, such as why the server ignored a button. */

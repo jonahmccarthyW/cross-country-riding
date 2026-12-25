@@ -115,7 +115,8 @@ interface Suit {
   visor: THREE.Group;
 }
 
-function putOn({ add, pivot, torso, head, shoulders, elbows, hips, knees }: RiderParts, f: Finish, choice: RiderChoice): Suit {
+/** `slung`: the shield on their back, leaving both arms free. */
+export function putOn({ add, pivot, torso, head, shoulders, elbows, hips, knees }: RiderParts, f: Finish, choice: RiderChoice, slung = false): Suit {
   const main = RIDER_COLOURS[choice.silks];
   const accent = RIDER_COLOURS[choice.accent];
 
@@ -214,9 +215,12 @@ function putOn({ add, pivot, torso, head, shoulders, elbows, hips, knees }: Ride
     add(knee, f.trim, new THREE.CylinderGeometry(0.02, 0.02, 0.006, 8).rotateZ(Math.PI / 2), [0, -SHIN + 0.03, -0.145]);
   });
 
-  // Shield, strapped to the left shoulder.
-  const shield = pivot(torso, [0.2, TORSO * 0.62, 0.3]);
-  shield.rotation.set(-0.06, 0.38, 0);
+  // Shield, strapped to the left shoulder, or slung a little crooked with a strap across the chest.
+  const shield = pivot(torso, slung ? [0, TORSO * 0.52, -0.25] : [0.2, TORSO * 0.62, 0.3]);
+  if (slung) {
+    shield.rotation.set(0.04, Math.PI, 0.22);
+    add(torso, f.trim, new THREE.TorusGeometry(0.262, 0.012, 6, 40).scale(1, 1, 1.6).rotateX(Math.PI / 2).scale(0.98, 1, 0.78).rotateZ(0.85), [0, 0.24, 0.035]);
+  } else shield.rotation.set(-0.06, 0.38, 0);
   add(shield, f.trim, shieldGeometry(0.012, 0.012), [0, 0, -0.008]);
   const paint = silksTexture(main, accent, choice.pattern);
   const face = new THREE.MeshStandardMaterial({ map: paint, color: paint ? '#ffffff' : main, roughness: 0.45, metalness: 0.1 });

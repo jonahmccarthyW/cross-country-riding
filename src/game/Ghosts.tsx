@@ -9,7 +9,8 @@ import { clock, createGhostPose, ghostPose, noteMode, type OnlineSession, type O
 import { groundY, terrainY, type Course } from '../sim/course';
 import { MODE_DOUBLE, MODE_FOOT } from '../sim/race';
 import { animateHorse, createHorseRig, Horse, type HorsePose } from './Horse';
-import { createPlacement, createRiderPose, placeRider, Rider, type RiderHolder } from './Rider';
+import { createPlacement, createRiderPose, placeRider, type RiderHolder } from './Rider';
+import { DressedRider } from './outfits';
 import { sinceStrike, Weapon } from './Weapon';
 
 function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course: Course; session: OnlineSession; fine: boolean }) {
@@ -104,7 +105,7 @@ function Ghost({ opponent, course, session, fine }: { opponent: Opponent; course
   return (
     <>
       <Horse fine={fine} rig={rig} horse={opponent.horse} cloth={RIDER_COLOURS[opponent.rider.cloth]} />
-      <Rider holder={rider} rider={opponent.rider} />
+      <DressedRider holder={rider} rider={opponent.rider} kit={opponent.kit} />
       {opponent.weapon && <Weapon holder={rider} weapon={opponent.weapon} rider={opponent.rider} striker={opponent} />}
       <group ref={tag}>
         <Html center zIndexRange={[10, 0]}>

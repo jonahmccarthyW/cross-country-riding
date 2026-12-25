@@ -16,6 +16,10 @@ import { isRoomCode } from '../shared/roomCode';
 import { codeFromUrl } from './net/roomCode';
 import { dailyBest, dailyBoard, keepBest } from './net/daily';
 import { addSnapshot, aimAt, clock, createSession, lineUp, type OnlineSession } from './net/session';
+import { BARRIER, WILD_RIDE } from '../shared/coop';
+import { CoopHud, MissionEnd, StageBreak, type Break, type Ending } from './coop/CoopUi';
+import { stageCourse } from './coop/course';
+import { createCoopView, hearCoop } from './coop/view';
 import { DEFAULT_SEED, generateCourse, type Course } from './sim/course';
 import { createInput, createRace, GAITS, joinDouble, kicked, leaveDouble, loseHorse, sendBlow, takeHorse } from './sim/race';
 import { aimAtAnimal, use } from './game/Weapon';
@@ -26,7 +30,7 @@ import { Controls } from './ui/Controls';
 import { createHudRefs, Hud } from './ui/Hud';
 import { Countdown, DailySetup, Lobby, Menu, RaceMenu, RaceMenuButton, Results, SoloResult, SoloSetup } from './ui/Screens';
 
-type Phase = 'menu' | 'joust' | 'duel' | 'soloSetup' | 'daily' | 'lobby' | 'countdown' | 'racing' | 'finished';
+type Phase = 'menu' | 'joust' | 'duel' | 'soloSetup' | 'daily' | 'lobby' | 'countdown' | 'racing' | 'finished' | 'coopBreak' | 'coopEnd';
 
 const savedHorse = storedJson<HorseChoice>('steeplechase.horse', clampHorse);
 const savedRider = storedJson<RiderId>('steeplechase.rider', clampRider);
@@ -146,6 +150,11 @@ export function App() {
   /** A joust against another player. */
   const duelRef = useRef<Duel | null>(null);
   const [duel, setDuel] = useState<Duel | null>(null);
+  // Ride Together: between stages, and at the end
+  const [coopBreak, setCoopBreak] = useState<Break | null>(null);
+  const [ending, setEnding] = useState<Ending | null>(null);
+  /** On a mission (true between stages too, when there's no session's race on). */
+  const coopRef = useRef(false);
   const [results, setResults] = useState<ResultRow[]>([]);
 
   // Solo
@@ -225,6 +234,7 @@ export function App() {
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const clearSession = () => {
+    coopRef.current = false;
     sessionRef.current = null;
     setSession(null);
     setSwapped(null);
@@ -246,12 +256,14 @@ export function App() {
       case 'countdown': {
         const conn = connRef.current;
         if (!conn || myIdRef.current === null) break;
-        const s = createSession(myIdRef.current, msg.settings.kind, msg.racers, conn.send);
+        const stage = msg.stage;
+        const s = createSession(myIdRef.current, msg.settings.kind, msg.racers, conn.send, stage === undefined ? null : createCoopView(stage));
         sessionRef.current = s;
         setSession(s);
         setResults(msg.racers.map((r) => ({ id: r.id, name: r.name, time: null, penalty: 0, left: false })));
-        const c = generateCourse(msg.seed, msg.settings);
+        const c = stage === undefined ? generateCourse(msg.seed, msg.settings) : stageCourse(msg.seed, WILD_RIDE.stages[stage]);
         beginRace(c, lineUp(s, c));
+        if (stage !== undefined) raceRef.current.coop = { down: false, held: false, pulling: false, barrier: BARRIER, fell: false };
         break;
       }
       case 'joust': {
@@ -312,7 +324,7 @@ export function App() {
         const race = raceRef.current;
         const animal = race.animals.find((a) => a.id === msg.animal) ?? null;
         use(by, by.weapon, msg.x, at?.y ?? 0, msg.z, at?.h ?? 0, msg.target !== null ? aimAt(s, msg.target) : animal ? aimAtAnimal(race.course, animal) : null);
-        if (animal) sendBlow(race, by.weapon, msg.x, msg.z, animal);
+        if (animal && !s.coop) sendBlow(race, by.weapon, msg.x, msg.z, animal);
         if (msg.target === s.myId) {
           sendBlow(race, by.weapon, msg.x, msg.z, null);
           s.kickedBy = by.name;
@@ -349,8 +361,34 @@ export function App() {
         for (const r of msg.results) if (r.left) sessionRef.current.opponents.delete(r.id);
         setResults(msg.results);
         break;
+      case 'coop-break':
+        coopRef.current = true;
+        setCoopBreak(msg);
+        setMenuOpen(false);
+        setNotice('');
+        setPhase('coopBreak');
+        break;
+      case 'coop-end':
+        setEnding(msg);
+        setMenuOpen(false);
+        setPhase('coopEnd');
+        break;
+      case 'coop':
+      case 'coop-hit':
+      case 'coop-hurt':
+      case 'coop-saved': {
+        const s = sessionRef.current;
+        if (!s?.coop) break;
+        if (msg.t === 'coop-hit' && msg.how === 'kick') {
+          const by = s.opponents.get(msg.by);
+          if (by) by.kickAt = clock();
+          else raceRef.current.lastKickTime = raceRef.current.time;
+        }
+        hearCoop(s.coop, msg, s.myId, raceRef.current, (id) => s.racers.find((r) => r.id === id)?.name ?? '');
+        break;
+      }
       case 'cancelled':
-        if (!sessionRef.current) break; // wasn't in that race
+        if (!sessionRef.current && !coopRef.current) break; // wasn't in that race
         clearSession();
         setMenuOpen(false);
         setNotice('The host cancelled the race.');
@@ -533,6 +571,7 @@ export function App() {
         rig={rig}
         horse={swapped ?? horse}
         rider={lookOf(rider)}
+        kit={kit}
         weapon={weapon}
         racers={racers}
         riderHolder={riderHolder}
@@ -542,8 +581,11 @@ export function App() {
         quality={quality}
         onFinish={onFinish}
       />}
-      {inRace && <Hud refs={hud} />}
-      {inRace && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={weapon} />}
+      {inRace && <Hud refs={hud} coop={!!session?.coop} />}
+      {inRace && !menuOpen && <Controls input={inputRef.current} raceRef={raceRef} weapon={weapon} coop={!!session?.coop} />}
+      {inRace && session?.coop && <CoopHud key={course.seed} view={session.coop} session={session} raceRef={raceRef} />}
+      {phase === 'coopBreak' && coopBreak && <StageBreak at={coopBreak} kit={kit} onKit={changeKit} onLeave={withdraw} />}
+      {phase === 'coopEnd' && ending && <MissionEnd end={ending} onLobby={backToLobby} />}
       {(phase === 'countdown' || (phase === 'racing' && count === 0)) && <Countdown count={count} />}
       {inRace && !menuOpen && <RaceMenuButton onOpen={openRaceMenu} />}
       {inRace && menuOpen && (
@@ -569,6 +611,7 @@ export function App() {
           name={name}
           onName={setName}
           onHost={() => playOnline(null)}
+          onCoop={() => playOnline(null, 'coop')}
           joinCode={joinCode}
           onJoinCode={setJoinCode}
           onJoin={() => playOnline(joinCode)}

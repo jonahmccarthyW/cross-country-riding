@@ -40,6 +40,12 @@ export interface Animal {
   killed?: boolean;
   /** A person holding up a sign: which one (0, 1...). */
   sign?: number;
+  /** Ride Together: the server moves it. Not there now; share of its health left; about to spring; how big (1: as usual). */
+  remote?: boolean;
+  hidden?: boolean;
+  health?: number;
+  winding?: boolean;
+  size?: number;
 }
 
 /** A stretch of water an animal stays in, measured across and along its fence (see acrossFence). */
@@ -97,6 +103,8 @@ export interface SpawnSpot {
   group: number;
   water?: Water;
   sign?: number;
+  remote?: boolean;
+  size?: number;
 }
 
 export interface AnimalDef {

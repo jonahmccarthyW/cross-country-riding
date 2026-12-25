@@ -1423,3 +1423,150 @@ kbd {
     width: min(360px, 50vw);
   }
 }
+
+/* Ride Together */
+.hud.coop {
+  padding: 5px 10px;
+}
+
+.hud.coop .hud-row:first-child,
+.hud.coop .hud-gap,
+.hud.coop .hud-penalty {
+  display: none;
+}
+
+.coop-goal {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 118px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(300px, 60vw);
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.coop-goal .meter {
+  flex: none;
+}
+
+.coop-goal .meter-fill {
+  background: var(--brass);
+}
+
+.coop-status {
+  min-height: 1.2em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--brass);
+}
+
+.coop-team {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 60px); /* under the way out */
+  left: calc(env(safe-area-inset-left) + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 13vw;
+  min-width: 52px;
+  max-width: 130px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.coop-team span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coop-team b {
+  display: block;
+  color: var(--brass);
+}
+
+.coop-team .meter {
+  height: 7px;
+}
+
+.coop-team .down b,
+.coop-team .pinned b {
+  color: #ff8a7a;
+}
+
+.coop-pop {
+  top: 42%;
+  font-size: 26px;
+  pointer-events: none;
+}
+
+.coop-pop .perfect {
+  font-size: 34px;
+}
+
+/* Hold: the ring closes on the button; let go as it touches */
+.ctl-charge {
+  position: relative;
+}
+
+.ctl-charge .ctl {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  touch-action: none;
+}
+
+.ctl-charge i {
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--brass);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ctl-charge .ctl:active + i {
+  animation: charge 0.85s linear forwards;
+}
+
+@keyframes charge {
+  from {
+    transform: scale(2);
+    opacity: 0.3;
+  }
+  70% {
+    transform: scale(1.06);
+    opacity: 1;
+    border-color: #fff;
+  }
+  99% {
+    transform: scale(1);
+    opacity: 1;
+    border-color: #fff;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0.25;
+  }
+}
+
+.coop-in {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.mission {
+  margin: 0;
+  padding-left: 1.6em;
+  text-align: left;
+}

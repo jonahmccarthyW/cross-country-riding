@@ -1,20 +1,22 @@
 // The stable: your horse, big and moving, beside pictures of all the others, their coats, and the riders.
 import { useCallback, useReducer, useState } from 'react';
 import { BREEDS, breedOf, COATS, coatOf, type HorseChoice } from '../../shared/horses';
-import { ARMOURS, type ArmourId } from '../../shared/kit';
+import { ARMOURS, OUTFITS, type ArmourId, type OutfitId } from '../../shared/kit';
 import { RIDERS } from '../../shared/riders';
 import { HorsePreview, type CharacterProps } from './CharacterPicker';
 import { Choice } from './Choice';
-import { ArmourPicture } from './Gear';
+import { ArmourPicture, OutfitPicture } from './Gear';
 import { pictureOf, Portraits } from './Portraits';
 import { Silk } from './Silk';
 import { Tile } from './Tile';
 
-const TABS = { horse: 'Horse', coat: 'Coat', rider: 'Rider', armour: 'Armour' };
+const TABS = { horse: 'Horse', coat: 'Coat', rider: 'Rider', outfit: 'Outfit', armour: 'Armour' };
 type Tab = keyof typeof TABS;
 
 export function HorseMenu({ horse, onHorse, rider, onRider, kit, onKit, gear = 'weapon', kind, onClose }: CharacterProps & { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('horse');
+  /** Armour is for jousting, and for knights. */
+  const tabs: Tab[] = gear === 'armour' ? ['horse', 'coat', 'rider', 'armour'] : kit.outfit === 'knight' ? ['horse', 'coat', 'rider', 'outfit', 'armour'] : ['horse', 'coat', 'rider', 'outfit'];
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const open = useCallback((d: HTMLDialogElement | null) => {
     if (d && !d.open) d.showModal();
@@ -34,7 +36,7 @@ export function HorseMenu({ horse, onHorse, rider, onRider, kit, onKit, gear = '
         </div>
       </div>
       <div className="stable-side">
-        <Choice ids={gear === 'armour' ? ['horse', 'coat', 'rider', 'armour'] : ['horse', 'coat', 'rider']} names={TABS} value={tab} onPick={setTab} />
+        <Choice ids={tabs} names={TABS} value={tab} onPick={setTab} />
         <div className="tiles" key={tab}>
           {horses.map((h) => {
             const picture = pictureOf(h.horse);
@@ -48,6 +50,12 @@ export function HorseMenu({ horse, onHorse, rider, onRider, kit, onKit, gear = '
             RIDERS.map((r) => (
               <Tile key={r.id} name={r.name} active={r.id === rider} onPick={() => onRider(r.id)}>
                 <Silk {...r.rider} />
+              </Tile>
+            ))}
+          {tab === 'outfit' &&
+            (Object.keys(OUTFITS) as OutfitId[]).map((id) => (
+              <Tile key={id} name={OUTFITS[id]} active={id === kit.outfit} onPick={() => onKit({ ...kit, outfit: id })}>
+                <OutfitPicture outfit={id} />
               </Tile>
             ))}
           {tab === 'armour' &&

@@ -55,9 +55,10 @@ function comingUp(race: RaceState): string {
 
 /** The one line that matters most right now. */
 function statusText(race: RaceState, session: OnlineSession | null): string {
+  if (race.coop && race.thrown > 0) return ''; // the team's line says it
   if (race.thrown > 0) return race.pulledOff ? `${by(race.thrownCause, session)}: KNOCKED OFF!` : `${race.thrownCause}: THROWN OFF! BACK TO THE CHECKPOINT`;
-  if (race.mode === 'ride' && race.time - race.lastThrownTime < 4.5) return 'BACK ON: TAP ▲ TO GO';
-  if (pastFinish(race)) return 'MISSED THE FINISH: GO BACK THROUGH IT';
+  if (race.mode === 'ride' && (race.coop ? race.lastThrownTime > 0 && race.pace === 0 && !race.coop.held : race.time - race.lastThrownTime < 4.5)) return 'BACK ON: TAP ▲ TO GO';
+  if (!race.coop && pastFinish(race)) return 'MISSED THE FINISH: GO BACK THROUGH IT';
   if (race.time - race.lastRearTime < 1.5) return `${race.rearCause}: THE HORSE REARS!`;
   if (race.time - race.lastBiteTime < 1.2) return 'BITTEN!';
   if (race.spook > 0) return 'SPOOKED!';
@@ -81,7 +82,7 @@ function statusText(race: RaceState, session: OnlineSession | null): string {
   if (race.patch) return race.patch.label;
   if (race.scraping) return race.course.kind === 'xc' ? 'FIELD EDGE' : 'RAIL';
   if (race.inWater) return 'SPLASH';
-  return comingUp(race);
+  return race.coop ? '' : comingUp(race);
 }
 
 /** The fence is named from this far off (m). */
@@ -116,7 +117,7 @@ export function updateHud(hud: HudRefs, race: RaceState, session: OnlineSession 
   setText(hud.distance, `${Math.max(0, Math.ceil(race.course.length - race.z))} m`);
   setText(hud.speed, `${Math.round(race.speed * 3.6)} km/h`);
   setText(hud.gait, race.mode === 'foot' ? `ON FOOT: ${FOOT_NAMES[Math.min(race.pace, FOOT_SPEED.length - 1)]}` : race.mode === 'double' ? 'RIDING DOUBLE' : race.gait.toUpperCase());
-  setText(hud.penalty, race.penalty === 0 ? 'Clear' : `+${race.penalty} s`);
+  setText(hud.penalty, race.coop ? '' : race.penalty === 0 ? 'Clear' : `+${race.penalty} s`);
   setMeter(hud.stamina, race.stamina, race.blown ? 'blown' : race.stamina < 30 ? 'low' : '');
   setMeter(hud.health, race.health, race.health <= 25 ? 'blown' : race.health <= 50 ? 'low' : '');
   setText(hud.healthPct, `${Math.round(race.health)}%`);
@@ -126,7 +127,7 @@ export function updateHud(hud: HudRefs, race: RaceState, session: OnlineSession 
   if (hud.jump) showJump(hud.jump, race);
   if (hud.wrongWay) hud.wrongWay.classList.toggle('show', running && !race.finished && !race.circle && race.thrown <= 0 && race.spook <= 0 && isWrongWay(race));
   if (hud.gap) {
-    const gap = session ? liveGap(session, race.time, race.penalty) : null;
+    const gap = session && !race.coop ? liveGap(session, race.time, race.penalty) : null;
     if (!gap) setText(hud.gap, '');
     else if (gap.seconds >= 0) setText(hud.gap, `+${gap.seconds.toFixed(1)}s behind ${gap.name}`);
     else setText(hud.gap, `${(-gap.seconds).toFixed(1)}s ahead of ${gap.name}`);

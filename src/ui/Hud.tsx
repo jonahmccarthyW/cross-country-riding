@@ -46,14 +46,14 @@ export function formatTime(seconds: number): string {
   return `${m}:${s.toFixed(2).padStart(5, '0')}`;
 }
 
-export function Hud({ refs }: { refs: HudRefs }) {
+export function Hud({ refs, coop = false }: { refs: HudRefs; coop?: boolean }) {
   return (
     <>
     <div className="wrong-way" ref={(e) => { refs.wrongWay = e; }}>
       ↻ Wrong way
     </div>
     <div className="jump-timing" ref={(e) => { refs.jump = e; }} />
-    <div className="hud">
+    <div className={coop ? 'hud coop' : 'hud'}>
       <div className="hud-row">
         <span className="hud-time" ref={(e) => { refs.time = e; }}>0:00.00</span>
         <span className="hud-distance" ref={(e) => { refs.distance = e; }} />

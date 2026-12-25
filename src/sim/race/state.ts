@@ -2,6 +2,7 @@
 // Coordinates: z = distance along course, x = lateral, y = absolute height.
 // Heading 0 points along +z; positive heading turns toward +x.
 // With the chase camera looking down +z, +x is on screen-left, so "right" lowers heading.
+import { BARRIER, GATE_HALF } from '../../../shared/coop';
 import type { WeaponId } from '../../../shared/kit';
 import { type Animal, type AnimalWorld } from '../content/animals';
 import { type PatchDef } from '../content/patches';
@@ -51,12 +52,14 @@ export interface RaceInput {
   jump: boolean;
   /** Set true on a tap of the weapon; the game loop clears it. */
   attack: boolean;
+  /** The weapon button is down (Ride Together: hold for a big hit). */
+  charge: boolean;
   /** Set true on a GET OFF / GET ON tap; the game loop clears it. */
   mount: boolean;
 }
 
 export function createInput(): RaceInput {
-  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, attack: false, mount: false };
+  return { left: false, right: false, steer: 0, faster: false, slower: false, jump: false, attack: false, charge: false, mount: false };
 }
 
 export interface Circle {
@@ -89,7 +92,22 @@ export interface Blow {
   animal: Animal | null;
 }
 
+/** Ride Together: what the server says this rider can do (see src/coop/view.ts). */
+export interface CoopRide {
+  /** Off, until a friend gets them up. */
+  down: boolean;
+  /** Pinned, or holding a rope: can't move. */
+  held: boolean;
+  /** Pulling the wagon: no faster than a trot. */
+  pulling: boolean;
+  /** Can't get past here (m along the course). */
+  barrier: number;
+  /** Rode over the cliff: for the server to be told. */
+  fell: boolean;
+}
+
 export interface RaceState {
+  coop: CoopRide | null;
   course: Course;
   /**
    * Riding: x, y, z, heading and speed are the horse's. On foot or riding double they're the
@@ -105,7 +123,7 @@ export interface RaceState {
   /** Carrying a passenger (online): slower, and tires faster. Set by the game loop. */
   loaded: boolean;
   /** What GET OFF / GET ON would do now, for the button ('' = nothing). Set by the game loop. */
-  mountAction: '' | 'off' | 'on' | 'with' | 'take';
+  mountAction: '' | 'off' | 'on' | 'with' | 'take' | 'rope' | 'let go';
   /** Name of the rider you'd ride with, or whose horse you'd take. */
   mountName: string;
   time: number;
@@ -234,6 +252,7 @@ export function startSpot(course: Course, index: number, count: number): { x: nu
 export function createRace(course: Course, start = startSpot(course, 0, 1)): RaceState {
   const ground = groundY(course, start.x, start.z);
   return {
+    coop: null,
     course,
     mode: 'ride',
     horseX: start.x,
@@ -325,6 +344,9 @@ export function createRace(course: Course, start = startSpot(course, 0, 1)): Rac
       alt: 0,
       water: a.water,
       sign: a.sign,
+      remote: a.remote,
+      hidden: a.remote,
+      size: a.size,
     })),
     others: [],
     prevDoubleZ: 0,
@@ -342,7 +364,7 @@ export function pastFinish(s: RaceState): boolean {
 
 /** Facing more than ~100° away from the route direction: going the wrong way. */
 export function isWrongWay(s: RaceState): boolean {
-  if (pastFinish(s)) return false; // going back is right
+  if (pastFinish(s) || s.coop) return false; // going back is right; and there's no wrong way in a fight
   return Math.cos(wrapAngle(s.heading - routeHeading(s.course, s.z))) < -0.17;
 }
 
@@ -353,6 +375,13 @@ const OVERRUN = 70;
 
 /** Checkpoints passed, and the finish line. */
 export function passMarkers(s: RaceState, prevZ: number): void {
+  if (s.coop) {
+    // The server says when it's over, once everyone's across.
+    s.z = Math.min(s.z, s.coop.barrier, s.course.length + OVERRUN);
+    // The fence each side of the gate.
+    if (prevZ <= BARRIER && s.z > BARRIER && Math.abs(s.x) > GATE_HALF) s.z = prevZ;
+    return;
+  }
   for (const cz of s.course.checkpoints) if (prevZ < cz && s.z >= cz && cz > s.checkpoint) s.checkpoint = cz;
   const end = s.course.length;
   if (prevZ < end && s.z >= end && Math.abs(s.x - centerX(s.course, end)) <= FINISH_HALF_WIDTH + POST_ROOM) {

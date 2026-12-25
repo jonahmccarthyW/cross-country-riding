@@ -18,8 +18,23 @@ npm start
 `npm start` builds the game and serves it at http://localhost:8080, on this computer only. To play with
 friends, use the online address (see below).
 
+**Test:** `npm test` has computer riders play every stage of Ride Together with 2, 4 and 8 of them.
+
 **Develop:** run `npm run server` in one window and `npm run dev` in another. Vite (port 5173)
 forwards the game connection to the server.
+
+**Look over the models:** with `npm run dev` going, open `/sheet.html`: every horse, rider, outfit, weapon and
+animal from four sides, against a scale and the size of the real thing. Look there after changing one.
+
+**Add a model:** put it in `public/models/animals`, shrunk first with [gltfpack](https://meshoptimizer.org/gltf/)
+(not part of the project; the game can already read what it makes). `-kv` matters: without it some scenery turns black.
+
+```
+npx gltfpack@1.3.0 -i in.glb -o out.glb -cc -kn -km -kv -vpf -vtf -vc 16
+```
+
+**Add to Ride Together:** a mission is a list of stages in `shared/coop.ts`. Each kind of enemy is a file in
+`server/coop/mobs`, each kind of job a file in `server/coop/goals`; each folder's `index.ts` says what else to add.
 
 ## How to play
 
@@ -41,6 +56,15 @@ forwards the game connection to the server.
   - **Brace** (once a pass) just before you meet, or you may be knocked off. Keys: Space spurs, B or Shift braces.
   - **Joust a friend:** tap Joust, then Play a friend, and send them the room code. They join the same way as
     for a race. Each player's own game rides their knight; the server judges the blows (`server/joust.ts`).
+- **Ride Together:** a mission for 2 to 8 friends, in five stages of a minute or two. Nobody can do it alone:
+  - **The Pack:** beat the wolves. A pinned rider is only freed by a friend hitting the wolf.
+  - **The Gate:** one holds the rope while the others guard them. Arms tire, so swap.
+  - **The Wagon:** one pulls it and can't fight; the others keep the crocodiles off.
+  - **The Cliff:** a bull can only be hurt while someone holds it.
+  - **The Great Bear:** its front can't be hurt. One draws it, the others get behind.
+  - Tap the weapon button for a quick hit, or hold it and let go as the ring closes for a big one. Ride beside
+    a friend who's down to get them up. If everyone's down, only that stage starts again.
+- **Outfits:** Rider, Knight, Wizard or Cowboy, under **Change**, then Outfit. Looks only.
 - **On a computer** each button shows the key that does the same.
 - **Sky:** day, sunset, night, rain or fog. It only changes how a ride looks and sounds.
 - **Online:** enter your name and press **Host a race**. You're straight in your own lobby, as the

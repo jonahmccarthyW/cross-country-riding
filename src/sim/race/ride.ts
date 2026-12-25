@@ -26,6 +26,8 @@ const TAKEOFF_REACH = 4;
 /** Slower than this (m/s) at a fence the horse stops and circles back without a penalty: it was never really trying. */
 const NUDGE_SPEED = 2.5;
 const RAIL_SPEED = 6;
+/** Ride Together: how far back from the cliff edge a rider who goes over it lies (m). */
+const CLIFF_CATCH = 4;
 // A perfectly timed jump lands running: quicker for a moment, and a little breath back. A badly timed one lands in a heap.
 const BOOST_TIME = 2; // s
 const BOOST_SPEED = 1.12;
@@ -57,12 +59,24 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   s.time += dt;
   const course = s.course;
   takeBlows(s);
-  heal(s, dt);
+  if (!s.coop) heal(s, dt); // the server keeps their health
 
   // Thrown off: on the ground for a moment (the clock keeps running), then back at the last checkpoint.
   if (s.thrown > 0) {
     input.faster = input.slower = input.jump = false;
     s.speed = 0;
+    if (s.coop) {
+      // Off until a friend gets them up, and then on again right there.
+      if (!s.coop.down) {
+        s.thrown = s.pace = 0;
+        s.y = s.ground;
+        s.vy = 0;
+        s.grounded = true;
+        s.circle = null;
+      }
+      stepAnimals(s, dt);
+      return;
+    }
     s.thrown -= dt;
     if (s.thrown <= 0) {
       s.health = HEALTH_MAX;
@@ -97,6 +111,11 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   if (s.blown || s.stumble > 0) paceNow = Math.min(paceNow, TIRED_PACE);
   if (s.spook > 0 && !s.blown) paceNow = Math.max(paceNow, CANTER); // bolting: won't slow down
   if (s.refusal > 0) paceNow = 0;
+  if (s.coop?.pulling) paceNow = Math.min(paceNow, TIRED_PACE);
+  if (s.coop?.held) {
+    paceNow = s.speed = 0;
+    input.jump = false;
+  }
   const gait = GAITS[paceNow];
   s.gait = gait;
   if (s.stumble > 0) s.stumble = Math.max(0, s.stumble - dt);
@@ -209,6 +228,13 @@ export function step(s: RaceState, input: RaceInput, dt = STEP): void {
   // Mountain: one edge of the field is a cliff.
   s.nearCliff = course.cliffSide !== 0 && offset * course.cliffSide > limit - CLIFF_WARN;
   if (s.scraping && course.cliffSide !== 0 && Math.sign(offset) === course.cliffSide) {
+    if (s.coop) {
+      // Caught on the brink, where a friend can reach.
+      s.x -= course.cliffSide * CLIFF_CATCH;
+      s.speed = s.shoveX = s.shoveZ = 0;
+      s.coop.fell = true;
+      return;
+    }
     throwOff(s, 'OVER THE EDGE');
     return;
   }

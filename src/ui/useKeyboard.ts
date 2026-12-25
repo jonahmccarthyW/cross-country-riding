@@ -49,13 +49,16 @@ export function useKeyboard(input: RaceInput): void {
         input[hold] = true;
       } else if (tap) {
         e.preventDefault();
-        if (!e.repeat) input[tap] = true;
+        if (e.repeat) return;
+        input[tap] = true;
+        if (tap === 'attack') input.charge = true;
       }
     };
     const up = (e: KeyboardEvent) => {
       const k = HOLD_KEYS[e.code];
       if (k) input[k] = false;
+      if (TAP_KEYS[e.code] === 'attack') input.charge = false;
     };
-    return listenKeys(down, up, () => void (input.left = input.right = false));
+    return listenKeys(down, up, () => void (input.left = input.right = input.charge = false));
   }, [input]);
 }

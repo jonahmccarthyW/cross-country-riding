@@ -13,6 +13,7 @@ import { ANIMAL_RANGE, type RaceState } from '../sim/race';
 import { ANIMAL_LOOKS, type AnimalLook, type Clip, type Racer } from './content/animals';
 import { stride } from './clips';
 import type { QualitySettings } from './quality';
+import { mottle, soften } from './soften';
 import { Ready } from './WarmUp';
 import { ease } from '../sim/math';
 
@@ -21,6 +22,12 @@ const CLOSE = 60;
 /** Beyond this they're outside the sun's shadow box: no point drawing their shadows. */
 const SHADOW_RANGE = 45;
 const FADE = 0.3; // s to change from one clip to another
+
+/** How much lighter and darker a coat is from place to place. */
+const MOTTLED = 0.2;
+
+/** Models simpler than this (three corners a face) are always rounded out: it costs little. */
+const FEW_CORNERS = 3 * 1700;
 
 /** One kind's model, sized and coloured, to copy for each animal. */
 interface Template {
@@ -31,7 +38,7 @@ interface Template {
   side: number;
 }
 
-function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
+export function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
   const model = cloneSkinned(gltf.scene);
   const clips = new Map(gltf.animations.map((c) => [c.name as Clip, c.name === 'walk' || c.name === 'run' ? stride(c) : c]));
   // Measure it standing.
@@ -43,6 +50,10 @@ function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
   const box = new THREE.Box3().setFromObject(model, true);
   const size = box.getSize(new THREE.Vector3());
   const scale = look.size / (look.long ? size.z : size.y);
+  let corners = 0;
+  model.traverse((o) => void (o instanceof THREE.Mesh && (corners += (o.geometry.index ?? o.geometry.getAttribute('position')).count)));
+  const finish = look.finish ?? (corners < FEW_CORNERS ? 'round' : 'smooth');
+  if (finish !== 'none') model.traverse((o) => void (o instanceof THREE.Mesh && (o.geometry = soften(o.geometry, finish === 'round'))));
   look.rebuild?.(model);
 
   const v = new THREE.Vector3();
@@ -52,12 +63,13 @@ function makeTemplate(gltf: GLTF, look: AnimalLook, variant: number): Template {
     const from = o.material as THREE.MeshStandardMaterial;
     o.frustumCulled = false; // hidden by distance instead: its outline moves with its bones
     const colours = o.geometry.getAttribute('color');
-    if (look.recolour && colours) {
+    if (colours && (look.recolour || finish !== 'none')) {
       const out = new Float32Array(colours.count * 3);
       for (let i = 0; i < colours.count; i++) {
         c.fromBufferAttribute(colours, i);
         o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
-        look.recolour(c, v.x * scale, (v.y - box.min.y) * scale, v.z * scale, variant);
+        look.recolour?.(c, v.x * scale, (v.y - box.min.y) * scale, v.z * scale, variant);
+        if (finish !== 'none') c.multiplyScalar(1 + MOTTLED * (mottle((v.x * 14) / size.y, (v.y * 14) / size.y, (v.z * 5) / size.y) - 0.5)); // in streaks, nose to tail
         c.toArray(out, i * 3);
       }
       o.geometry = o.geometry.clone();
@@ -107,7 +119,7 @@ interface Actor {
 function makeActor(animal: Animal, t: Template, look: AnimalLook, racers: Racer[]): Actor {
   const model = cloneSkinned(t.scene);
   look.dress?.(model, animal, racers);
-  model.scale.setScalar(0.94 + (animal.nerve - 0.75) * 0.24); // no two quite the same size
+  model.scale.setScalar((0.94 + (animal.nerve - 0.75) * 0.24) * (animal.size ?? 1)); // no two quite the same size
   const meshes: THREE.Mesh[] = [];
   model.traverse((o) => void (o instanceof THREE.Mesh && meshes.push(o)));
   model.rotation.order = 'YXZ'; // pitch (rearing) about its own sideways axis
@@ -188,7 +200,7 @@ function Kind({ type, race, raceRef, racers, quality }: { type: string; race: Ra
       const dx = actor.animal.x - camera.position.x;
       const dz = actor.animal.z - camera.position.z;
       const d = Math.hypot(dx, dz);
-      const shown = d < ANIMAL_RANGE && dx * _forward.x + dz * _forward.z > -8;
+      const shown = !actor.animal.hidden && d < ANIMAL_RANGE && dx * _forward.x + dz * _forward.z > -8;
       actor.model.visible = shown;
       if (!shown) continue;
       const close = d < CLOSE;
