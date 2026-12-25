@@ -718,9 +718,25 @@ body,
 }
 
 /* Menus */
-.name-input {
+/* Your name, under what it's for: that turns red if you try to ride without one */
+.name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   width: min(280px, 80vw);
   margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.name.missing {
+  color: #ff8a7a;
+}
+
+.name.missing .name-input {
+  border-color: #ff8a7a;
+}
+
+.name-input {
   padding: 12px 14px;
   border: 2px solid rgba(255, 255, 255, 0.6);
   border-radius: 10px;
@@ -765,7 +781,7 @@ input:focus-visible {
   gap: 14px;
 }
 
-.menu .name-input,
+.menu .name,
 .menu .panel,
 .modes {
   width: min(400px, 100%);

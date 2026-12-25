@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { DAILY_LABELS, DAILY_RACES, total, type DailyBoard, type DailyRace } from '../../shared/daily';
 import { breedOf, coatOf } from '../../shared/horses';
 import { lookOf, RIDER_COLOURS } from '../../shared/riders';
@@ -97,8 +97,24 @@ function CoursePicker({ settings, onChange, children }: { settings: CourseSettin
   );
 }
 
-function NameInput({ name, onName }: { name: string; onName: (name: string) => void }) {
-  return <input className="name-input" placeholder="Your name" maxLength={16} value={name} onChange={(e) => onName(e.target.value)} />;
+/** The box for your name, and `named`: wraps what a button does so that it asks for a name first if there isn't one. */
+function useNameInput({ name, onName }: { name: string; onName: (name: string) => void }) {
+  const box = useRef<HTMLInputElement>(null);
+  const [asked, setAsked] = useState(false);
+  const missing = asked && !name.trim();
+  const named = (go: () => void) => () => {
+    if (name.trim()) return go();
+    setAsked(true);
+    box.current?.focus();
+    box.current?.scrollIntoView({ block: 'center' });
+  };
+  const input = (
+    <label className={missing ? 'name missing' : 'name'}>
+      <span aria-live="polite">{missing ? 'Enter your name first' : 'Your name'}</span>
+      <input className="name-input" ref={box} placeholder="Type your name" autoComplete="nickname" maxLength={16} aria-invalid={missing} value={name} onChange={(e) => onName(e.target.value)} />
+    </label>
+  );
+  return { input, named };
 }
 
 /** One way to play, on the main menu. */
@@ -133,24 +149,25 @@ export function Menu(props: {
   // Came from a join link: joining is the main thing.
   const invited = isRoomCode(props.joinCode);
   const [help, setHelp] = useState(false);
+  const { input, named } = useNameInput(props);
   if (help) return <HowToPlay onBack={() => setHelp(false)} />;
   const join = (
     <div className="panel">
       <h2>Join a friend</h2>
-      <JoinRow {...props} big={invited} />
+      <JoinRow {...props} onJoin={named(props.onJoin)} big={invited} />
     </div>
   );
   return (
     <div className="overlay menu">
       <h1>Cross Country Riding</h1>
-      <NameInput name={props.name} onName={props.onName} />
+      {input}
       {props.error && <p className="error">{props.error}</p>}
       {invited && join}
       <div className="modes">
-        <ModeCard pattern="hoops" silks="blue" accent="white" name="Ride solo" about="Any course, any weather" onPick={props.onSolo} disabled={props.connecting} />
-        <ModeCard pattern="quartered" silks="red" accent="yellow" name="Daily races" about="Two a day, same for everyone" onPick={props.onDaily} disabled={props.connecting} />
-        <ModeCard pattern="diamond" silks="navy" accent="orange" name="Joust" about="Beat four knights, or a friend" onPick={props.onJoust} disabled={props.connecting} />
-        <ModeCard pattern="sash" silks="green" accent="white" name="Host a race" about="Up to 16 friends" onPick={props.onHost} disabled={props.connecting} />
+        <ModeCard pattern="hoops" silks="blue" accent="white" name="Ride solo" about="Any course, any weather" onPick={named(props.onSolo)} disabled={props.connecting} />
+        <ModeCard pattern="quartered" silks="red" accent="yellow" name="Daily races" about="Two a day, same for everyone" onPick={named(props.onDaily)} disabled={props.connecting} />
+        <ModeCard pattern="diamond" silks="navy" accent="orange" name="Joust" about="Beat four knights, or a friend" onPick={named(props.onJoust)} disabled={props.connecting} />
+        <ModeCard pattern="sash" silks="green" accent="white" name="Host a race" about="Up to 16 friends" onPick={named(props.onHost)} disabled={props.connecting} />
       </div>
       {!invited && join}
       <div className="menu-row">
@@ -227,6 +244,7 @@ export function DailySetup(props: CharacterProps & {
   onStart: () => void;
   onBack: () => void;
 }) {
+  const { input, named } = useNameInput(props);
   return (
     <div className="overlay">
       <h1>Daily course</h1>
@@ -242,12 +260,12 @@ export function DailySetup(props: CharacterProps & {
           Your best today: <strong>{formatTime(props.best)}</strong>
         </p>
       )}
-      <NameInput name={props.name} onName={props.onName} />
+      {input}
       <div className="menu-row go">
         <button className="secondary" onClick={props.onBack}>
           Back
         </button>
-        <button className="big" onClick={props.onStart}>
+        <button className="big" onClick={named(props.onStart)}>
           Ride
         </button>
       </div>

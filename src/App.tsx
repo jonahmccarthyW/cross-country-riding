@@ -30,6 +30,7 @@ type Phase = 'menu' | 'joust' | 'duel' | 'soloSetup' | 'daily' | 'lobby' | 'coun
 
 const savedHorse = storedJson<HorseChoice>('steeplechase.horse', clampHorse);
 const savedRider = storedJson<RiderId>('steeplechase.rider', clampRider);
+const savedName = storedJson<string>('steeplechase.name', (raw) => (typeof raw === 'string' ? raw.slice(0, 16) : ''));
 const savedKit = storedJson<Kit>('steeplechase.kit', clampKit);
 /** Solo course numbers are kept short so they're easy to share and type. */
 const MAX_SOLO_SEED = 999_999;
@@ -122,7 +123,11 @@ export function App() {
 
   const [phase, setPhase] = useState<Phase>('menu');
   const [count, setCount] = useState(3);
-  const [name, setName] = useState('');
+  const [name, setNameState] = useState(savedName.load);
+  const setName = (n: string) => {
+    setNameState(n);
+    savedName.save(n);
+  };
   /** Room code typed on the menu (filled in from a join link). */
   const [joinCode, setJoinCode] = useState(codeFromUrl);
   const [connecting, setConnecting] = useState(false);
